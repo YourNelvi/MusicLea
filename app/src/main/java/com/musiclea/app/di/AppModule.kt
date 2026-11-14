@@ -1,0 +1,26 @@
+package com.musiclea.app.di
+
+import androidx.room.Room
+import com.musiclea.app.data.library.OfflineLibraryRepository
+import com.musiclea.app.data.local.MusicLeaDatabase
+import com.musiclea.app.domain.repository.LibraryRepository
+import com.musiclea.app.ui.library.LibraryViewModel
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.module
+
+val appModule = module {
+    single {
+        Room.databaseBuilder(
+            androidContext(),
+            MusicLeaDatabase::class.java,
+            "musiclea.db",
+        ).build()
+    }
+
+    single { get<MusicLeaDatabase>().trackDao() }
+
+    single<LibraryRepository> { OfflineLibraryRepository(get()) }
+
+    viewModelOf(::LibraryViewModel)
+}
