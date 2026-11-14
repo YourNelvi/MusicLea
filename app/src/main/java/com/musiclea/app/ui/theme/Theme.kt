@@ -1,4 +1,4 @@
-package com.example.musiclea.ui.theme
+package com.musiclea.app.ui.theme
 
 import android.app.Activity
 import android.os.Build

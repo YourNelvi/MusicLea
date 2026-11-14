@@ -1,4 +1,4 @@
-package com.example.musiclea
+package com.musiclea.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -11,7 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import com.example.musiclea.ui.theme.MusicLeaTheme
+import com.musiclea.app.ui.theme.MusicLeaTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
