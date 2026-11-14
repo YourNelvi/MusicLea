@@ -32,7 +32,7 @@ Branch: `main` · Delivery: GitHub Releases only (no Play Store) · Test runner:
 | T2 | S2 — scanned-track mapping | inline | done | `5e8699f` |
 | T3 | S3, S4 — DAO snapshot + scanner + repository | inline | done | `5e8699f` |
 | T4 | S5 — ViewModel and Library screen states | inline | done | `d9b7a58` |
-| T5 | S6 — DAO contract test | inline | written, not executed | `5e8699f` |
+| T5 | S4, S6 — DAO contract test | inline | done | `d06bdbe` + device run |
 | T6 | S7 — build, tests and schema evidence | inline | done | `d9b7a58` |
 
 Route note: every task runs inline. The units are dependent (the screen consumes the chain the DAO defines), so no parallel-writer reason holds, and each unit is well under the size where a writer would pay for its own startup.
@@ -65,3 +65,16 @@ Mutation proof of blocker 2: substituting `upsertAll` for `replaceAll` in the re
 **L9 — 2026-11-14** — Post-correction evidence: `:app:assembleDebug`, `:app:testDebugUnitTest` and `:app:assembleDebugAndroidTest` green, zero compiler warnings. 27 JVM tests, 0 failures: `MediaRowMapperTest` 10, `OfflineLibraryRepositoryTest` 7, `MediaPermissionsTest` 2, `LibraryViewModelTest` 5, `MusicLeaDestinationTest` 3. `TrackDaoTest` still pending a device.
 
 **L10 — 2026-11-14** — RDD assessment of the phase slice (`be3a630..HEAD`, committed-only): risk `medium` (executable change in `app/build.gradle.kts`), 18 changed paths, 923 changed lines, `review_due: false` with reason `under_budget`. No native review started; the slice stays pending until a later commit reaches the budget.
+
+**L11 — 2026-11-14** — Device connected (`c3228f2a`, Redmi Note 10 Pro, Android 16). First instrumented run FAILED for a reason that only hardware exposes: all three `TrackDaoTest` cases died with `IllegalStateException: Exception handler was not found via a ServiceLoader` raised inside `kotlinx.coroutines.test`. `runTest` cannot run from an instrumentation APK because its `ServiceLoader` entry ships in the app APK, not in the test APK. Switching the instrumented tests to `runBlocking` — no virtual time to gain here — fixed it and allowed dropping the `androidTestImplementation(kotlinx-coroutines-test)` dependency.
+
+**L12 — 2026-11-14** — Instrumented evidence: `:app:connectedDebugAndroidTest` on M2101K6G, 4 tests, 0 failures, 0 errors — `ExampleInstrumentedTest` 1 and `TrackDaoTest` 3 (`observesTitlesInCaseInsensitiveAlphabeticalOrder`, `replaceAllDropsTracksTheDeviceNoLongerReports`, `replaceAllLeavesNoDuplicates`, 0.180s total). The `COLLATE NOCASE` ordering is now proven against real SQLite, with the discriminating `mango`/`Nectarine` fixture. The transaction in `replaceAll` is proven behaviourally. **This closes the gap carried as L14 in `foundation.md`.**
+
+**L13 — 2026-11-14** — On-device verification of the whole app, screenshots taken throughout:
+- `:app:installDebug` succeeded; cold launch reported `TotalTime: 1934`, `LaunchState: COLD`.
+- Home rendered with the three provider cards and the four-tab bar on the dynamic dark scheme.
+- Library rendered the permission pane ("Music access needed", "0 tracks") before any permission existed.
+- Tapping "Allow access" raised the real system dialog, in Spanish because that is the device locale.
+- Granting it produced a live library of **1863 tracks** read from MediaStore, ordered case-insensitively, with artist · album and duration.
+- Force-stop and cold relaunch returned the same 1863 tracks, so the snapshot persists and is not wiped by a restart.
+- Queue and Settings render as designed. `adb logcat -b crash` contains no entry for `com.musiclea.app`.

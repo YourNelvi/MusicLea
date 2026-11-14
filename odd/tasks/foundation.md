@@ -68,3 +68,5 @@ Route note: every task runs inline. No writer delegation reason holds — single
 - Evidence: `:app:assembleDebug`, `:app:testDebugUnitTest` and `:app:assembleDebugAndroidTest` green together in 21s with real task execution; 6 tests, 0 failures, 0 errors; `app-debug-androidTest.apk` produced.
 
 **L14 — 2026-11-14** — Known gap carried to the next phase: the JVM test proves the entity-to-domain mapping and the order the DAO emits, but it does not exercise the SQL `ORDER BY`, because the fake DAO supplies the ordering itself. Proving that requires an in-memory Room test with Robolectric or on-device instrumentation; it is deferred to the library scanner phase, where the DAO contract becomes load-bearing.
+
+**L15 — 2026-11-14** — L14 is closed. `TrackDaoTest` runs in memory on the device and asserts the SQL `ORDER BY title COLLATE NOCASE ASC` with a fixture whose order differs under plain BINARY collation. Evidence: `:app:connectedDebugAndroidTest` on `c3228f2a`, 3 DAO tests, 0 failures. Recorded in `odd/tasks/library-scanner.md` L12.
