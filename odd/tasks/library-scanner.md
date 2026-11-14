@@ -1,0 +1,54 @@
+# MusicLea — Library Scanner
+
+Objective: make the Library tab show the music that actually exists on the device, imported from MediaStore into Room, with an explicit permission flow.
+Branch: `main` · Delivery: GitHub Releases only (no Play Store) · Test runner: `.\gradlew.bat :app:testDebugUnitTest` · Build check: `.\gradlew.bat :app:assembleDebug`
+
+## Specs
+
+**S1 — Permissions.** The manifest declares `READ_MEDIA_AUDIO` and `READ_EXTERNAL_STORAGE` with `android:maxSdkVersion="32"`. The Library tab requests `READ_MEDIA_AUDIO` on API 33+ and `READ_EXTERNAL_STORAGE` on API 31–32, picked by a pure function that takes the API level. Denial is not a dead end: the screen shows why the library is empty and offers a button that opens the app's system settings page.
+
+**S2 — Scan.** A scanner reads `MediaStore.Audio.Media.EXTERNAL_CONTENT_URI`, keeps only rows where `IS_MUSIC != 0`, and maps `_ID`, `TITLE`, `ARTIST`, `ALBUM` and `DURATION` into the library. A null or blank title becomes `"Unknown title"`; a null, blank or `<unknown>` artist becomes `"Unknown artist"`; a null, blank or `<unknown>` album becomes `null`. The stored URI is `content://media/external/audio/media/<id>`, and a negative duration is stored as `0`.
+
+**S3 — Snapshot.** Importing replaces the stored library in a single transaction. Scanning an unchanged device leaves the same rows; a track deleted from the device disappears from the library; no row is duplicated.
+
+**S4 — Ordering.** The library is always presented ordered by title, case-insensitively, and that order is produced by the SQL query, not by the caller. Pinned by a DAO test.
+
+**S5 — UI states.** The Library tab renders exactly one of: permission required, scanning, empty library, populated list with a track count, or scan error. A refresh action re-runs the scan on demand.
+
+**S6 — Tests.** Pure mapping, permission resolution, snapshot semantics and the SQL ordering are each covered by a test that fails if the contract breaks.
+
+**S7 — Health.** `:app:assembleDebug` and `:app:testDebugUnitTest` are green with zero compiler warnings, and the Room schema change is exported.
+
+## Assumptions
+
+- No network provider is introduced in this phase. The three provider chains stay out of scope until there are real providers to order; building the ordering machinery against zero implementations would be untested abstraction.
+- MediaStore is the single source of truth for the local library. Arbitrary folder scanning is not in scope.
+
+## Tasks
+
+| ID | Spec | Route | Status | Commit |
+|----|------|-------|--------|--------|
+| T1 | S1 — permission resolution + manifest | inline | done | `5e8699f` |
+| T2 | S2 — scanned-track mapping | inline | done | `5e8699f` |
+| T3 | S3, S4 — DAO snapshot + scanner + repository | inline | done | `5e8699f` |
+| T4 | S5 — ViewModel and Library screen states | inline | done | `d9b7a58` |
+| T5 | S6 — DAO contract test | inline | written, not executed | `5e8699f` |
+| T6 | S7 — build, tests and schema evidence | inline | done | `d9b7a58` |
+
+Route note: every task runs inline. The units are dependent (the screen consumes the chain the DAO defines), so no parallel-writer reason holds, and each unit is well under the size where a writer would pay for its own startup.
+
+## Log
+
+**L1 — 2026-11-14** — User request, verbatim: "de todas maneras esat el celular conectado"
+
+**L2 — 2026-11-14** — Device still unreachable: Windows enumerates no Android USB device at all, and `adb devices` is empty after a daemon restart. Not a build problem; pending cable, USB mode or USB-debugging state on the phone.
+
+**L3 — 2026-11-14** — Phase scope decision. The recorded next step was the provider-chain engine with priority, capabilities, fallback and circuit breaker. That was withdrawn for this phase: the engine would ship with zero providers, so every behaviour in it would be exercised by fakes alone, while the Library tab keeps showing a permanent empty state. The scanner is the prerequisite that makes the app real and closes the carried gap L14, where the DAO `ORDER BY` was never exercised by a test.
+
+**L4 — 2026-11-14** — T2 observed RED then GREEN, as required for new behaviour: the mapper was written in its naive form first, its test ran, and 5 of 7 cases failed on the normalization rules (unknown title, unknown artist, the literal `<unknown>`, blank album, negative duration). After adding the normalization the same 7 cases passed.
+
+**L5 — 2026-11-14** — T4 correction during development: two ViewModel tests asserted on `uiState.value` and failed with `expected:<Denied> but was:<Unknown>`, because `stateIn(WhileSubscribed)` does not start its upstream until a real subscriber attaches. The assertions now observe the flow with `first { … }`, which is also closer to how the screen consumes the state.
+
+**L6 — 2026-11-14** — T6 evidence: `:app:assembleDebug`, `:app:testDebugUnitTest` and `:app:assembleDebugAndroidTest` green together, zero compiler warnings, `app-debug-androidTest.apk` produced. Real test counts from the XML reports: `MediaRowMapperTest` 7, `OfflineLibraryRepositoryTest` 6, `MediaPermissionsTest` 2, `LibraryViewModelTest` 4, `MusicLeaDestinationTest` 3 — 22 tests, 0 failures, 0 errors, 0 skipped. The Room schema is unchanged, so `app/schemas/.../1.json` needed no update and no migration is involved.
+
+**L7 — 2026-11-14** — T5 is written but NOT executed. `TrackDaoTest` is the only test that exercises the real SQL `ORDER BY` and the transaction, and it is an instrumented test; with no device attached to adb it cannot run. Until it does, S4 and the transaction half of S3 rest on inspection alone. This is the one open verification item of the phase.
