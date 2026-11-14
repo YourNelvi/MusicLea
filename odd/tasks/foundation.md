@@ -15,7 +15,7 @@ Branch: `main` · Delivery: GitHub Releases only (no Play Store) · Test runner:
 
 **S5 — Theme.** Material 3 with dynamic color on Android 12+ (`Build.VERSION_CODES.S`), static fallback palette below that, correct light and dark handling.
 
-**S6 — Navigation shell.** Single activity, four destinations: Home, Library, Queue, Settings. Bottom bar on compact widths. Back from any tab returns to Home.
+**S6 — Navigation shell.** Single activity, four destinations: Home, Library, Downloads, Settings. Bottom bar on compact widths. Back from any tab returns to Home.
 
 **S7 — Vertical slice.** One real path from the database to Compose, covered by a JVM unit test that runs with `:app:testDebugUnitTest`.
 
@@ -32,6 +32,7 @@ Branch: `main` · Delivery: GitHub Releases only (no Play Store) · Test runner:
 | T5 | S5 — theme with dynamic color | inline | done | `54941e6` |
 | T6 | S6 — navigation shell | inline | done | `54941e6` |
 | T7 | S7 — vertical slice + test | inline | done | `54941e6` |
+| T8 | S6 — replace the Queue tab with Downloads | inline | done | `bd31ac2` |
 
 Route note: every task runs inline. No writer delegation reason holds — single module, single understood change per task, no parallel independent units, parent context well under the backstop.
 
@@ -70,3 +71,5 @@ Route note: every task runs inline. No writer delegation reason holds — single
 **L14 — 2026-11-14** — Known gap carried to the next phase: the JVM test proves the entity-to-domain mapping and the order the DAO emits, but it does not exercise the SQL `ORDER BY`, because the fake DAO supplies the ordering itself. Proving that requires an in-memory Room test with Robolectric or on-device instrumentation; it is deferred to the library scanner phase, where the DAO contract becomes load-bearing.
 
 **L15 — 2026-11-14** — L14 is closed. `TrackDaoTest` runs in memory on the device and asserts the SQL `ORDER BY title COLLATE NOCASE ASC` with a fixture whose order differs under plain BINARY collation. Evidence: `:app:connectedDebugAndroidTest` on `c3228f2a`, 3 DAO tests, 0 failures. Recorded in `odd/tasks/library-scanner.md` L12.
+
+**L16 — 2026-11-14** — Scope correction, user request verbatim: "lo que yo quiero es una app apra descargar musica no para reproducirla por ahora, osea no quiero un reproductor ya que tengo uno dedicado." and "quiero que descargue musica asi como mornye". Consequence: playback leaves the scope, so S6's Queue destination becomes Downloads and `QueueScreen` is replaced by `DownloadsScreen` (empty state only; the download engine is not part of this slice). Evidence: `MusicLeaDestinationTest` failed first with `expected:<[home, library, downloads, settings]> but was:<[home, library, queue, settings]>`, then passed; the full `:app:testDebugUnitTest` suite is green. Commit `bd31ac2`.

@@ -78,3 +78,5 @@ Mutation proof of blocker 2: substituting `upsertAll` for `replaceAll` in the re
 - Granting it produced a live library of **1863 tracks** read from MediaStore, ordered case-insensitively, with artist · album and duration.
 - Force-stop and cold relaunch returned the same 1863 tracks, so the snapshot persists and is not wiped by a restart.
 - Queue and Settings render as designed. `adb logcat -b crash` contains no entry for `com.musiclea.app`.
+
+**L14 — 2026-11-14** — The Queue tab observed in L13 no longer exists. Playback left the scope, so S6 in `foundation.md` now names Downloads instead; `DownloadsScreen` shows an empty state. This slice's own specs and evidence are unaffected — the library scanner never touched that tab.
