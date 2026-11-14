@@ -1,4 +1,4 @@
-package com.musiclea.app.ui.queue
+package com.musiclea.app.ui.downloads
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,7 +13,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun QueueScreen(modifier: Modifier = Modifier) {
+fun DownloadsScreen(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -22,11 +22,11 @@ fun QueueScreen(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "Nothing queued",
+            text = "Nothing downloaded yet",
             style = MaterialTheme.typography.titleMedium,
         )
         Text(
-            text = "Playback arrives in a later phase. The queue stays empty until then.",
+            text = "Tracks you download will appear here, ready to hand off to your player.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

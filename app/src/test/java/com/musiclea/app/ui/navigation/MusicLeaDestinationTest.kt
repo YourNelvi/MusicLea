@@ -9,7 +9,7 @@ class MusicLeaDestinationTest {
     fun `exposes the four tabs in bar order`() {
         val routes = MusicLeaDestination.entries.map { it.route }
 
-        assertEquals(listOf("home", "library", "queue", "settings"), routes)
+        assertEquals(listOf("home", "library", "downloads", "settings"), routes)
     }
 
     @Test
