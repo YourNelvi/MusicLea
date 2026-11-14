@@ -63,3 +63,5 @@ Route note: every task runs inline. The units are dependent (the screen consumes
 Mutation proof of blocker 2: substituting `upsertAll` for `replaceAll` in the repository makes both snapshot tests fail; restoring `replaceAll` returns 27 tests to green. The ordering fix cannot be proven on this machine because its test is instrumented and no device is attached.
 
 **L9 — 2026-11-14** — Post-correction evidence: `:app:assembleDebug`, `:app:testDebugUnitTest` and `:app:assembleDebugAndroidTest` green, zero compiler warnings. 27 JVM tests, 0 failures: `MediaRowMapperTest` 10, `OfflineLibraryRepositoryTest` 7, `MediaPermissionsTest` 2, `LibraryViewModelTest` 5, `MusicLeaDestinationTest` 3. `TrackDaoTest` still pending a device.
+
+**L10 — 2026-11-14** — RDD assessment of the phase slice (`be3a630..HEAD`, committed-only): risk `medium` (executable change in `app/build.gradle.kts`), 18 changed paths, 923 changed lines, `review_due: false` with reason `under_budget`. No native review started; the slice stays pending until a later commit reaches the budget.
