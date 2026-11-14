@@ -58,3 +58,13 @@ Route note: every task runs inline. No writer delegation reason holds — single
 **L10 — 2026-11-14** — T2–T7 verified: `:app:assembleDebug` and `:app:testDebugUnitTest` green with zero compiler warnings after fixing deprecated Koin `viewModel` DSL and `Icons.Filled.List`. Test report: `OfflineLibraryRepositoryTest` ran 3 tests, 0 failures, 0 skipped. Debug APK produced (33.5 MB). Room schema exported to `app/schemas/com.musiclea.app.data.local.MusicLeaDatabase/1.json` and committed.
 
 **L11 — 2026-11-14** — Device verification unavailable: the Redmi Note 10 Pro (`c3228f2a`) dropped off adb between launch and install, so no on-device launch was observed. On-screen verification stays pending until the device is reconnected.
+
+**L12 — 2026-11-14** — Independent verification of the whole feature diff (`5ccbbae..c7b5354`) by a fresh verifier: S1–S7 met, no blockers, S8 unverifiable because no surviving artifact proves the build state before commit `2243288`. Advisories raised: incomplete static palette roles, SQL ordering not exercised by the JVM test, catalog-only versions never resolved, builds observed UP-TO-DATE, and no runtime launch.
+
+**L13 — 2026-11-14** — Correction batch after verification:
+- Added the full surface container family, `surfaceDim`/`surfaceBright`, `inverse*`, `surfaceTint` and `outlineVariant` to both static schemes, so `NavigationBar` and `Card` no longer fall back to the default Material tokens when dynamic color is off.
+- Added `MusicLeaDestinationTest` pinning the four routes, their order, the Home start destination and route uniqueness.
+- Resolved the previously unverified androidTest versions by compiling `:app:assembleDebugAndroidTest`.
+- Evidence: `:app:assembleDebug`, `:app:testDebugUnitTest` and `:app:assembleDebugAndroidTest` green together in 21s with real task execution; 6 tests, 0 failures, 0 errors; `app-debug-androidTest.apk` produced.
+
+**L14 — 2026-11-14** — Known gap carried to the next phase: the JVM test proves the entity-to-domain mapping and the order the DAO emits, but it does not exercise the SQL `ORDER BY`, because the fake DAO supplies the ordering itself. Proving that requires an in-memory Room test with Robolectric or on-device instrumentation; it is deferred to the library scanner phase, where the DAO contract becomes load-bearing.
