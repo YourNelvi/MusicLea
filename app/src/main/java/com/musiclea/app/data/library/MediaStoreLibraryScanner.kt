@@ -31,7 +31,7 @@ class MediaStoreLibraryScanner(
             "${MediaStore.Audio.Media.IS_MUSIC} != 0",
             null,
             "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC",
-        )?.use(Cursor::readRows) ?: emptyList()
+        )?.use(Cursor::readRows) ?: error("MediaStore returned no cursor for the audio library")
     }
 }
 

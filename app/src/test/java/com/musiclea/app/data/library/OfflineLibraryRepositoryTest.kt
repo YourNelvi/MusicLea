@@ -83,6 +83,16 @@ class OfflineLibraryRepositoryTest {
 
         assertEquals(emptyList<TrackEntity>(), dao.current)
     }
+
+    @Test
+    fun `a failing scan leaves the stored library untouched`() = runTest {
+        val dao = FakeTrackDao(listOf(storedTrack(id = 1), storedTrack(id = 2)))
+        val repository = OfflineLibraryRepository(dao, LibraryScanner { error("unreadable") })
+
+        runCatching { repository.refresh() }
+
+        assertEquals(listOf(1L, 2L), dao.current.map { it.id })
+    }
 }
 
 private fun repositoryWith(tracks: List<TrackEntity>): OfflineLibraryRepository =
@@ -109,8 +119,14 @@ private class FakeTrackDao(
 
     override fun observeAll(): Flow<List<TrackEntity>> = tracks
 
+    /**
+     * Mirrors the real table: an upsert merges by primary key, it never replaces the contents.
+     * A fake that overwrote the list would hide a repository that forgets to delete first.
+     */
     override suspend fun upsertAll(tracks: List<TrackEntity>) {
-        this.tracks.value = tracks
+        val merged = this.tracks.value.associateBy { it.id }.toMutableMap()
+        tracks.forEach { entity -> merged[entity.id] = entity }
+        this.tracks.value = merged.values.toList()
     }
 
     override suspend fun deleteAll() {

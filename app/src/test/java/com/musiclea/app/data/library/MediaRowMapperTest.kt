@@ -54,6 +54,34 @@ class MediaRowMapperTest {
             row().toTrackEntity().uri,
         )
     }
+
+    @Test
+    fun `collapses whitespace and the unknown marker together`() {
+        val entity = row(
+            title = " \t ",
+            artist = " <unknown> ",
+            album = " <unknown> ",
+            durationMs = 0L,
+        ).toTrackEntity()
+
+        assertEquals("Unknown title", entity.title)
+        assertEquals("Unknown artist", entity.artist)
+        assertNull(entity.album)
+        assertEquals(0L, entity.durationMs)
+    }
+
+    @Test
+    fun `keeps a plain unknown word as a real album name`() {
+        assertEquals("Unknown", row(album = "Unknown").toTrackEntity().album)
+    }
+
+    @Test
+    fun `derives the uri for a zero id`() {
+        assertEquals(
+            "content://media/external/audio/media/0",
+            row(id = 0L).toTrackEntity().uri,
+        )
+    }
 }
 
 private fun row(

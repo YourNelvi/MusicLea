@@ -80,7 +80,25 @@ class LibraryViewModelTest {
 
         assertFalse(viewModel.uiState.first { it.hasScanned && !it.scanFailed }.scanFailed)
     }
+
+    @Test
+    fun `the empty state only exists after a clean scan`() {
+        assertFalse(LibraryUiState().isEmpty)
+        assertTrue(LibraryUiState(hasScanned = true).isEmpty)
+        assertFalse(LibraryUiState(hasScanned = true, isScanning = true).isEmpty)
+        assertFalse(LibraryUiState(hasScanned = true, scanFailed = true).isEmpty)
+        assertFalse(LibraryUiState(hasScanned = true, tracks = listOf(sampleTrack)).isEmpty)
+    }
 }
+
+private val sampleTrack = Track(
+    id = 1L,
+    title = "Title",
+    artist = "Artist",
+    album = null,
+    durationMs = 1_000L,
+    uri = "content://track/1",
+)
 
 private class FakeLibraryRepository(
     var failure: Throwable? = null,

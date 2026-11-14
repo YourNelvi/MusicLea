@@ -44,12 +44,19 @@ class TrackDaoTest {
                 entity(id = 2, title = "Apple"),
                 entity(id = 3, title = "cherry"),
                 entity(id = 4, title = "Apricot"),
+                entity(id = 5, title = "mango"),
+                entity(id = 6, title = "Nectarine"),
             ),
         )
 
         val titles = dao.observeAll().first().map { it.title }
 
-        assertEquals(listOf("Apple", "Apricot", "banana", "cherry"), titles)
+        // Under plain BINARY collation Nectarine would sort before banana and mango after
+        // Nectarine, so this fixture fails if COLLATE NOCASE is ever dropped from the query.
+        assertEquals(
+            listOf("Apple", "Apricot", "banana", "cherry", "mango", "Nectarine"),
+            titles,
+        )
     }
 
     @Test

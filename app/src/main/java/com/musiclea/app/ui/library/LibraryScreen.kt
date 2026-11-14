@@ -103,6 +103,7 @@ fun LibraryScreen(
         LibraryHeader(
             trackCount = state.tracks.size,
             isScanning = state.isScanning,
+            scanFailed = state.scanFailed,
             canRefresh = state.permission == LibraryPermissionState.Granted,
             onRefresh = onRefresh,
         )
@@ -116,17 +117,18 @@ fun LibraryScreen(
                 onAction = onRequestPermission,
             )
 
+            // A failed refresh must not hide a library that is still stored on disk.
+            state.tracks.isNotEmpty() -> TrackList(
+                tracks = state.tracks,
+                modifier = Modifier.weight(1f),
+            )
+
             state.scanFailed -> MessagePane(
                 icon = Icons.Filled.Warning,
                 title = "Scan failed",
                 body = "The device library could not be read.",
                 actionLabel = "Try again",
                 onAction = onRefresh,
-            )
-
-            state.tracks.isNotEmpty() -> TrackList(
-                tracks = state.tracks,
-                modifier = Modifier.weight(1f),
             )
 
             state.isScanning -> MessagePane(
@@ -150,6 +152,7 @@ fun LibraryScreen(
 private fun LibraryHeader(
     trackCount: Int,
     isScanning: Boolean,
+    scanFailed: Boolean,
     canRefresh: Boolean,
     onRefresh: () -> Unit,
 ) {
@@ -167,6 +170,7 @@ private fun LibraryHeader(
             Text(
                 text = when {
                     isScanning -> "Scanning"
+                    scanFailed && trackCount > 0 -> "Scan failed · $trackCount tracks"
                     trackCount == 1 -> "1 track"
                     else -> "$trackCount tracks"
                 },
