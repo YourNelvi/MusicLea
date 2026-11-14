@@ -5,7 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -37,7 +37,7 @@ class TrackDaoTest {
     }
 
     @Test
-    fun observesTitlesInCaseInsensitiveAlphabeticalOrder() = runTest {
+    fun observesTitlesInCaseInsensitiveAlphabeticalOrder() = runBlocking {
         dao.upsertAll(
             listOf(
                 entity(id = 1, title = "banana"),
@@ -60,7 +60,7 @@ class TrackDaoTest {
     }
 
     @Test
-    fun replaceAllDropsTracksTheDeviceNoLongerReports() = runTest {
+    fun replaceAllDropsTracksTheDeviceNoLongerReports() = runBlocking {
         dao.upsertAll(listOf(entity(id = 1), entity(id = 2)))
 
         dao.replaceAll(listOf(entity(id = 2), entity(id = 3)))
@@ -69,7 +69,7 @@ class TrackDaoTest {
     }
 
     @Test
-    fun replaceAllLeavesNoDuplicates() = runTest {
+    fun replaceAllLeavesNoDuplicates() = runBlocking {
         val tracks = listOf(entity(id = 1), entity(id = 2))
 
         dao.replaceAll(tracks)
