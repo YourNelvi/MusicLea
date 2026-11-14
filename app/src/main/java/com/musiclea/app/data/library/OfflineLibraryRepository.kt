@@ -9,10 +9,15 @@ import kotlinx.coroutines.flow.map
 
 class OfflineLibraryRepository(
     private val trackDao: TrackDao,
+    private val scanner: LibraryScanner,
 ) : LibraryRepository {
 
     override fun observeTracks(): Flow<List<Track>> =
         trackDao.observeAll().map { entities -> entities.map(TrackEntity::toDomain) }
+
+    override suspend fun refresh() {
+        trackDao.replaceAll(scanner.scan())
+    }
 }
 
 private fun TrackEntity.toDomain(): Track = Track(

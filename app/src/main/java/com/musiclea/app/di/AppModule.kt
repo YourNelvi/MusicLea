@@ -1,6 +1,8 @@
 package com.musiclea.app.di
 
 import androidx.room.Room
+import com.musiclea.app.data.library.LibraryScanner
+import com.musiclea.app.data.library.MediaStoreLibraryScanner
 import com.musiclea.app.data.library.OfflineLibraryRepository
 import com.musiclea.app.data.local.MusicLeaDatabase
 import com.musiclea.app.domain.repository.LibraryRepository
@@ -20,7 +22,9 @@ val appModule = module {
 
     single { get<MusicLeaDatabase>().trackDao() }
 
-    single<LibraryRepository> { OfflineLibraryRepository(get()) }
+    single<LibraryScanner> { MediaStoreLibraryScanner(androidContext().contentResolver) }
+
+    single<LibraryRepository> { OfflineLibraryRepository(get(), get()) }
 
     viewModelOf(::LibraryViewModel)
 }

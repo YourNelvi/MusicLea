@@ -13,7 +13,7 @@ class OfflineLibraryRepositoryTest {
 
     @Test
     fun `maps every stored field to the domain model`() = runTest {
-        val repository = OfflineLibraryRepository(FakeTrackDao(listOf(storedTrack(id = 7))))
+        val repository = repositoryWith(listOf(storedTrack(id = 7)))
 
         val track = repository.observeTracks().first().single()
 
@@ -27,13 +27,12 @@ class OfflineLibraryRepositoryTest {
 
     @Test
     fun `preserves the order emitted by the dao`() = runTest {
-        val dao = FakeTrackDao(
+        val repository = repositoryWith(
             listOf(
                 storedTrack(id = 2, title = "Zebra"),
                 storedTrack(id = 1, title = "Alpha"),
             ),
         )
-        val repository = OfflineLibraryRepository(dao)
 
         val titles = repository.observeTracks().first().map { it.title }
 
@@ -42,13 +41,52 @@ class OfflineLibraryRepositoryTest {
 
     @Test
     fun `emits an empty list for an empty library`() = runTest {
-        val repository = OfflineLibraryRepository(FakeTrackDao(emptyList()))
+        val repository = repositoryWith(emptyList())
 
         val tracks = repository.observeTracks().first()
 
         assertEquals(emptyList<String>(), tracks.map { it.title })
     }
+
+    @Test
+    fun `refresh stores what the scanner reports`() = runTest {
+        val dao = FakeTrackDao(emptyList())
+        val repository = OfflineLibraryRepository(
+            dao,
+            LibraryScanner { listOf(storedTrack(id = 3, title = "Scanned")) },
+        )
+
+        repository.refresh()
+
+        assertEquals(listOf("Scanned"), dao.current.map { it.title })
+    }
+
+    @Test
+    fun `refresh drops tracks the device no longer reports`() = runTest {
+        val dao = FakeTrackDao(listOf(storedTrack(id = 99, title = "Removed")))
+        val repository = OfflineLibraryRepository(
+            dao,
+            LibraryScanner { listOf(storedTrack(id = 1, title = "Kept")) },
+        )
+
+        repository.refresh()
+
+        assertEquals(listOf("Kept"), dao.current.map { it.title })
+    }
+
+    @Test
+    fun `refresh empties the library when the device reports nothing`() = runTest {
+        val dao = FakeTrackDao(listOf(storedTrack(id = 1)))
+        val repository = OfflineLibraryRepository(dao, LibraryScanner { emptyList() })
+
+        repository.refresh()
+
+        assertEquals(emptyList<TrackEntity>(), dao.current)
+    }
 }
+
+private fun repositoryWith(tracks: List<TrackEntity>): OfflineLibraryRepository =
+    OfflineLibraryRepository(FakeTrackDao(tracks), LibraryScanner { emptyList() })
 
 private fun storedTrack(
     id: Long,
@@ -64,12 +102,18 @@ private fun storedTrack(
 
 private class FakeTrackDao(
     initial: List<TrackEntity>,
-) : TrackDao {
+) : TrackDao() {
     private val tracks = MutableStateFlow(initial)
+
+    val current: List<TrackEntity> get() = tracks.value
 
     override fun observeAll(): Flow<List<TrackEntity>> = tracks
 
     override suspend fun upsertAll(tracks: List<TrackEntity>) {
         this.tracks.value = tracks
+    }
+
+    override suspend fun deleteAll() {
+        tracks.value = emptyList()
     }
 }
