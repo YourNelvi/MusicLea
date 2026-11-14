@@ -52,3 +52,14 @@ Route note: every task runs inline. The units are dependent (the screen consumes
 **L6 — 2026-11-14** — T6 evidence: `:app:assembleDebug`, `:app:testDebugUnitTest` and `:app:assembleDebugAndroidTest` green together, zero compiler warnings, `app-debug-androidTest.apk` produced. Real test counts from the XML reports: `MediaRowMapperTest` 7, `OfflineLibraryRepositoryTest` 6, `MediaPermissionsTest` 2, `LibraryViewModelTest` 4, `MusicLeaDestinationTest` 3 — 22 tests, 0 failures, 0 errors, 0 skipped. The Room schema is unchanged, so `app/schemas/.../1.json` needed no update and no migration is involved.
 
 **L7 — 2026-11-14** — T5 is written but NOT executed. `TrackDaoTest` is the only test that exercises the real SQL `ORDER BY` and the transaction, and it is an instrumented test; with no device attached to adb it cannot run. Until it does, S4 and the transaction half of S3 rest on inspection alone. This is the one open verification item of the phase.
+
+**L8 — 2026-11-14** — Independent verification of `be3a630..8ad0feb` returned two blockers, both in S6 rather than in behaviour, plus five advisories.
+
+- Blocker 1: the ordering fixture was not discriminating. `[Apple, Apricot, banana, cherry]` sorts identically under `COLLATE NOCASE` and under plain BINARY collation, so the test would have stayed green if the collation were dropped. Fixed by adding `mango` and `Nectarine`, whose positions differ between the two collations.
+- Blocker 2: the fake DAO replaced the whole list on `upsertAll`, so a repository that forgot `deleteAll` still passed every test. The fake now merges by primary key, like the real table.
+- Real defect found by the verifier, not covered by the spec: a null cursor from MediaStore was treated as "no music", which would have wiped a populated library. It now raises an error, so the scan fails and the stored library survives.
+- Correction batch also keeps the stored tracks visible when a refresh fails (header shows `Scan failed · N tracks`), and adds boundary cases for the mapper and the `isEmpty` predicate.
+
+Mutation proof of blocker 2: substituting `upsertAll` for `replaceAll` in the repository makes both snapshot tests fail; restoring `replaceAll` returns 27 tests to green. The ordering fix cannot be proven on this machine because its test is instrumented and no device is attached.
+
+**L9 — 2026-11-14** — Post-correction evidence: `:app:assembleDebug`, `:app:testDebugUnitTest` and `:app:assembleDebugAndroidTest` green, zero compiler warnings. 27 JVM tests, 0 failures: `MediaRowMapperTest` 10, `OfflineLibraryRepositoryTest` 7, `MediaPermissionsTest` 2, `LibraryViewModelTest` 5, `MusicLeaDestinationTest` 3. `TrackDaoTest` still pending a device.
