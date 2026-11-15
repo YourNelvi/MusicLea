@@ -34,8 +34,9 @@ S8. ffmpeg is bundled with the app: every conversion and every tag write goes th
 | T1 | S1, S5, S7 | inline | done |
 | T2 | S2, S3, S4, S8 | inline | done |
 | T3 | S6 | inline | done |
-| T4 | all | inline | done — 65 JVM tests green |
+| T4 | all | inline | done — 67 JVM tests green |
 | T5 | all | device | done — 9 instrumented tests green, four formats verified |
+| T6 | S6 | inline | done — the publisher source no longer carries control bytes |
 
 ## Log
 
@@ -61,3 +62,11 @@ ship, and a failed postprocessor would fail the whole download.
 
 L7. Known behaviour: downloading the same title twice lets MediaStore rename the second file with a
 ` (1)` suffix. That is the system's collision policy, not an app defect.
+
+L8. The publisher wrote its illegal character class with the control characters in it literally, so
+the source carried a NUL byte. Git called the file binary and every diff of it was a byte count
+instead of a change. The class now spells the range with escapes; the class it matches is the same.
+
+L9. Native risk assessment of the three commits against `c469d5b`: medium, `under_budget`, so no
+review was due. An extra independent verifier was attempted and could not start because the runtime
+has no free capacity left; the verification that did run is the one recorded here.
