@@ -4,6 +4,7 @@ import androidx.room.Room
 import com.musiclea.app.data.library.LibraryScanner
 import com.musiclea.app.data.library.MediaStoreLibraryScanner
 import com.musiclea.app.data.library.OfflineLibraryRepository
+import com.musiclea.app.data.local.MIGRATION_1_2
 import com.musiclea.app.data.local.MusicLeaDatabase
 import com.musiclea.app.domain.repository.LibraryRepository
 import com.musiclea.app.ui.library.LibraryViewModel
@@ -17,10 +18,13 @@ val appModule = module {
             androidContext(),
             MusicLeaDatabase::class.java,
             "musiclea.db",
-        ).build()
+        )
+            .addMigrations(MIGRATION_1_2)
+            .build()
     }
 
     single { get<MusicLeaDatabase>().trackDao() }
+    single { get<MusicLeaDatabase>().downloadDao() }
 
     single<LibraryScanner> { MediaStoreLibraryScanner(androidContext().contentResolver) }
 

@@ -1,0 +1,32 @@
+package com.musiclea.app.data.local
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/**
+ * Version 1 held the scanned device library. Version 2 adds the `downloads` table, which records
+ * every download attempt. The `tracks` table is untouched, so the library survives the upgrade.
+ */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `downloads` (
+                `id` TEXT NOT NULL,
+                `sourceUrl` TEXT NOT NULL,
+                `sourceId` TEXT,
+                `title` TEXT NOT NULL,
+                `artist` TEXT,
+                `durationMs` INTEGER,
+                `thumbnailUrl` TEXT,
+                `state` TEXT NOT NULL,
+                `bytesWritten` INTEGER NOT NULL,
+                `destinationUri` TEXT,
+                `errorMessage` TEXT,
+                `createdAt` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent(),
+        )
+    }
+}
