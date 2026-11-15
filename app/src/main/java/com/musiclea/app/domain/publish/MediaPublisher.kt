@@ -1,6 +1,5 @@
 package com.musiclea.app.domain.publish
 
-import android.net.Uri
 import com.musiclea.app.domain.engine.DownloadedFile
 
 /**
@@ -13,7 +12,7 @@ interface MediaPublisher {
      *
      * @throws MediaPublishException when the music collection refuses the file.
      */
-    fun publish(file: DownloadedFile, metadata: PublishMetadata): Uri
+    fun publish(file: DownloadedFile, metadata: PublishMetadata): String
 }
 
 /**

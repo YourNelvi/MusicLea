@@ -16,7 +16,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.musiclea.app.ui.downloads.DownloadsScreen
-import com.musiclea.app.ui.home.HomeScreen
+import com.musiclea.app.ui.home.HomeRoute
 import com.musiclea.app.ui.library.LibraryRoute
 import com.musiclea.app.ui.navigation.MusicLeaDestination
 import com.musiclea.app.ui.settings.SettingsScreen
@@ -51,7 +51,7 @@ fun MusicLeaApp() {
             startDestination = MusicLeaDestination.Home.route,
             modifier = Modifier.padding(innerPadding),
         ) {
-            composable(MusicLeaDestination.Home.route) { HomeScreen() }
+            composable(MusicLeaDestination.Home.route) { HomeRoute() }
             composable(MusicLeaDestination.Library.route) { LibraryRoute() }
             composable(MusicLeaDestination.Downloads.route) { DownloadsScreen() }
             composable(MusicLeaDestination.Settings.route) { SettingsScreen() }

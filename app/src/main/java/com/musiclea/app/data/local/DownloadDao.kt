@@ -18,6 +18,9 @@ abstract class DownloadDao {
     @Query("SELECT COUNT(*) FROM downloads WHERE state = :state")
     abstract suspend fun countByState(state: DownloadState): Int
 
+    @Query("SELECT COUNT(*) FROM downloads WHERE sourceUrl = :url AND state IN (:states)")
+    abstract suspend fun countActiveForUrl(url: String, states: List<DownloadState>): Int
+
     @Upsert
     abstract suspend fun upsert(download: DownloadEntity)
 

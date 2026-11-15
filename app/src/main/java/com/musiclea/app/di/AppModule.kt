@@ -1,16 +1,24 @@
 package com.musiclea.app.di
 
 import androidx.room.Room
+import com.musiclea.app.data.download.OfflineDownloadRepository
+import com.musiclea.app.data.engine.YtDlpDownloadEngine
 import com.musiclea.app.data.library.LibraryScanner
 import com.musiclea.app.data.library.MediaStoreLibraryScanner
 import com.musiclea.app.data.library.OfflineLibraryRepository
 import com.musiclea.app.data.local.MIGRATION_1_2
 import com.musiclea.app.data.local.MusicLeaDatabase
+import com.musiclea.app.data.publish.MediaStorePublisher
+import com.musiclea.app.domain.engine.DownloadEngine
+import com.musiclea.app.domain.publish.MediaPublisher
+import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.LibraryRepository
+import com.musiclea.app.ui.home.HomeViewModel
 import com.musiclea.app.ui.library.LibraryViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
+import java.io.File
 
 val appModule = module {
     single {
@@ -30,5 +38,23 @@ val appModule = module {
 
     single<LibraryRepository> { OfflineLibraryRepository(get(), get()) }
 
+    single { ApplicationScope() }
+
+    single {
+        DownloadRoot(
+            File(
+                androidContext().getExternalFilesDir(null) ?: androidContext().filesDir,
+                "downloads",
+            ),
+        )
+    }
+
+    single<DownloadEngine> { YtDlpDownloadEngine(androidContext()) }
+
+    single<MediaPublisher> { MediaStorePublisher(androidContext()) }
+
+    single<DownloadRepository> { OfflineDownloadRepository(get(), get(), get(), get(), get()) }
+
     viewModelOf(::LibraryViewModel)
+    viewModelOf(::HomeViewModel)
 }

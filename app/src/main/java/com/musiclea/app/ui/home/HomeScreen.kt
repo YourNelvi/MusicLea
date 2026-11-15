@@ -7,15 +7,47 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.musiclea.app.domain.model.Download
+import com.musiclea.app.domain.model.DownloadState
+import org.koin.androidx.compose.koinViewModel
 
 @Composable
-fun HomeScreen(modifier: Modifier = Modifier) {
+fun HomeRoute(
+    modifier: Modifier = Modifier,
+    viewModel: HomeViewModel = koinViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    HomeScreen(
+        state = state,
+        onUrlChange = viewModel::onUrlChange,
+        onDownload = viewModel::onDownload,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun HomeScreen(
+    state: HomeUiState,
+    onUrlChange: (String) -> Unit,
+    onDownload: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -28,47 +60,99 @@ fun HomeScreen(modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.headlineMedium,
         )
         Text(
-            text = "Local-first music. No accounts, no ads, no subscription.",
+            text = "Paste a link, get the audio. Every file lands in your music collection.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        ProviderChainCard(
-            title = "Metadata",
-            description = "Identifies tracks, artists and artwork.",
+        OutlinedTextField(
+            value = state.url,
+            onValueChange = onUrlChange,
+            label = { Text("Link") },
+            placeholder = { Text("https://") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Go,
+            ),
+            keyboardActions = KeyboardActions(onGo = { onDownload() }),
+            modifier = Modifier.fillMaxWidth(),
         )
-        ProviderChainCard(
-            title = "Lyrics",
-            description = "Resolves timed lyrics from a prioritized chain.",
-        )
-        ProviderChainCard(
-            title = "Audio",
-            description = "Fetches audio files from a prioritized chain.",
-        )
+
+        Button(
+            onClick = onDownload,
+            enabled = state.url.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Download")
+        }
+
+        state.rejection?.let { reason ->
+            Text(
+                text = reason,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        state.current?.let { download ->
+            DownloadStatusCard(download = download, progress = state.progress)
+        }
     }
 }
 
 @Composable
-private fun ProviderChainCard(
-    title: String,
-    description: String,
+private fun DownloadStatusCard(
+    download: Download,
+    progress: Float,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium)
             Text(
-                text = description,
+                text = when (download.state) {
+                    DownloadState.QUEUED -> "Starting"
+                    DownloadState.RUNNING -> "Downloading"
+                    DownloadState.COMPLETED -> "Saved"
+                    DownloadState.FAILED -> "Failed"
+                },
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = download.title,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                text = "Not configured yet",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
+
+            when (download.state) {
+                DownloadState.RUNNING -> {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = "${(progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+
+                DownloadState.COMPLETED -> Text(
+                    text = "It is in your music collection now.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+
+                DownloadState.FAILED -> Text(
+                    text = download.errorMessage ?: "The download failed",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+
+                DownloadState.QUEUED -> Unit
+            }
         }
     }
 }

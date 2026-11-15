@@ -1,0 +1,146 @@
+package com.musiclea.app.data.download
+
+import com.musiclea.app.data.local.DownloadDao
+import com.musiclea.app.data.local.DownloadEntity
+import com.musiclea.app.di.ApplicationScope
+import com.musiclea.app.di.DownloadRoot
+import com.musiclea.app.domain.engine.DownloadEngine
+import com.musiclea.app.domain.model.Download
+import com.musiclea.app.domain.model.DownloadState
+import com.musiclea.app.domain.publish.MediaPublisher
+import com.musiclea.app.domain.publish.PublishMetadata
+import com.musiclea.app.domain.repository.DownloadRepository
+import com.musiclea.app.domain.repository.StartDownload
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.UUID
+
+/**
+ * Runs downloads against the engine and records what happened.
+ *
+ * The attempt is written to the database before any work starts, so the interface can show a
+ * download that is already running when the app is opened again.
+ */
+class OfflineDownloadRepository(
+    private val downloadDao: DownloadDao,
+    private val engine: DownloadEngine,
+    private val publisher: MediaPublisher,
+    private val applicationScope: ApplicationScope,
+    private val downloadRoot: DownloadRoot,
+) : DownloadRepository {
+
+    private val progress = MutableStateFlow<Map<String, Float>>(emptyMap())
+
+    override fun observeDownloads(): Flow<List<Download>> =
+        downloadDao.observeAll().map { entities -> entities.map(DownloadEntity::toDomain) }
+
+    override fun observeProgress(): Flow<Map<String, Float>> = progress
+
+    override suspend fun start(url: String): StartDownload {
+        val target = url.trim()
+        if (!isSupportedUrl(target)) {
+            return StartDownload.Rejected("That does not look like a link")
+        }
+        val running = downloadDao.countActiveForUrl(
+            url = target,
+            states = listOf(DownloadState.QUEUED, DownloadState.RUNNING),
+        )
+        if (running > 0) {
+            return StartDownload.Rejected("That link is already downloading")
+        }
+
+        val id = UUID.randomUUID().toString()
+        downloadDao.upsert(
+            DownloadEntity(
+                id = id,
+                sourceUrl = target,
+                sourceId = null,
+                title = target,
+                artist = null,
+                durationMs = null,
+                thumbnailUrl = null,
+                state = DownloadState.QUEUED,
+                bytesWritten = 0,
+                destinationUri = null,
+                errorMessage = null,
+                createdAt = System.currentTimeMillis(),
+            ),
+        )
+        applicationScope.scope.launch { run(id, target) }
+        return StartDownload.Started(id)
+    }
+
+    override fun cancel(id: String) {
+        engine.cancel(id)
+    }
+
+    private suspend fun run(id: String, url: String) {
+        try {
+            val resolved = engine.resolve(url)
+            val queued = downloadDao.findById(id) ?: return
+            downloadDao.upsert(
+                queued.copy(
+                    sourceId = resolved.sourceId,
+                    title = resolved.title,
+                    artist = resolved.artist,
+                    durationMs = resolved.durationMs,
+                    thumbnailUrl = resolved.thumbnailUrl,
+                    state = DownloadState.RUNNING,
+                ),
+            )
+
+            val directory = File(downloadRoot.directory, id)
+            val downloaded = engine.download(url, directory, id) { fraction ->
+                progress.update { it + (id to fraction) }
+            }
+
+            val uri = publisher.publish(
+                downloaded,
+                PublishMetadata(
+                    title = resolved.title,
+                    artist = resolved.artist,
+                    album = ALBUM,
+                    durationMs = resolved.durationMs,
+                ),
+            )
+            downloadDao.updateCompleted(id, DownloadState.COMPLETED, uri, downloaded.bytes)
+            progress.update { it + (id to 1f) }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            downloadDao.updateFailed(id, DownloadState.FAILED, error.message ?: "The download failed")
+            progress.update { it + (id to 0f) }
+        }
+    }
+}
+
+/**
+ * Whether a string looks like something the engine can fetch.
+ *
+ * The engine decides what it can read, but a link that is not one is rejected before any work
+ * is scheduled.
+ */
+internal fun isSupportedUrl(url: String): Boolean =
+    url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
+
+private fun DownloadEntity.toDomain(): Download = Download(
+    id = id,
+    sourceUrl = sourceUrl,
+    sourceId = sourceId,
+    title = title,
+    artist = artist,
+    durationMs = durationMs,
+    thumbnailUrl = thumbnailUrl,
+    state = state,
+    bytesWritten = bytesWritten,
+    destinationUri = destinationUri,
+    errorMessage = errorMessage,
+    createdAt = createdAt,
+)
+
+private const val ALBUM = "MusicLea"

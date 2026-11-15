@@ -1,5 +1,6 @@
 package com.musiclea.app.data.publish
 
+import android.net.Uri
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,13 +26,15 @@ class MediaStorePublisherInstrumentedTest {
         }
         val downloaded = DownloadedFile(source, "m4a", source.length())
 
-        val uri = publisher.publish(
-            downloaded,
-            PublishMetadata(
-                title = "Publisher Test",
-                artist = "MusicLea",
-                album = "MusicLea",
-                durationMs = 1_000L,
+        val uri = Uri.parse(
+            publisher.publish(
+                downloaded,
+                PublishMetadata(
+                    title = "Publisher Test",
+                    artist = "MusicLea",
+                    album = "MusicLea",
+                    durationMs = 1_000L,
+                ),
             ),
         )
 
@@ -68,9 +71,11 @@ class MediaStorePublisherInstrumentedTest {
         val source = File(context.cacheDir, "publisher-bytes.mp3").apply { writeBytes(bytes) }
         val downloaded = DownloadedFile(source, "mp3", source.length())
 
-        val uri = publisher.publish(
-            downloaded,
-            PublishMetadata(title = "Bytes Test", artist = null, album = null, durationMs = null),
+        val uri = Uri.parse(
+            publisher.publish(
+                downloaded,
+                PublishMetadata(title = "Bytes Test", artist = null, album = null, durationMs = null),
+            ),
         )
 
         try {
