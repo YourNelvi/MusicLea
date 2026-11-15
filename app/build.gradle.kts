@@ -1,8 +1,22 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
+
+// The release keystore never lives in the repository. It is described either in
+// local.properties, which is ignored by git, or in the environment.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun releaseSigningMaterial(name: String): String? =
+    localProperties.getProperty(name) ?: System.getenv(name)
 
 android {
     namespace = "com.musiclea.app"
@@ -26,8 +40,23 @@ android {
         }
     }
 
+    signingConfigs {
+        val storeFilePath = releaseSigningMaterial("MUSICLEA_STORE_FILE")
+        if (storeFilePath != null) {
+            create("release") {
+                storeFile = file(storeFilePath)
+                storePassword = releaseSigningMaterial("MUSICLEA_STORE_PASSWORD")
+                keyAlias = releaseSigningMaterial("MUSICLEA_KEY_ALIAS")
+                keyPassword = releaseSigningMaterial("MUSICLEA_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            // Without signing material the release build still succeeds and produces an
+            // unsigned APK, which is enough to install on a device.
+            signingConfig = signingConfigs.findByName("release")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -52,7 +81,7 @@ android {
     sourceSets {
         getByName("androidTest") {
             // Room's migration helper reads the exported schemas from the test assets.
-            assets.srcDir("$projectDir/schemas")
+            assets.directories.add("$projectDir/schemas")
         }
     }
 }

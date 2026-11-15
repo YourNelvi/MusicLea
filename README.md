@@ -41,6 +41,12 @@ MusicLea is released under the **GNU General Public License v3.0**. The full tex
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Unlicense | The downloader that actually fetches media |
 | [JunkFood02/youtubedl-android](https://github.com/JunkFood02/youtubedl-android), a fork of [yausername/youtubedl-android](https://github.com/yausername/youtubedl-android) | GPL-3.0 | Android wrapper and the bundled Python runtime |
 
+## Product reference
+
+MusicLea started as a study of how [Mornye](https://github.com/mornyeapp/Mornye) and [Seal](https://github.com/junkfood02/Seal) work: both were read as products, not as codebases to copy. **No code from either project is used here.** What MusicLea took from them was the shape of the problem — a downloader that hands files to a player you already own — and nothing else.
+
+Mornye is licensed under LGPL-3.0 and Seal under GPL-3.0. Neither license reaches this project, because neither project's code was copied. What reaches it is GPL-3.0, through `youtubedl-android`.
+
 ## Downloading content
 
 MusicLea ships no provider list and no bundled sources. It downloads whatever URL you hand it, and it stores what it downloads on your own device. You are responsible for holding the rights to the content you download, and for following the terms of the services you use it with.

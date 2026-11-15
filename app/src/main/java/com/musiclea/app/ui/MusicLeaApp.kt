@@ -19,7 +19,7 @@ import com.musiclea.app.ui.downloads.DownloadsRoute
 import com.musiclea.app.ui.home.HomeRoute
 import com.musiclea.app.ui.library.LibraryRoute
 import com.musiclea.app.ui.navigation.MusicLeaDestination
-import com.musiclea.app.ui.settings.SettingsScreen
+import com.musiclea.app.ui.settings.SettingsRoute
 
 @Composable
 fun MusicLeaApp() {
@@ -54,7 +54,7 @@ fun MusicLeaApp() {
             composable(MusicLeaDestination.Home.route) { HomeRoute() }
             composable(MusicLeaDestination.Library.route) { LibraryRoute() }
             composable(MusicLeaDestination.Downloads.route) { DownloadsRoute() }
-            composable(MusicLeaDestination.Settings.route) { SettingsScreen() }
+            composable(MusicLeaDestination.Settings.route) { SettingsRoute() }
         }
     }
 }

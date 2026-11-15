@@ -16,6 +16,7 @@ import com.musiclea.app.domain.repository.LibraryRepository
 import com.musiclea.app.ui.downloads.DownloadsViewModel
 import com.musiclea.app.ui.home.HomeViewModel
 import com.musiclea.app.ui.library.LibraryViewModel
+import com.musiclea.app.ui.settings.SettingsViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
@@ -59,4 +60,5 @@ val appModule = module {
     viewModelOf(::LibraryViewModel)
     viewModelOf(::HomeViewModel)
     viewModelOf(::DownloadsViewModel)
+    viewModelOf(::SettingsViewModel)
 }

@@ -2,6 +2,7 @@ package com.musiclea.app.data.download
 
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.engine.DownloadedFile
+import com.musiclea.app.domain.engine.EngineUpdate
 import com.musiclea.app.domain.engine.ResolvedSource
 import kotlinx.coroutines.CompletableDeferred
 import java.io.File
@@ -25,6 +26,12 @@ class FakeDownloadEngine(
     var resolveError: Exception? = null
     var downloadError: Exception? = null
     var cancelledProcess: String? = null
+    var engineVersion: String? = null
+    var updateResult: EngineUpdate? = null
+    var updateCount: Int = 0
+
+    /** Blocks the update until it is released, so a running update can be observed. */
+    var updateGate: CompletableDeferred<Unit>? = null
 
     private val progressSteps = mutableListOf<Float>()
 
@@ -50,6 +57,15 @@ class FakeDownloadEngine(
     override fun cancel(processId: String): Boolean {
         cancelledProcess = processId
         return true
+    }
+
+    override fun version(): String? = engineVersion
+
+    override suspend fun update(): EngineUpdate {
+        updateCount++
+        updateGate?.await()
+        updateResult?.let { return it }
+        return EngineUpdate.AlreadyCurrent
     }
 
     /** Makes the engine report progress, in order. */

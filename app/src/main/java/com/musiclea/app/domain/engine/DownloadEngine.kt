@@ -34,4 +34,16 @@ interface DownloadEngine {
 
     /** Stops the attempt running under [processId]. Returns whether a process was stopped. */
     fun cancel(processId: String): Boolean
+
+    /**
+     * The version of the engine in use, or null when the bundled one is still in place.
+     */
+    fun version(): String?
+
+    /**
+     * Updates the engine to the latest stable release of the downloader it wraps.
+     *
+     * @throws DownloadEngineException when the update cannot be attempted.
+     */
+    suspend fun update(): EngineUpdate
 }

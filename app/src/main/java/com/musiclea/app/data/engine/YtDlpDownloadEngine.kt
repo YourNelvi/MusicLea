@@ -4,6 +4,7 @@ import android.content.Context
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadedFile
+import com.musiclea.app.domain.engine.EngineUpdate
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -95,6 +96,24 @@ class YtDlpDownloadEngine(
 
     override fun cancel(processId: String): Boolean = YoutubeDL.destroyProcessById(processId)
 
+    override fun version(): String? = YoutubeDL.version(appContext)
+
+    override suspend fun update(): EngineUpdate {
+        // The runtime refuses to update before it starts, so the update pays for the start.
+        ensureInitialized()
+        return withContext(Dispatchers.IO) {
+            try {
+                when (YoutubeDL.updateYoutubeDL(appContext, YoutubeDL.UpdateChannel.STABLE)) {
+                    YoutubeDL.UpdateStatus.DONE -> EngineUpdate.Updated
+                    YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> EngineUpdate.AlreadyCurrent
+                    null -> EngineUpdate.Failed("The engine did not report the result of the update")
+                }
+            } catch (error: Exception) {
+                EngineUpdate.Failed(describeUpdateFailure(error))
+            }
+        }
+    }
+
     /**
      * Starts the bundled runtime, at most once per process.
      *
@@ -173,6 +192,19 @@ internal fun describe(error: Throwable): String {
         ?: ""
     val cleaned = text.removePrefix(ERROR_PREFIX).trim()
     return cleaned.ifEmpty { "The download failed" }
+}
+
+/**
+ * Explains why an engine update did not work.
+ *
+ * The runtime wraps the real failure in a generic message, so the cause is read too: the usual
+ * cause is the rate limit of the unauthenticated release API.
+ */
+internal fun describeUpdateFailure(error: Throwable): String {
+    val cause = error.cause?.message?.takeIf { it.isNotBlank() }
+    val text = cause ?: error.message.orEmpty()
+    val cleaned = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+    return cleaned.ifEmpty { "The download engine could not be updated" }
 }
 
 private const val AUDIO_FORMAT = "bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio"
