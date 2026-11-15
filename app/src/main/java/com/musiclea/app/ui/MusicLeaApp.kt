@@ -15,7 +15,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.musiclea.app.ui.downloads.DownloadsScreen
+import com.musiclea.app.ui.downloads.DownloadsRoute
 import com.musiclea.app.ui.home.HomeRoute
 import com.musiclea.app.ui.library.LibraryRoute
 import com.musiclea.app.ui.navigation.MusicLeaDestination
@@ -53,7 +53,7 @@ fun MusicLeaApp() {
         ) {
             composable(MusicLeaDestination.Home.route) { HomeRoute() }
             composable(MusicLeaDestination.Library.route) { LibraryRoute() }
-            composable(MusicLeaDestination.Downloads.route) { DownloadsScreen() }
+            composable(MusicLeaDestination.Downloads.route) { DownloadsRoute() }
             composable(MusicLeaDestination.Settings.route) { SettingsScreen() }
         }
     }
