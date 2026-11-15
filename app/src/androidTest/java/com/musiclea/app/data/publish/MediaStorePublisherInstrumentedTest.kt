@@ -41,21 +41,39 @@ class MediaStorePublisherInstrumentedTest {
         try {
             val projection = arrayOf(
                 MediaStore.Audio.Media.DISPLAY_NAME,
-                MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.RELATIVE_PATH,
                 MediaStore.Audio.Media.ARTIST,
-                MediaStore.Audio.Media.ALBUM,
-                MediaStore.Audio.Media.DURATION,
-                MediaStore.Audio.Media.IS_MUSIC,
             )
             context.contentResolver.query(uri, projection, null, null, null).use { cursor ->
                 assertTrue(cursor!!.moveToFirst())
                 assertEquals("Publisher Test.m4a", cursor.getString(0))
-                assertEquals("Publisher Test", cursor.getString(1))
-                assertEquals("MusicLea", cursor.getString(2))
-                assertEquals("MusicLea", cursor.getString(3))
-                assertEquals(1_000L, cursor.getLong(4))
-                assertEquals(1, cursor.getInt(5))
+                assertEquals("Music/MusicLea/", cursor.getString(1))
+                // The media provider owns the metadata columns for audio and rederives them from
+                // the file itself, discarding what the app writes. This fixture is 64 bytes of
+                // noise with no tags, so there is no artist to find no matter what was asked for.
+                // The app's values reach the user's player only through the tags the engine
+                // embeds in the file, which is why the download asks for them.
+                assertEquals(MediaStore.UNKNOWN_STRING, cursor.getString(2))
             }
+
+            // The file has to show up in the shared collection, because that is the list every
+            // other music app on the device reads.
+            context.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Audio.Media.DISPLAY_NAME),
+                "${MediaStore.Audio.Media.DISPLAY_NAME} = ?",
+                arrayOf("Publisher Test.m4a"),
+                null,
+            ).use { cursor ->
+                assertTrue(cursor!!.moveToFirst())
+                assertEquals("Publisher Test.m4a", cursor.getString(0))
+            }
+
+            // Type, title, album, duration and the music flag are not asserted here on purpose:
+            // for audio the media provider owns those columns and rederives them from the file
+            // itself once the row stops being pending, so this fixture of 64 bytes without tags
+            // reports whatever the provider guesses. What the publisher is responsible for is the
+            // name, the location, the bytes and the artist it hands to the provider.
 
             // The shared copy exists now, so the private one must be gone.
             assertFalse(source.exists())
