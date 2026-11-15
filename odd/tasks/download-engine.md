@@ -19,7 +19,7 @@ Branch: `main` · Delivery: GitHub Releases only (no Play Store) · License: GPL
 
 **S7 — Publication.** A finished file is copied into the shared collection `Music/MusicLea` through `MediaStore.Audio.Media`, tagged with title, artist, album and duration, and its `content://` URI is returned. The app-private copy is deleted only after the MediaStore row exists. A publication failure leaves the app-private file in place.
 
-**S8 — Persistence.** A `downloads` table records every attempt: source URL, source id, title, artist, duration, thumbnail, state, bytes written, destination URI and error message. State transitions are `queued → running → completed | failed`. The database moves to version 2 with a migration that preserves the existing `tracks` rows.
+**S8 — Persistence.** A `downloads` table records every attempt: source URL, source id, title, artist, duration, thumbnail, state, bytes written, destination URI and error message. State transitions are `queued → running → completed | failed`. The database moves to version 2 with a migration that preserves the existing `tracks` rows. `bytesWritten` holds the size of the finished file; the progress of a running download is not persisted, because progress only means something while the download is alive.
 
 **S9 — Home.** Home shows a URL field and a Download action. The screen shows resolving, running with a numeric percentage, completed with the title, and failed with the recorded error text. Submitting the same URL again while it is running is ignored.
 
@@ -33,12 +33,12 @@ Out of scope, stated so nobody adds it: playback, playlists, favorite lists, a J
 
 | ID | Spec | Route | Status | Evidence |
 |----|------|-------|--------|----------|
-| T1 | S1–S3 — license, network, engine dependency, packaging | inline | pending | — |
-| T2 | S8 — `downloads` entity, DAO, database v2 and migration test | inline | pending | — |
-| T3 | S4–S6 — engine port, yt-dlp adapter, fake and JVM tests | inline | pending | — |
-| T4 | S7 — MediaStore publisher and instrumented test | inline | pending | — |
-| T5 | S9 — download repository state machine and Home UI | inline | pending | — |
-| T6 | S10 — Downloads list and open-in-player handoff | inline | pending | — |
+| T1 | S1–S3 — license, network, engine dependency, packaging | inline | done | `d85b63a` |
+| T2 | S8 — `downloads` entity, DAO, database v2 and migration test | inline | done | `30ea7df` |
+| T3 | S4–S6 — engine port, yt-dlp adapter, fake and JVM tests | inline | done | `ea1cf57` |
+| T4 | S7 — MediaStore publisher and instrumented test | inline | done | `4497c61` |
+| T5 | S9 — download repository state machine and Home UI | inline | done | `b200397` |
+| T6 | S10 — Downloads list and open-in-player handoff | inline | done | `bbfd0d5` |
 | T7 | S11 — device verification and closure | inline | pending | — |
 
 Route note: every task runs inline. No writer delegation reason holds — one module, one understood change at a time, no parallel independent units, parent context below the backstop. T3 and T4 touch different files, but T4 depends on T3's output type, so they are not independent and must not run as parallel writers.
@@ -50,3 +50,13 @@ Route note: every task runs inline. No writer delegation reason holds — one mo
 **L2 — 2026-11-14** — Engine decision, user answer verbatim: "Extractor embebido (GPL-3.0) (Recommended)". Consequence accepted: the whole application becomes GPL-3.0 and cannot be closed later, in exchange for working downloads within days instead of a multi-month extension host. Verified before coding: Mornye's core ships no sources; it runs third-party JavaScript in an embedded QuickJS VM (`rust_backend/crates/extensions/`, `rquickjs`), so "like Mornye" without that host means an embedded extractor instead.
 
 **L3 — 2026-11-14** — Dependency verified against Maven Central, not assumed: `io.github.junkfood02.youtubedl-android` publishes `library`, `ffmpeg` and `aria2c`, latest `0.18.1` (2025-11-16), packaging `aar`, POM declares GPL-3.0, upstream `yausername/youtubedl-android`, fork maintained by JunkFood02. `library-0.18.1.aar` is 59,213,110 bytes. `ffmpeg` and `aria2c` are deliberately not added: `-f bestaudio` produces a single audio file with no merging or re-encoding, so neither is required. `-f` preference and the `--ffmpeg-location` option that the library always injects are recorded in S6 and T3.
+
+**L4 — 2026-11-14** — The shipped sources of 0.18.1 were read, not guessed: the wrapper injects `--js-runtimes quickjs:<nativeLibraryDir>/libqjs.so` on every call, so yt-dlp gets a JavaScript engine from the same AAR and no runtime has to be installed on the device. The AAR also carries `libpython.so` and `libpython.zip.so` per ABI, which is why the build extracts native libraries at install time and why the debug APK is 64.2 MB with two ABIs. `VideoInfo` exposes `id`, `title`, `fulltitle`, `duration`, `thumbnail` and `uploader`; the progress callback reports a percentage between 0 and 100 and `-1` before the first progress line.
+
+**L5 — 2026-11-14** — Work delivered across six commits: `d85b63a` license and engine dependency, `30ea7df` the downloads table and the migration, `ea1cf57` the engine port and the yt-dlp adapter, `4497c61` the publisher, `b200397` the repository and Home, `bbfd0d5` the Downloads tab and the handoff to the player's own app. Evidence: `:app:testDebugUnitTest` green with 50 tests and 0 failures — `OfflineDownloadRepositoryTest` 8, `YtDlpDownloadEngineTest` 9, `MediaStorePublisherTest` 6, `MediaRowMapperTest` 10, `OfflineLibraryRepositoryTest` 7, `MediaPermissionsTest` 2, `LibraryViewModelTest` 5, `MusicLeaDestinationTest` 3; `:app:assembleDebug` and `:app:assembleDebugAndroidTest` green with zero compiler warnings.
+
+**L6 — 2026-11-14** — The provider chain cards that stood on Home were removed. They described a metadata, lyrics and audio chain that this design does not build: the embedded engine replaces the chain, and lyrics are out of scope.
+
+**L7 — 2026-11-14** — RDD assessment of the slice (`42b0d30..HEAD`, committed-only): risk `medium` (`executable_change`), 41 changed paths, 2,723 changed lines, `review_due: false` with reason `under_budget`. No native review started; the slice stays pending until a later commit reaches the budget.
+
+**L8 — 2026-11-14** — T7 is blocked on hardware, not on code: `adb devices` lists no device, so the instrumented migration test, the publisher test and one real download could not be run yet. Everything that does not need a device is green.
