@@ -9,6 +9,9 @@ local.properties
 .DS_Store
 Thumbs.db
 
+# Agent tooling state, machine specific
+/.atl
+
 /build
 /captures
 **/build

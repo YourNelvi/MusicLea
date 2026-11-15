@@ -18,6 +18,12 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        ndk {
+            // The bundled yt-dlp runtime ships native libraries for every ABI.
+            // Restricting the set keeps the APK within a sane size.
+            abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a"))
+        }
     }
 
     buildTypes {
@@ -34,6 +40,20 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+
+    packaging {
+        jniLibs {
+            // youtubedl-android needs its native libraries extracted to disk.
+            useLegacyPackaging = true
+        }
+    }
+
+    sourceSets {
+        getByName("androidTest") {
+            // Room's migration helper reads the exported schemas from the test assets.
+            assets.srcDir("$projectDir/schemas")
+        }
     }
 }
 
@@ -67,6 +87,8 @@ dependencies {
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
 
+    implementation(libs.youtubedl.android.library)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 
@@ -74,6 +96,7 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.room.testing)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
