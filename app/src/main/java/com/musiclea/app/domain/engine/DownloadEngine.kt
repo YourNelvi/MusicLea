@@ -1,0 +1,37 @@
+package com.musiclea.app.domain.engine
+
+import java.io.File
+
+/**
+ * The port MusicLea uses to fetch audio, independent of what actually does the fetching.
+ *
+ * The implementation behind this port is the one that decides which sources work, so the rest
+ * of the app never talks to it directly.
+ */
+interface DownloadEngine {
+
+    /**
+     * Reads what a URL points at, without downloading anything.
+     *
+     * @throws DownloadEngineException when the source cannot be read.
+     */
+    suspend fun resolve(url: String): ResolvedSource
+
+    /**
+     * Downloads one audio file into [destination], which must be an empty directory reserved for
+     * this attempt.
+     *
+     * @param processId identifies this attempt, so it can be cancelled through [cancel].
+     * @param onProgress reports the download progress as a fraction between 0 and 1.
+     * @throws DownloadEngineException when the download fails.
+     */
+    suspend fun download(
+        url: String,
+        destination: File,
+        processId: String,
+        onProgress: (Float) -> Unit,
+    ): DownloadedFile
+
+    /** Stops the attempt running under [processId]. Returns whether a process was stopped. */
+    fun cancel(processId: String): Boolean
+}
