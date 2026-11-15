@@ -17,6 +17,16 @@ class MediaStorePublisherTest {
     }
 
     @Test
+    fun `keeps the punctuation a file name can hold`() {
+        assertEquals("Lo-Fi - Live (Remaster).mp3", displayName("Lo-Fi - Live (Remaster)", "mp3"))
+    }
+
+    @Test
+    fun `replaces the control characters a file name cannot hold`() {
+        assertEquals("Song_2024.mp3", displayName("Song\u00072024", "mp3"))
+    }
+
+    @Test
     fun `falls back to a name when the title is empty`() {
         assertEquals("Unknown.mp3", displayName("   ", "mp3"))
     }
