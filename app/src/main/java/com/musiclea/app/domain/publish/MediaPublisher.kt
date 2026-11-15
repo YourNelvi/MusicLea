@@ -1,0 +1,32 @@
+package com.musiclea.app.domain.publish
+
+import android.net.Uri
+import com.musiclea.app.domain.engine.DownloadedFile
+
+/**
+ * The port that hands a finished download to the shared music collection.
+ */
+interface MediaPublisher {
+
+    /**
+     * Publishes [file] and returns where it landed.
+     *
+     * @throws MediaPublishException when the music collection refuses the file.
+     */
+    fun publish(file: DownloadedFile, metadata: PublishMetadata): Uri
+}
+
+/**
+ * What the shared music collection should know about a published file.
+ *
+ * @property title display name of the file.
+ * @property artist performer, when known.
+ * @property album album the file belongs to, when known.
+ * @property durationMs length of the media, when known.
+ */
+data class PublishMetadata(
+    val title: String,
+    val artist: String?,
+    val album: String?,
+    val durationMs: Long?,
+)
