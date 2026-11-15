@@ -11,6 +11,7 @@ import com.musiclea.app.domain.publish.MediaPublisher
 import com.musiclea.app.domain.publish.PublishMetadata
 import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.StartDownload
+import com.musiclea.app.domain.settings.DownloadSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,7 @@ class OfflineDownloadRepository(
     private val downloadDao: DownloadDao,
     private val engine: DownloadEngine,
     private val publisher: MediaPublisher,
+    private val settings: DownloadSettings,
     private val applicationScope: ApplicationScope,
     private val downloadRoot: DownloadRoot,
 ) : DownloadRepository {
@@ -95,7 +97,9 @@ class OfflineDownloadRepository(
             )
 
             val directory = File(downloadRoot.directory, id)
-            val downloaded = engine.download(url, directory, id) { fraction ->
+            // The choices are read when the attempt starts, so changing them later applies to the
+            // next download instead of rewriting one already in flight.
+            val downloaded = engine.download(url, directory, settings.current(), id) { fraction ->
                 progress.update { it + (id to fraction) }
             }
 

@@ -21,6 +21,7 @@ interface DownloadEngine {
      * Downloads one audio file into [destination], which must be an empty directory reserved for
      * this attempt.
      *
+     * @param options the container and quality the finished file must have.
      * @param processId identifies this attempt, so it can be cancelled through [cancel].
      * @param onProgress reports the download progress as a fraction between 0 and 1.
      * @throws DownloadEngineException when the download fails.
@@ -28,6 +29,7 @@ interface DownloadEngine {
     suspend fun download(
         url: String,
         destination: File,
+        options: DownloadOptions,
         processId: String,
         onProgress: (Float) -> Unit,
     ): DownloadedFile

@@ -2,8 +2,12 @@ package com.musiclea.app.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.musiclea.app.domain.engine.AudioFormat
+import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadEngine
+import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.EngineUpdate
+import com.musiclea.app.domain.settings.DownloadSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -15,27 +19,42 @@ data class SettingsUiState(
     val engineVersion: String? = null,
     val isUpdating: Boolean = false,
     val message: String? = null,
+    val downloadOptions: DownloadOptions = DownloadOptions(),
 )
 
 class SettingsViewModel(
     private val engine: DownloadEngine,
+    private val settings: DownloadSettings,
 ) : ViewModel() {
 
     private val version = MutableStateFlow(engine.version())
     private val updating = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
 
-    val uiState: StateFlow<SettingsUiState> = combine(version, updating, message) { version, updating, message ->
-        SettingsUiState(
-            engineVersion = version,
-            isUpdating = updating,
-            message = message,
+    val uiState: StateFlow<SettingsUiState> =
+        combine(version, updating, message, settings.options) { version, updating, message, options ->
+            SettingsUiState(
+                engineVersion = version,
+                isUpdating = updating,
+                message = message,
+                downloadOptions = options,
+            )
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
+            initialValue = SettingsUiState(
+                engineVersion = version.value,
+                downloadOptions = settings.current(),
+            ),
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
-        initialValue = SettingsUiState(engineVersion = version.value),
-    )
+
+    fun onFormatChange(format: AudioFormat) {
+        settings.setFormat(format)
+    }
+
+    fun onQualityChange(quality: AudioQuality) {
+        settings.setQuality(quality)
+    }
 
     /**
      * Asks the engine to update itself.

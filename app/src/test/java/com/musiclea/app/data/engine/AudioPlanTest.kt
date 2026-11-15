@@ -1,0 +1,94 @@
+package com.musiclea.app.data.engine
+
+import com.musiclea.app.domain.engine.AudioFormat
+import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.acceptsQuality
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AudioPlanTest {
+
+    @Test
+    fun `opus is moved into a container the system indexes`() {
+        val plan = audioPlan(DownloadOptions(format = AudioFormat.OPUS, quality = AudioQuality.BEST))
+
+        assertEquals("bestaudio[acodec^=opus]/bestaudio/best", plan.formatSelector)
+        assertEquals("opus", plan.container)
+        assertEquals("0", plan.containerQuality)
+        assertTrue(plan.rebuilds)
+    }
+
+    @Test
+    fun `m4a is delivered as the source streams it`() {
+        val plan = audioPlan(DownloadOptions(format = AudioFormat.M4A, quality = AudioQuality.BEST))
+
+        assertEquals("bestaudio[acodec^=mp4a]/bestaudio/best", plan.formatSelector)
+        assertNull(plan.container)
+        assertNull(plan.containerQuality)
+        assertFalse(plan.rebuilds)
+    }
+
+    @Test
+    fun `a quality ceiling applies to the formats the source streams`() {
+        val opusHigh = audioPlan(DownloadOptions(format = AudioFormat.OPUS, quality = AudioQuality.HIGH))
+        val opusMedium = audioPlan(DownloadOptions(format = AudioFormat.OPUS, quality = AudioQuality.MEDIUM))
+        val m4aHigh = audioPlan(DownloadOptions(format = AudioFormat.M4A, quality = AudioQuality.HIGH))
+
+        assertEquals("bestaudio[acodec^=opus][abr<=160]/bestaudio/best", opusHigh.formatSelector)
+        assertEquals("bestaudio[acodec^=opus][abr<=96]/bestaudio/best", opusMedium.formatSelector)
+        assertEquals("bestaudio[acodec^=mp4a][abr<=160]/bestaudio/best", m4aHigh.formatSelector)
+    }
+
+    @Test
+    fun `a ceiling also limits the fallback when the audio has to be encoded`() {
+        val high = audioPlan(DownloadOptions(format = AudioFormat.OPUS, quality = AudioQuality.HIGH))
+        val medium = audioPlan(DownloadOptions(format = AudioFormat.OPUS, quality = AudioQuality.MEDIUM))
+
+        assertEquals("160K", high.containerQuality)
+        assertEquals("96K", medium.containerQuality)
+    }
+
+    @Test
+    fun `mp3 is converted and keeps the requested ceiling`() {
+        val best = audioPlan(DownloadOptions(format = AudioFormat.MP3, quality = AudioQuality.BEST))
+        val high = audioPlan(DownloadOptions(format = AudioFormat.MP3, quality = AudioQuality.HIGH))
+        val medium = audioPlan(DownloadOptions(format = AudioFormat.MP3, quality = AudioQuality.MEDIUM))
+
+        assertEquals("bestaudio/best", best.formatSelector)
+        assertEquals("mp3", best.container)
+        assertEquals("0", best.containerQuality)
+        assertEquals("160K", high.containerQuality)
+        assertEquals("96K", medium.containerQuality)
+        assertTrue(best.rebuilds)
+    }
+
+    @Test
+    fun `flac is converted without a bitrate`() {
+        val plan = audioPlan(DownloadOptions(format = AudioFormat.FLAC, quality = AudioQuality.MEDIUM))
+
+        assertEquals("bestaudio/best", plan.formatSelector)
+        assertEquals("flac", plan.container)
+        assertEquals("0", plan.containerQuality)
+        assertTrue(plan.rebuilds)
+    }
+
+    @Test
+    fun `cover art is embedded only where the container holds it`() {
+        assertFalse(audioPlan(DownloadOptions(format = AudioFormat.OPUS)).embedsCoverArt)
+        assertTrue(audioPlan(DownloadOptions(format = AudioFormat.M4A)).embedsCoverArt)
+        assertTrue(audioPlan(DownloadOptions(format = AudioFormat.MP3)).embedsCoverArt)
+        assertTrue(audioPlan(DownloadOptions(format = AudioFormat.FLAC)).embedsCoverArt)
+    }
+
+    @Test
+    fun `the quality choice only applies to formats that lose something`() {
+        assertTrue(AudioFormat.OPUS.acceptsQuality)
+        assertTrue(AudioFormat.M4A.acceptsQuality)
+        assertTrue(AudioFormat.MP3.acceptsQuality)
+        assertFalse(AudioFormat.FLAC.acceptsQuality)
+    }
+}

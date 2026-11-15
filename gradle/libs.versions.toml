@@ -76,6 +76,7 @@ androidx-media3-ui = { group = "androidx.media3", name = "media3-ui", version.re
 
 # Download engine
 youtubedl-android-library = { group = "io.github.junkfood02.youtubedl-android", name = "library", version.ref = "youtubedl" }
+youtubedl-android-ffmpeg = { group = "io.github.junkfood02.youtubedl-android", name = "ffmpeg", version.ref = "youtubedl" }
 
 # Tests
 junit = { group = "junit", name = "junit", version.ref = "junit" }

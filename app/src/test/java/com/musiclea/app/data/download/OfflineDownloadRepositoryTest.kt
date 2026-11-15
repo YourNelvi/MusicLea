@@ -1,7 +1,11 @@
 package com.musiclea.app.data.download
 
+import com.musiclea.app.data.settings.FakeDownloadSettings
 import com.musiclea.app.di.ApplicationScope
 import com.musiclea.app.di.DownloadRoot
+import com.musiclea.app.domain.engine.AudioFormat
+import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.repository.StartDownload
 import kotlinx.coroutines.CompletableDeferred
@@ -29,6 +33,7 @@ class OfflineDownloadRepositoryTest {
     private val dao = FakeDownloadDao()
     private val engine = FakeDownloadEngine()
     private val publisher = FakeMediaPublisher()
+    private val settings = FakeDownloadSettings()
     private val root = File(System.getProperty("java.io.tmpdir"), "musiclea-downloads")
 
     private var scope: CoroutineScope? = null
@@ -139,6 +144,21 @@ class OfflineDownloadRepositoryTest {
     }
 
     @Test
+    fun `the download uses the choices in force when it starts`() = runTest {
+        settings.setFormat(AudioFormat.FLAC)
+        settings.setQuality(AudioQuality.HIGH)
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        assertEquals(
+            DownloadOptions(format = AudioFormat.FLAC, quality = AudioQuality.HIGH),
+            engine.requestedOptions,
+        )
+    }
+
+    @Test
     fun `only http links are accepted`() {
         assertTrue(isSupportedUrl("https://example.com"))
         assertTrue(isSupportedUrl("http://example.com"))
@@ -157,6 +177,7 @@ class OfflineDownloadRepositoryTest {
             downloadDao = dao,
             engine = engine,
             publisher = publisher,
+            settings = settings,
             applicationScope = applicationScope,
             downloadRoot = DownloadRoot(root),
         )

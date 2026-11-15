@@ -1,6 +1,7 @@
 package com.musiclea.app.data.download
 
 import com.musiclea.app.domain.engine.DownloadEngine
+import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DownloadedFile
 import com.musiclea.app.domain.engine.EngineUpdate
 import com.musiclea.app.domain.engine.ResolvedSource
@@ -30,6 +31,9 @@ class FakeDownloadEngine(
     var updateResult: EngineUpdate? = null
     var updateCount: Int = 0
 
+    /** The choices the last download was asked for, so a test can prove they travelled. */
+    var requestedOptions: DownloadOptions? = null
+
     /** Blocks the update until it is released, so a running update can be observed. */
     var updateGate: CompletableDeferred<Unit>? = null
 
@@ -44,10 +48,12 @@ class FakeDownloadEngine(
     override suspend fun download(
         url: String,
         destination: File,
+        options: DownloadOptions,
         processId: String,
         onProgress: (Float) -> Unit,
     ): DownloadedFile {
         downloadError?.let { throw it }
+        requestedOptions = options
         progressSteps.forEach(onProgress)
         destination.mkdirs()
         val file = File(destination, "file.m4a").apply { writeText("audio") }

@@ -3,9 +3,11 @@ package com.musiclea.app.data.engine
 import android.content.Context
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.engine.DownloadEngineException
+import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DownloadedFile
 import com.musiclea.app.domain.engine.EngineUpdate
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
@@ -29,11 +31,17 @@ class YtDlpDownloadEngine(
 
     private val initializationMutex = Mutex()
 
+    /** Guards the one time check that decides whether the bundled engine needs to be replaced. */
+    private val currencyMutex = Mutex()
+
     @Volatile
     private var initialized = false
 
+    @Volatile
+    private var currencyChecked = false
+
     override suspend fun resolve(url: String): ResolvedSource {
-        ensureInitialized()
+        ensureReady()
         return withContext(Dispatchers.IO) {
             val request = YoutubeDLRequest(url).apply {
                 addOption("--no-playlist")
@@ -59,17 +67,32 @@ class YtDlpDownloadEngine(
     override suspend fun download(
         url: String,
         destination: File,
+        options: DownloadOptions,
         processId: String,
         onProgress: (Float) -> Unit,
     ): DownloadedFile {
-        ensureInitialized()
+        ensureReady()
         if (!destination.exists() && !destination.mkdirs()) {
             throw DownloadEngineException("The download folder could not be created")
         }
+        val plan = audioPlan(options)
         return withContext(Dispatchers.IO) {
             val request = YoutubeDLRequest(url).apply {
                 addOption("--no-playlist")
-                addOption("--format", AUDIO_FORMAT)
+                addOption("--format", plan.formatSelector)
+                if (plan.rebuilds) {
+                    // Rebuilding is the only way to reach a container the sources never stream.
+                    // A rebuilt file can never hold more than the original did.
+                    addOption("--extract-audio")
+                    addOption("--audio-format", requireNotNull(plan.container))
+                    addOption("--audio-quality", requireNotNull(plan.containerQuality))
+                }
+                // The shared collection reads the artist from the file itself, so the tags travel
+                // inside the file instead of being left to the scan that follows.
+                addOption("--embed-metadata")
+                if (plan.embedsCoverArt) {
+                    addOption("--embed-thumbnail")
+                }
                 // The source id is used as the file name because a title may hold characters that
                 // cannot live in a file name. The readable name is added when the file is
                 // published to the shared music collection.
@@ -101,16 +124,40 @@ class YtDlpDownloadEngine(
     override suspend fun update(): EngineUpdate {
         // The runtime refuses to update before it starts, so the update pays for the start.
         ensureInitialized()
-        return withContext(Dispatchers.IO) {
-            try {
-                when (YoutubeDL.updateYoutubeDL(appContext, YoutubeDL.UpdateChannel.STABLE)) {
-                    YoutubeDL.UpdateStatus.DONE -> EngineUpdate.Updated
-                    YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> EngineUpdate.AlreadyCurrent
-                    null -> EngineUpdate.Failed("The engine did not report the result of the update")
-                }
-            } catch (error: Exception) {
-                EngineUpdate.Failed(describeUpdateFailure(error))
+        return performUpdate()
+    }
+
+    /**
+     * Gets the engine ready for real work.
+     *
+     * A bundled engine is already old the day the app ships: the sources it reads change faster
+     * than the wrapper that carries it, and a download attempted with the factory copy fails with
+     * a message the user cannot act on. The first real operation therefore updates the engine
+     * once, off the main thread. When the update cannot be done, the bundled engine stays in
+     * place, so an offline device still behaves like a device without a network instead of
+     * failing before it tries.
+     */
+    private suspend fun ensureReady() {
+        ensureInitialized()
+        currencyMutex.withLock {
+            if (currencyChecked) return
+            currencyChecked = true
+            // No version means the app has never replaced the copy it shipped with.
+            if (version() != null) return
+            performUpdate()
+        }
+    }
+
+    /** Runs the update itself. The runtime must already be started. */
+    private suspend fun performUpdate(): EngineUpdate = withContext(Dispatchers.IO) {
+        try {
+            when (YoutubeDL.updateYoutubeDL(appContext, YoutubeDL.UpdateChannel.STABLE)) {
+                YoutubeDL.UpdateStatus.DONE -> EngineUpdate.Updated
+                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> EngineUpdate.AlreadyCurrent
+                null -> EngineUpdate.Failed("The engine did not report the result of the update")
             }
+        } catch (error: Exception) {
+            EngineUpdate.Failed(describeUpdateFailure(error))
         }
     }
 
@@ -126,6 +173,9 @@ class YtDlpDownloadEngine(
             if (initialized) return
             withContext(Dispatchers.IO) {
                 try {
+                    // ffmpeg no se enlaza estáticamente: sus bibliotecas viajan comprimidas en
+                    // el propio APK y este paso las deja donde el proceso las busca.
+                    FFmpeg.init(appContext)
                     YoutubeDL.init(appContext)
                 } catch (error: Exception) {
                     throw DownloadEngineException("The download engine could not start", error)
@@ -207,7 +257,6 @@ internal fun describeUpdateFailure(error: Throwable): String {
     return cleaned.ifEmpty { "The download engine could not be updated" }
 }
 
-private const val AUDIO_FORMAT = "bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio"
 private const val PERCENT = 100f
 private const val MILLIS_PER_SECOND = 1000L
 private const val PART_SUFFIX = ".part"

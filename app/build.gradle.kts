@@ -111,6 +111,7 @@ dependencies {
     implementation(libs.koin.androidx.compose)
 
     implementation(libs.youtubedl.android.library)
+    implementation(libs.youtubedl.android.ffmpeg)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

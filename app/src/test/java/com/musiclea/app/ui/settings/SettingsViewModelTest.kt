@@ -1,6 +1,8 @@
 package com.musiclea.app.ui.settings
 
 import com.musiclea.app.data.download.FakeDownloadEngine
+import com.musiclea.app.data.settings.FakeDownloadSettings
+import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.EngineUpdate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +23,7 @@ import org.junit.Test
 class SettingsViewModelTest {
 
     private val engine = FakeDownloadEngine()
+    private val settings = FakeDownloadSettings()
 
     @After
     fun tearDown() {
@@ -30,9 +33,22 @@ class SettingsViewModelTest {
     @Test
     fun `the bundled engine reports no version`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val viewModel = SettingsViewModel(engine)
+        val viewModel = SettingsViewModel(engine, settings)
 
         assertNull(viewModel.uiState.value.engineVersion)
+    }
+
+    @Test
+    fun `a chosen format is stored and shown`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = SettingsViewModel(engine, settings)
+        val states = observe(viewModel)
+
+        viewModel.onFormatChange(AudioFormat.FLAC)
+        advanceUntilIdle()
+
+        assertEquals(AudioFormat.FLAC, settings.current().format)
+        assertEquals(AudioFormat.FLAC, states.last().downloadOptions.format)
     }
 
     @Test
@@ -40,7 +56,7 @@ class SettingsViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         engine.updateResult = EngineUpdate.Updated
         engine.engineVersion = "2026.01.01"
-        val viewModel = SettingsViewModel(engine)
+        val viewModel = SettingsViewModel(engine, settings)
         val states = observe(viewModel)
 
         viewModel.onUpdateEngine()
@@ -54,7 +70,7 @@ class SettingsViewModelTest {
     fun `an engine that is already current says so`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         engine.updateResult = EngineUpdate.AlreadyCurrent
-        val viewModel = SettingsViewModel(engine)
+        val viewModel = SettingsViewModel(engine, settings)
         val states = observe(viewModel)
 
         viewModel.onUpdateEngine()
@@ -70,7 +86,7 @@ class SettingsViewModelTest {
     fun `a failed update shows the reason`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         engine.updateResult = EngineUpdate.Failed("The release API is rate limited")
-        val viewModel = SettingsViewModel(engine)
+        val viewModel = SettingsViewModel(engine, settings)
         val states = observe(viewModel)
 
         viewModel.onUpdateEngine()
@@ -85,7 +101,7 @@ class SettingsViewModelTest {
         val gate = CompletableDeferred<Unit>()
         engine.updateGate = gate
         engine.updateResult = EngineUpdate.Updated
-        val viewModel = SettingsViewModel(engine)
+        val viewModel = SettingsViewModel(engine, settings)
         observe(viewModel)
 
         viewModel.onUpdateEngine()

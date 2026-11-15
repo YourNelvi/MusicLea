@@ -16,6 +16,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,6 +33,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.R
+import com.musiclea.app.domain.engine.AudioFormat
+import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.acceptsQuality
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
@@ -43,6 +50,8 @@ fun SettingsRoute(
 
     SettingsScreen(
         state = state,
+        onFormatChange = viewModel::onFormatChange,
+        onQualityChange = viewModel::onQualityChange,
         onUpdateEngine = viewModel::onUpdateEngine,
         modifier = modifier,
     )
@@ -51,6 +60,8 @@ fun SettingsRoute(
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
+    onFormatChange: (AudioFormat) -> Unit,
+    onQualityChange: (AudioQuality) -> Unit,
     onUpdateEngine: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -64,6 +75,15 @@ fun SettingsScreen(
             .padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        SectionTitle("Downloads")
+        DownloadChooser(
+            options = state.downloadOptions,
+            onFormatChange = onFormatChange,
+            onQualityChange = onQualityChange,
+        )
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
         SectionTitle("About")
         ListItem(
             headlineContent = { Text("Version") },
@@ -147,6 +167,124 @@ fun SettingsScreen(
             onDismiss = { openLicense = null },
         )
     }
+}
+
+/**
+ * The two choices that decide what a finished file is.
+ *
+ * The format comes first because it decides whether the second question has an answer: a lossless
+ * file keeps everything, so there is no ceiling left to pick.
+ */
+@Composable
+private fun DownloadChooser(
+    options: DownloadOptions,
+    onFormatChange: (AudioFormat) -> Unit,
+    onQualityChange: (AudioQuality) -> Unit,
+) {
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "Format",
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            text = options.format.explanation(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            AudioFormat.entries.forEachIndexed { index, format ->
+                SegmentedButton(
+                    selected = format == options.format,
+                    onClick = { onFormatChange(format) },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = AudioFormat.entries.size,
+                    ),
+                    label = { Text(format.label()) },
+                )
+            }
+        }
+
+        Text(
+            text = "Quality",
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Text(
+            text = options.qualityExplanation(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            AudioQuality.entries.forEachIndexed { index, quality ->
+                SegmentedButton(
+                    selected = quality == options.quality,
+                    onClick = { onQualityChange(quality) },
+                    enabled = options.format.acceptsQuality,
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = AudioQuality.entries.size,
+                    ),
+                    label = { Text(quality.label()) },
+                )
+            }
+        }
+
+        Text(
+            text = "These choices apply to downloads started from now on.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+private fun AudioFormat.label(): String = when (this) {
+    AudioFormat.OPUS -> "Opus"
+    AudioFormat.M4A -> "M4A"
+    AudioFormat.MP3 -> "MP3"
+    AudioFormat.FLAC -> "FLAC"
+}
+
+/**
+ * Says what the format costs, because the two cheap ones and the two converted ones are not the
+ * same kind of choice: one keeps the source, the other rebuilds it.
+ */
+private fun AudioFormat.explanation(): String = when (this) {
+    AudioFormat.OPUS ->
+        "Repackaged, not re-encoded: the source audio in the smallest container."
+
+    AudioFormat.M4A ->
+        "Streamed as the source sends it. Plays on almost anything."
+
+    AudioFormat.MP3 ->
+        "Converted from the source. The format every player reads, and the oldest codec here."
+
+    AudioFormat.FLAC ->
+        "Converted to lossless. Several times larger, and never better than the source."
+}
+
+private fun AudioQuality.label(): String = when (this) {
+    AudioQuality.BEST -> "Best"
+    AudioQuality.HIGH -> "High"
+    AudioQuality.MEDIUM -> "Medium"
+}
+
+private fun DownloadOptions.qualityExplanation(): String = when {
+    !format.acceptsQuality ->
+        "FLAC keeps every sample, so a bitrate ceiling does not apply. The format you start from decides the size."
+
+    quality == AudioQuality.BEST ->
+        "Keeps whatever the source sends, usually its highest audio, which is about 160 kbps."
+
+    quality == AudioQuality.HIGH ->
+        "Leaves out sources above roughly 160 kbps, so the file gets smaller than the original."
+
+    else ->
+        "Leaves out sources above roughly 96 kbps. The smallest file, and audibly poorer than the original."
 }
 
 @Composable
