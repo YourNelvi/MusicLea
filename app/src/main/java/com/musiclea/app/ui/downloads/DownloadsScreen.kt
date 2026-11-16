@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,10 +26,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
+import com.musiclea.app.ui.components.Artwork
+import com.musiclea.app.ui.components.DownloadStateMark
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -91,44 +95,90 @@ fun DownloadsScreen(
         }
 
         if (state.downloads.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = "Nothing downloaded yet",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = "Tracks you download will appear here, ready to hand off to your player.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            EmptyDownloads(modifier = Modifier.fillMaxSize())
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(items = state.downloads, key = { download -> download.id }) { download ->
-                    ListItem(
-                        headlineContent = { Text(download.title) },
-                        supportingContent = {
-                            Text(download.supportingText())
-                        },
-                        trailingContent = {
-                            Text(
-                                text = download.trailingText(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        modifier = Modifier.clickableWhenReady(download, onOpen),
+                    DownloadListItem(
+                        download = download,
+                        progress = state.progress[download.id],
+                        onOpen = onOpen,
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DownloadListItem(
+    download: Download,
+    progress: Float?,
+    onOpen: (Download) -> Unit,
+) {
+    val row = downloadRow(download, progress)
+
+    ListItem(
+        leadingContent = {
+            Artwork(url = row.thumbnailUrl, size = 56.dp)
+        },
+        headlineContent = {
+            Text(
+                text = row.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = row.detail,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = when (row.state) {
+                        DownloadState.FAILED -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                row.progress?.let { fraction ->
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        trailingContent = {
+            DownloadStateMark(
+                state = row.state,
+                label = row.label,
+                progress = row.progress,
+            )
+        },
+        modifier = Modifier.clickableWhenReady(download, onOpen),
+    )
+}
+
+@Composable
+private fun EmptyDownloads(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Artwork(url = null, size = 96.dp, corner = 28.dp)
+        Text(
+            text = "Nothing downloaded yet",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            text = "Tracks you download will appear here, ready to hand off to your player.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -142,19 +192,6 @@ private fun Modifier.clickableWhenReady(
     clickable { onOpen(download) }
 } else {
     this
-}
-
-private fun Download.supportingText(): String = when (state) {
-    DownloadState.QUEUED -> "Waiting to start"
-    DownloadState.RUNNING -> "Downloading"
-    DownloadState.COMPLETED -> listOfNotNull(artist, "In your music collection").joinToString(" · ")
-    DownloadState.FAILED -> errorMessage ?: "The download failed"
-}
-
-private fun Download.trailingText(): String = when (state) {
-    DownloadState.COMPLETED -> durationMs?.let { "${it / 1000}s" } ?: ""
-    DownloadState.FAILED -> ""
-    else -> ""
 }
 
 /**

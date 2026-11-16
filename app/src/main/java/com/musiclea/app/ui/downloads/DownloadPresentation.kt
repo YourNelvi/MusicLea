@@ -1,0 +1,102 @@
+package com.musiclea.app.ui.downloads
+
+import com.musiclea.app.domain.model.Download
+import com.musiclea.app.domain.model.DownloadState
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * What one download row says, worked out away from the screen so it can be tested without drawing.
+ *
+ * @property title the headline: the track's name, or a placeholder while the source is resolved.
+ * @property detail the line under it, which changes with the state.
+ * @property label the word that names the state, for readers that cannot see the mark.
+ * @property state where the attempt stands, which the row draws as its own mark.
+ * @property progress how much is done, between 0 and 1, only while the download runs.
+ * @property percent the same amount as a whole percentage, only while the download runs.
+ * @property thumbnailUrl cover art reported by the source, when it reported one.
+ */
+data class DownloadRow(
+    val title: String,
+    val detail: String,
+    val label: String,
+    val state: DownloadState,
+    val progress: Float?,
+    val percent: Int?,
+    val thumbnailUrl: String?,
+)
+
+fun downloadRow(download: Download, progress: Float? = null): DownloadRow {
+    val state = download.state
+    val fraction = progress
+        ?.takeIf { state == DownloadState.RUNNING }
+        ?.coerceIn(0f, 1f)
+    val percent = fraction?.let { (it * 100).roundToInt() }
+
+    return DownloadRow(
+        // Before the source is resolved the stored title is still the link the user pasted, and a
+        // link is not a name.
+        title = download.title
+            .takeIf { it.isNotBlank() && it != download.sourceUrl }
+            ?: "Resolving the link",
+        detail = when (state) {
+            DownloadState.QUEUED -> "Waiting to start"
+            DownloadState.RUNNING -> percent?.let { "Downloading · $it%" } ?: "Downloading"
+            DownloadState.COMPLETED -> download.completedDetail()
+            DownloadState.FAILED -> download.errorMessage
+                ?.takeIf { it.isNotBlank() }
+                ?: "The download failed"
+        },
+        label = when (state) {
+            DownloadState.QUEUED -> "Starting"
+            DownloadState.RUNNING -> "Downloading"
+            DownloadState.COMPLETED -> "Saved"
+            DownloadState.FAILED -> "Failed"
+        },
+        state = state,
+        progress = fraction,
+        percent = percent,
+        thumbnailUrl = download.thumbnailUrl?.takeIf { it.isNotBlank() },
+    )
+}
+
+/**
+ * Everything a finished download can tell: who made it, how long it is and how much it weighs.
+ *
+ * Any part the source did not report is left out instead of shown as a hole.
+ */
+private fun Download.completedDetail(): String {
+    val parts = listOfNotNull(
+        artist?.takeIf { it.isNotBlank() },
+        durationMs?.takeIf { it > 0 }?.let(::formatDuration),
+        bytesWritten.takeIf { it > 0 }?.let(::formatBytes),
+    )
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "In your music collection"
+}
+
+/** A length as a clock reads it: `0:19`, `3:00`, `1:02:05`. */
+fun formatDuration(millis: Long): String {
+    val totalSeconds = millis / 1_000
+    val hours = totalSeconds / 3_600
+    val minutes = (totalSeconds % 3_600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.ROOT, "%d:%02d", minutes, seconds)
+    }
+}
+
+/** A file size in the unit that fits it: `900 B`, `247.7 kB`, `1.7 MB`. */
+fun formatBytes(bytes: Long): String {
+    if (bytes < 1_000) return "$bytes B"
+    var value = bytes / 1_000.0
+    var unit = 0
+    while (value >= 1_000 && unit < SIZE_UNITS.lastIndex) {
+        value /= 1_000
+        unit++
+    }
+    return String.format(Locale.ROOT, "%.1f %s", value, SIZE_UNITS[unit])
+}
+
+private val SIZE_UNITS = listOf("kB", "MB", "GB", "TB")

@@ -2,13 +2,14 @@ package com.musiclea.app.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
@@ -17,13 +18,18 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
+import com.musiclea.app.ui.components.Artwork
+import com.musiclea.app.ui.components.DownloadStateMark
+import com.musiclea.app.ui.downloads.downloadRow
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -106,52 +112,68 @@ private fun DownloadStatusCard(
     download: Download,
     progress: Float,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = when (download.state) {
-                    DownloadState.QUEUED -> "Starting"
-                    DownloadState.RUNNING -> "Downloading"
-                    DownloadState.COMPLETED -> "Saved"
-                    DownloadState.FAILED -> "Failed"
-                },
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = download.title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    val row = downloadRow(download, progress)
+    val failed = row.state == DownloadState.FAILED
 
-            when (download.state) {
-                DownloadState.RUNNING -> {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Artwork(url = row.thumbnailUrl, size = 64.dp, corner = 12.dp)
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    DownloadStateMark(
+                        state = row.state,
+                        label = row.label,
+                        progress = row.progress,
+                        size = 18.dp,
+                    )
+                    Text(
+                        text = row.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (failed) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                Text(
+                    text = row.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                if (row.state == DownloadState.RUNNING) {
                     LinearProgressIndicator(
-                        progress = { progress },
+                        progress = { row.progress ?: 0f },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        text = "${(progress * 100).toInt()}%",
+                        text = "${row.percent ?: 0}%",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                } else {
+                    Text(
+                        text = row.detail,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (failed) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
                 }
-
-                DownloadState.COMPLETED -> Text(
-                    text = "It is in your music collection now.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-
-                DownloadState.FAILED -> Text(
-                    text = download.errorMessage ?: "The download failed",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-
-                DownloadState.QUEUED -> Unit
             }
         }
     }
