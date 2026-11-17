@@ -24,6 +24,9 @@ next automatic scan fills it.
 | T3 | S1 | inline | done — the domain model carries it |
 | T4 | S1, S2 | inline | done — the row draws the art, with the mark as fallback |
 | T5 | S1, S2 | device | done — 1863 tracks, every row with its cover |
+| T6 | S1 | inline | done — the row's art slot is checked by a rendering test |
+| T7 | S2 | inline | done — a cover that cannot be read leaves the mark; rendering test |
+| T8 | S4 | inline | done — the rescan fills the album id; DAO test |
 
 ## Log
 
@@ -72,3 +75,28 @@ as blockers of this candidate:
 - R3-ALBUM-BACKFILL: the claim in L4 that the next scan fills `albumId` on already-stored rows is
   untested. The migration test deliberately asserts a null album id, so it would still pass if the
   scan path never rewrote those existing rows.
+
+L9. The user authorized closing the three findings: "cierra todo eso y haz lo que tengas que hacer
+de momento". Only test code was written, plus two declarations widened to `internal` so the tests
+can reach them (`TrackList`, `TrackEntity.toDomain`). No behavior, schema, migration or engine change.
+- R3-ALBUM-ART-UI, closed by `LibraryArtRenderingTest`: a fake Coil loader records every address the
+  pipeline is asked for. A row with album id 42 requests exactly
+  `content://media/external/audio/albumart/42`; a row without an album requests nothing.
+- R3-ALBUM-ART-FALLBACK, closed by the same file: the recorded loader refuses to produce a picture,
+  and the music mark is still on screen afterwards, so the "cannot be read" clause of S2 is now
+  observed rather than assumed.
+- R3-ALBUM-BACKFILL, closed by `TrackDaoTest`: a track stored with a null album id, then rescanned
+  with album id 42, ends as one row holding 42. It pins `replaceAll` deleting the old rows before
+  inserting the fresh scan; if that ever becomes a merge, the test goes red.
+- `TrackEntityMappingTest` covers the mapper the finding named as untested: album id reaches the
+  domain model, and a track without an album stays without one.
+- Honest note on the order: the two visibility seams were widened before the first run, so no red
+  compile was observed for them, and the DAO behavior was already correct, so that test is a
+  characterization pin rather than a fail-first test. No existing behavior was altered, so the
+  differential check had nothing to compare.
+- Ran: `:app:testDebugUnitTest` green (87 tests), and the two instrumented classes green on the
+  Redmi Note 10 Pro — `TrackDaoTest` 4/4 (the three order and replace contract tests that were
+  already there, plus the new backfill one), `LibraryArtRenderingTest` 3/3.
+- Assessment of this commit against the previous boundary: `review assess --base-ref da06e41
+  --committed-only` returned medium and `review_due: false` with reason `under_budget`, so no review
+  was opened and the boundary stays pending for a later, larger commit.

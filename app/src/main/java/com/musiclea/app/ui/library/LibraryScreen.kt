@@ -191,7 +191,7 @@ private fun LibraryHeader(
 }
 
 @Composable
-private fun TrackList(
+internal fun TrackList(
     tracks: List<Track>,
     modifier: Modifier = Modifier,
 ) {

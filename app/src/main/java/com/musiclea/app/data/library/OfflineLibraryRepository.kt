@@ -20,7 +20,7 @@ class OfflineLibraryRepository(
     }
 }
 
-private fun TrackEntity.toDomain(): Track = Track(
+internal fun TrackEntity.toDomain(): Track = Track(
     id = id,
     title = title,
     artist = artist,
