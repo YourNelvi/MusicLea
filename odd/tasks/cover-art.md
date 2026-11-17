@@ -28,7 +28,7 @@ a picture is not kept in the database, and adding it is a schema change with a m
 | T1 | S2, S3, S4, S5 | inline | done — 14 JVM tests on the mapper |
 | T2 | S1 | inline | done — Coil draws over the mark; the test APK builds |
 | T3 | S6 | inline | done — the home card reads the same row |
-| T4 | all | device | partial — the states were verified by hand; the Compose test is ignored, see L7 |
+| T4 | all | device | done — the 5 Compose tests pass on the Redmi Note 10 Pro, see L10 |
 
 ## Log
 
@@ -73,3 +73,21 @@ L9. Residue from these runs was removed: the two published test files were delet
 media provider, the phone's `/sdcard` screenshots and dumps were deleted, the app was left
 uninstalled (the failed test run uninstalled it), and 19 scratch directories under `%TEMP%` were
 removed. The user's own music folders were never touched.
+
+L10. Root cause found, and it is not our packaging: Android 16 no longer lets the app classloader
+see the test APK's service file. `platformExceptionHandlers` is built once, by the loader that
+loads `kotlinx-coroutines-core` — the app's — so it sees only `AndroidExceptionPreHandler` from
+`base.apk`. The test APK declares `ExceptionCollectorAsService`, and `TestScopeImpl.enter` checks
+`ExceptionCollector` against that list, so the check fails before any test body. A probe printed
+`resources=1` and `handlers=1` from the app loader while the test APK's entry was present, which
+pins the classloader, not the packaging. Same versions, same device family and same failure are
+reported upstream as Kotlin/kotlinx.coroutines#4782, still open; the maintainer could not reproduce
+it on an emulator.
+
+L11. Worked around in the test sources only: `seedCoroutinesTestExceptionCollector` replaces the
+private static `platformExceptionHandlers` field with a copy that includes the collector from the
+test APK. `ExceptionCollector.equals` accepts its service twin, so `contains` passes. The seeding
+must run in `@BeforeClass`, not `@Before`: the Compose rule starts `runTest` inside its own
+`apply()`, before the per-test callbacks. On a device where the lookup already works the helper
+returns without touching the field. The five tests pass on the Redmi Note 10 Pro (Android 16);
+`ServiceLoaderProbeTest` and every `%TEMP%` scratch directory were removed afterwards.

@@ -7,8 +7,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
+import com.musiclea.app.testing.seedCoroutinesTestExceptionCollector
 import com.musiclea.app.ui.theme.MusicLeaTheme
-import org.junit.Ignore
+import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,16 +17,18 @@ import org.junit.runner.RunWith
 /**
  * Draws the list with a known state, so the marks and the numbers are checked where the user
  * reads them instead of only in the mapper.
- *
- * Ignored: the rule that hosts the composition runs the test body inside `runTest`, and that
- * aborts on this device with `Exception handler was not found via a ServiceLoader`. Both built
- * APKs do carry `META-INF/services/kotlinx.coroutines.CoroutineExceptionHandler`, so the entry is
- * not being stripped; what fails is the lookup. The states these tests pin were verified by hand
- * on the device instead, and the mapper behind them has its own checks.
  */
-@Ignore("Compose test rule fails before the body: Exception handler was not found via a ServiceLoader")
 @RunWith(AndroidJUnit4::class)
 class DownloadsScreenTest {
+
+    companion object {
+        /** The rule starts `runTest` in its own `apply`, before any `@Before`. */
+        @JvmStatic
+        @BeforeClass
+        fun letRunTestStartOnThisDevice() {
+            seedCoroutinesTestExceptionCollector()
+        }
+    }
 
     @get:Rule
     val compose = createComposeRule()
@@ -35,7 +38,7 @@ class DownloadsScreenTest {
         show(download(state = DownloadState.COMPLETED))
 
         compose.onNodeWithText("Me at the zoo").assertIsDisplayed()
-        compose.onNodeWithText("jawed Â· 0:19 Â· 247.7 kB").assertIsDisplayed()
+        compose.onNodeWithText("jawed · 0:19 · 247.7 kB").assertIsDisplayed()
         compose.onNodeWithContentDescription("Saved").assertIsDisplayed()
     }
 
@@ -43,7 +46,7 @@ class DownloadsScreenTest {
     fun runningDownloadShowsHowFarItGot() {
         show(download(state = DownloadState.RUNNING), progress = 0.42f)
 
-        compose.onNodeWithText("Downloading Â· 42%").assertIsDisplayed()
+        compose.onNodeWithText("Downloading · 42%").assertIsDisplayed()
         compose.onNodeWithContentDescription("Downloading").assertIsDisplayed()
     }
 
