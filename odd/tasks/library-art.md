@@ -57,3 +57,18 @@ function with two tests. JVM suite: 85 tests.
 L7. Measured on the Redmi Note 10 Pro: installed the debug build, granted `READ_MEDIA_AUDIO`, and
 the Library shows all 1863 tracks, every row with the album's own cover. Nothing was written to a
 music folder. The app was uninstalled and the screenshot and dump were removed afterwards.
+
+L8. Native review closed: lineage `review-e97e97f81b1b9ae7`, tier medium, lenses risk and
+reliability, 342 changed lines, correction budget unused. `review-risk` reported no findings.
+`review-reliability` reported three WARNING findings, all advisory: none opened a correction, the
+receipt stands, and the acknowledgement burned the authority. Carried forward as later work, never
+as blockers of this candidate:
+- R3-ALBUM-ART-UI: the new leading cover-art slot has no screen-level or end-to-end test. The added
+  tests cover only the pure URL builder and the mapper, so a regression in the row wiring or in the
+  entity-to-domain mapping would keep every test green while no row showed art.
+- R3-ALBUM-ART-FALLBACK: the part of S2 that asks for the music mark when the art cannot be read is
+  unproved. Only the null-id case is tested; no test exercises a provider with no stored picture or
+  a failed load, so that clause rests on the existing Artwork component.
+- R3-ALBUM-BACKFILL: the claim in L4 that the next scan fills `albumId` on already-stored rows is
+  untested. The migration test deliberately asserts a null album id, so it would still pass if the
+  scan path never rewrote those existing rows.
