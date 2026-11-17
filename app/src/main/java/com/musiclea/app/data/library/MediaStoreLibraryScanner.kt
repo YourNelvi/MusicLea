@@ -23,6 +23,7 @@ class MediaStoreLibraryScanner(
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.ALBUM_ID,
         )
 
         contentResolver.query(
@@ -41,6 +42,7 @@ private fun Cursor.readRows(): List<TrackEntity> {
     val artistIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
     val albumIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
     val durationIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+    val albumIdIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
 
     return buildList {
         while (moveToNext()) {
@@ -51,6 +53,7 @@ private fun Cursor.readRows(): List<TrackEntity> {
                     artist = getString(artistIndex),
                     album = getString(albumIndex),
                     durationMs = getLong(durationIndex),
+                    albumId = getLong(albumIdIndex),
                 ).toTrackEntity(),
             )
         }

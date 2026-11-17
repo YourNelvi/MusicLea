@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.domain.model.Track
 import com.musiclea.app.platform.MediaPermissions
+import com.musiclea.app.ui.components.Artwork
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -197,6 +198,7 @@ private fun TrackList(
     LazyColumn(modifier = modifier) {
         items(items = tracks, key = { track -> track.id }) { track ->
             ListItem(
+                leadingContent = { Artwork(url = albumArtUrl(track.albumId), size = 48.dp) },
                 headlineContent = { Text(track.title) },
                 supportingContent = {
                     Text(

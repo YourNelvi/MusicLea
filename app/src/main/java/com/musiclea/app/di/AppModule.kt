@@ -7,6 +7,7 @@ import com.musiclea.app.data.library.LibraryScanner
 import com.musiclea.app.data.library.MediaStoreLibraryScanner
 import com.musiclea.app.data.library.OfflineLibraryRepository
 import com.musiclea.app.data.local.MIGRATION_1_2
+import com.musiclea.app.data.local.MIGRATION_2_3
 import com.musiclea.app.data.local.MusicLeaDatabase
 import com.musiclea.app.data.publish.MediaStorePublisher
 import com.musiclea.app.data.settings.SharedPreferencesDownloadSettings
@@ -31,7 +32,7 @@ val appModule = module {
             MusicLeaDatabase::class.java,
             "musiclea.db",
         )
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
     }
 

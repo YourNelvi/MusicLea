@@ -11,4 +11,6 @@ data class TrackEntity(
     val album: String?,
     val durationMs: Long,
     val uri: String,
+    /** MediaStore's id for the album, which is how the device addresses its cover art. */
+    val albumId: Long? = null,
 )

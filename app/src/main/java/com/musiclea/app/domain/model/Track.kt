@@ -13,4 +13,6 @@ data class Track(
     val album: String?,
     val durationMs: Long,
     val uri: String,
+    /** MediaStore's id for the album, which addresses its cover art on this device. */
+    val albumId: Long? = null,
 )

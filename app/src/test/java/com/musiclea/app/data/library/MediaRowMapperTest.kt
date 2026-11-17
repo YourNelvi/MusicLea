@@ -82,6 +82,17 @@ class MediaRowMapperTest {
             row(id = 0L).toTrackEntity().uri,
         )
     }
+
+    @Test
+    fun `keeps the album id that addresses the art`() {
+        assertEquals(42L, row(albumId = 42L).toTrackEntity().albumId)
+    }
+
+    @Test
+    fun `drops an album id that points nowhere`() {
+        assertNull(row(albumId = 0L).toTrackEntity().albumId)
+        assertNull(row(albumId = null).toTrackEntity().albumId)
+    }
 }
 
 private fun row(
@@ -90,10 +101,12 @@ private fun row(
     artist: String? = "Artist",
     album: String? = "Album",
     durationMs: Long = 180_000L,
+    albumId: Long? = 42L,
 ): MediaRow = MediaRow(
     id = id,
     title = title,
     artist = artist,
     album = album,
     durationMs = durationMs,
+    albumId = albumId,
 )

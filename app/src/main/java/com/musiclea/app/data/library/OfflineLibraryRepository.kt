@@ -27,4 +27,5 @@ private fun TrackEntity.toDomain(): Track = Track(
     album = album,
     durationMs = durationMs,
     uri = uri,
+    albumId = albumId,
 )

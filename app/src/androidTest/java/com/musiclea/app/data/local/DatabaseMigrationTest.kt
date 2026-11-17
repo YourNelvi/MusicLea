@@ -12,9 +12,9 @@ import org.junit.runner.RunWith
 /**
  * Proves the upgrade an installed copy of the app actually goes through.
  *
- * The test writes a version 1 database the way version 1 of the app left it on disk, then lets
- * Room open that file with the migration registered. That is the exact path an app takes when it
- * updates, so a migration that only works in isolation cannot pass here.
+ * Each test writes a database the way an older version left it on disk, then lets Room open that
+ * file with the migrations registered. That is the exact path an app takes when it updates, so a
+ * migration that only works in isolation cannot pass here.
  */
 @RunWith(AndroidJUnit4::class)
 class DatabaseMigrationTest {
@@ -25,7 +25,7 @@ class DatabaseMigrationTest {
     fun `the upgrade keeps the scanned library`() {
         writeVersionOneDatabase(KEEPS_DATABASE, withTrack = true)
 
-        val database = openVersionTwo(KEEPS_DATABASE)
+        val database = openLatest(KEEPS_DATABASE)
         try {
             database.openHelper.writableDatabase
                 .query("SELECT title, artist FROM tracks WHERE id = 7")
@@ -43,7 +43,7 @@ class DatabaseMigrationTest {
     fun `the upgrade adds the downloads table`() {
         writeVersionOneDatabase(ADDS_DATABASE, withTrack = false)
 
-        val database = openVersionTwo(ADDS_DATABASE)
+        val database = openLatest(ADDS_DATABASE)
         try {
             val columns = database.openHelper.writableDatabase
                 .query("PRAGMA table_info(downloads)")
@@ -55,17 +55,39 @@ class DatabaseMigrationTest {
                 }
 
             assertEquals(EXPECTED_DOWNLOAD_COLUMNS, columns)
-
-            database.openHelper.writableDatabase
-                .query("PRAGMA user_version")
-                .use { cursor ->
-                    assertTrue(cursor.moveToFirst())
-                    assertEquals(2, cursor.getInt(0))
-                }
+            assertEquals(CURRENT_VERSION, readVersion(database))
         } finally {
             database.close()
         }
     }
+
+    @Test
+    fun `an installed version two gains the album column empty`() {
+        writeVersionTwoDatabase(ALBUM_DATABASE)
+
+        val database = openLatest(ALBUM_DATABASE)
+        try {
+            database.openHelper.writableDatabase
+                .query("SELECT title, albumId FROM tracks WHERE id = 7")
+                .use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("Song", cursor.getString(0))
+                    // The next scan fills it; until then the row keeps its music mark.
+                    assertTrue(cursor.isNull(1))
+                }
+            assertEquals(CURRENT_VERSION, readVersion(database))
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun readVersion(database: MusicLeaDatabase): Int =
+        database.openHelper.writableDatabase
+            .query("PRAGMA user_version")
+            .use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                cursor.getInt(0)
+            }
 
     /**
      * Leaves a database on disk in exactly the shape version 1 shipped, including its version.
@@ -87,22 +109,50 @@ class DatabaseMigrationTest {
         }
     }
 
-    /** Opens the file the way the app does on launch, with the migration registered. */
-    private fun openVersionTwo(name: String): MusicLeaDatabase =
+    /** Leaves a database in the shape version 2 shipped, with one scanned track. */
+    private fun writeVersionTwoDatabase(name: String) {
+        val file = context.getDatabasePath(name)
+        file.parentFile?.mkdirs()
+        context.deleteDatabase(name)
+
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { database ->
+            database.execSQL(VERSION_ONE_TRACKS)
+            database.execSQL(VERSION_TWO_DOWNLOADS)
+            database.execSQL(
+                "INSERT INTO tracks (id, title, artist, album, durationMs, uri) " +
+                    "VALUES (7, 'Song', 'Artist', 'Album', 1000, 'content://track/7')",
+            )
+            database.version = 2
+        }
+    }
+
+    /** Opens the file the way the app does on launch, with every migration registered. */
+    private fun openLatest(name: String): MusicLeaDatabase =
         Room.databaseBuilder(context, MusicLeaDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
 
     private companion object {
         const val KEEPS_DATABASE = "migration-keeps-test"
         const val ADDS_DATABASE = "migration-adds-test"
+        const val ALBUM_DATABASE = "migration-album-test"
+        const val CURRENT_VERSION = 3
 
         /** The version 1 schema exactly as Room created it. */
         const val VERSION_ONE_TRACKS =
             "CREATE TABLE IF NOT EXISTS `tracks` (" +
                 "`id` INTEGER NOT NULL, `title` TEXT NOT NULL, `artist` TEXT NOT NULL, " +
                 "`album` TEXT, `durationMs` INTEGER NOT NULL, `uri` TEXT NOT NULL, " +
+                "PRIMARY KEY(`id`))"
+
+        /** The version 2 downloads table exactly as Room created it. */
+        const val VERSION_TWO_DOWNLOADS =
+            "CREATE TABLE IF NOT EXISTS `downloads` (" +
+                "`id` TEXT NOT NULL, `sourceUrl` TEXT NOT NULL, `sourceId` TEXT, " +
+                "`title` TEXT NOT NULL, `artist` TEXT, `durationMs` INTEGER, " +
+                "`thumbnailUrl` TEXT, `state` TEXT NOT NULL, `bytesWritten` INTEGER NOT NULL, " +
+                "`destinationUri` TEXT, `errorMessage` TEXT, `createdAt` INTEGER NOT NULL, " +
                 "PRIMARY KEY(`id`))"
 
         val EXPECTED_DOWNLOAD_COLUMNS = listOf(

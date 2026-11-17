@@ -30,3 +30,14 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         )
     }
 }
+
+/**
+ * Version 3 keeps the album id MediaStore reports, so the library can address the album's cover
+ * art. The column starts empty: the next scan fills it, and until then every row keeps its music
+ * mark.
+ */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `tracks` ADD COLUMN `albumId` INTEGER")
+    }
+}

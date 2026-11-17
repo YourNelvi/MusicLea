@@ -11,6 +11,7 @@ data class MediaRow(
     val artist: String?,
     val album: String?,
     val durationMs: Long,
+    val albumId: Long? = null,
 )
 
 private const val UNKNOWN_MARKER = "<unknown>"
@@ -24,6 +25,8 @@ fun MediaRow.toTrackEntity(): TrackEntity = TrackEntity(
     album = album.clean(),
     durationMs = durationMs.coerceAtLeast(0L),
     uri = "content://media/external/audio/media/$id",
+    // MediaStore reports 0 when the device knows no album, and 0 addresses no picture.
+    albumId = albumId?.takeIf { it > 0 },
 )
 
 /**
