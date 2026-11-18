@@ -92,3 +92,9 @@ L5. Assumption kept from planning: `AudioFormat`/`AudioQuality` stay enums with 
 the component, because the sheet, the Home summary line and Settings must say the same words; the
 domain layer keeps no user-facing strings.
 
+L6. Risk gate for the slice, from `d856a51` to the last commit: `gentle-ai review assess` reports
+`medium` (one reason: `executable_change` in `DownloadsScreenTest`) with `review_due: false` and
+`review_due_reason: under_budget`, so no native review was started and the reviewed boundary stays
+at `d856a51` while this slice is pending. Verification stood on the change's own checks: 88 JVM
+tests, 8 instrumented tests, and the four screens read on the device in both schemes.
+
