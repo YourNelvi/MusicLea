@@ -3,6 +3,7 @@ package com.musiclea.app.ui.library
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -11,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,11 +24,10 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,6 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -49,6 +52,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.domain.model.Track
 import com.musiclea.app.platform.MediaPermissions
 import com.musiclea.app.ui.components.Artwork
+import com.musiclea.app.ui.components.ScreenHeader
+import com.musiclea.app.ui.theme.MusicLeaTheme
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -101,14 +106,24 @@ fun LibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
-        LibraryHeader(
-            trackCount = state.tracks.size,
-            isScanning = state.isScanning,
-            scanFailed = state.scanFailed,
-            canRefresh = state.permission == LibraryPermissionState.Granted,
-            onRefresh = onRefresh,
+        ScreenHeader(
+            title = "Library",
+            subtitle = state.summary(),
+            trailing = if (state.permission == LibraryPermissionState.Granted) {
+                {
+                    IconButton(onClick = onRefresh, enabled = !state.isScanning) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Rescan",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                null
+            },
         )
-        HorizontalDivider()
+
         when {
             state.permission == LibraryPermissionState.Denied -> MessagePane(
                 icon = Icons.Filled.Lock,
@@ -121,7 +136,10 @@ fun LibraryScreen(
             // A failed refresh must not hide a library that is still stored on disk.
             state.tracks.isNotEmpty() -> TrackList(
                 tracks = state.tracks,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 12.dp),
             )
 
             state.scanFailed -> MessagePane(
@@ -149,66 +167,65 @@ fun LibraryScreen(
     }
 }
 
+/**
+ * The whole library on one tonal sheet.
+ *
+ * A list of a few hundred rows is read as one block, not as a few hundred cards: the tone belongs
+ * to the sheet, so the rows stay quiet and no line has to separate them.
+ */
 @Composable
-private fun LibraryHeader(
-    trackCount: Int,
-    isScanning: Boolean,
-    scanFailed: Boolean,
-    canRefresh: Boolean,
-    onRefresh: () -> Unit,
+internal fun TrackList(
+    tracks: List<Track>,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Library",
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            Text(
-                text = when {
-                    isScanning -> "Scanning"
-                    scanFailed && trackCount > 0 -> "Scan failed · $trackCount tracks"
-                    trackCount == 1 -> "1 track"
-                    else -> "$trackCount tracks"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (canRefresh) {
-            IconButton(onClick = onRefresh, enabled = !isScanning) {
-                Icon(
-                    imageVector = Icons.Filled.Refresh,
-                    contentDescription = "Rescan",
-                )
+        LazyColumn(contentPadding = PaddingValues(vertical = 6.dp)) {
+            items(items = tracks, key = { track -> track.id }) { track ->
+                TrackRow(track)
             }
         }
     }
 }
 
 @Composable
-internal fun TrackList(
-    tracks: List<Track>,
-    modifier: Modifier = Modifier,
-) {
-    LazyColumn(modifier = modifier) {
-        items(items = tracks, key = { track -> track.id }) { track ->
-            ListItem(
-                leadingContent = { Artwork(url = albumArtUrl(track.albumId), size = 48.dp) },
-                headlineContent = { Text(track.title) },
-                supportingContent = {
-                    Text(
-                        listOfNotNull(track.artist, track.album)
-                            .joinToString(separator = " · "),
-                    )
-                },
-                trailingContent = { Text(track.durationMs.asDuration()) },
+private fun TrackRow(track: Track) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Artwork(url = albumArtUrl(track.albumId), size = 48.dp, corner = 10.dp)
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = listOfNotNull(track.artist, track.album).joinToString(separator = " · "),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+
+        Text(
+            text = track.durationMs.asDuration(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -254,6 +271,14 @@ private fun MessagePane(
     }
 }
 
+/** The count under the title, in the words that fit it. */
+private fun LibraryUiState.summary(): String = when {
+    isScanning -> "Scanning"
+    scanFailed && tracks.isNotEmpty() -> "Scan failed · ${tracks.size} tracks"
+    tracks.size == 1 -> "1 track"
+    else -> "${tracks.size} tracks"
+}
+
 private fun Long.asDuration(): String {
     val totalSeconds = this / 1_000
     val minutes = totalSeconds / 60
@@ -270,4 +295,37 @@ private fun Context.openAppSettings() {
         Uri.fromParts("package", packageName, null),
     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     startActivity(intent)
+}
+
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun LibraryScreenPreview() {
+    MusicLeaTheme {
+        LibraryScreen(
+            state = LibraryUiState(
+                permission = LibraryPermissionState.Granted,
+                hasScanned = true,
+                tracks = listOf(
+                    Track(
+                        id = 1L,
+                        title = "Midnight City",
+                        artist = "M83",
+                        album = "Hurry Up, We're Dreaming",
+                        durationMs = 243_000,
+                        uri = "content://media/external/audio/media/1",
+                    ),
+                    Track(
+                        id = 2L,
+                        title = "Teardrop",
+                        artist = "Massive Attack",
+                        album = "Mezzanine",
+                        durationMs = 330_000,
+                        uri = "content://media/external/audio/media/2",
+                    ),
+                ),
+            ),
+            onRequestPermission = {},
+            onRefresh = {},
+        )
+    }
 }

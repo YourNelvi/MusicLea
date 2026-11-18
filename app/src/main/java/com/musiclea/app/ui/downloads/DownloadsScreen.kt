@@ -3,18 +3,16 @@ package com.musiclea.app.ui.downloads
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,12 +25,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.ui.components.Artwork
-import com.musiclea.app.ui.components.DownloadStateMark
+import com.musiclea.app.ui.components.DownloadArtwork
+import com.musiclea.app.ui.components.ScreenHeader
+import com.musiclea.app.ui.components.TonalRow
+import com.musiclea.app.ui.theme.MusicLeaTheme
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -63,43 +65,30 @@ fun DownloadsScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = "Downloads",
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            Text(
-                text = when (state.downloads.size) {
-                    0 -> "Nothing yet"
-                    1 -> "1 file"
-                    else -> "${state.downloads.size} files"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        HorizontalDivider()
+        ScreenHeader(
+            title = "Downloads",
+            subtitle = state.summary(),
+        )
 
         handoffError?.let { error ->
             Text(
                 text = error,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
         }
 
         if (state.downloads.isEmpty()) {
             EmptyDownloads(modifier = Modifier.fillMaxSize())
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 items(items = state.downloads, key = { download -> download.id }) { download ->
-                    DownloadListItem(
+                    DownloadRowCard(
                         download = download,
                         progress = state.progress[download.id],
                         onOpen = onOpen,
@@ -110,55 +99,69 @@ fun DownloadsScreen(
     }
 }
 
+/**
+ * One attempt, as a card.
+ *
+ * While the file is coming down its surface is raised a tone, because it is the row that is doing
+ * something; a finished or failed one sits back down. The state itself lives on the artwork, so the
+ * text column is left for the name and the facts.
+ */
 @Composable
-private fun DownloadListItem(
+private fun DownloadRowCard(
     download: Download,
     progress: Float?,
     onOpen: (Download) -> Unit,
 ) {
     val row = downloadRow(download, progress)
+    val failed = row.state == DownloadState.FAILED
+    val active = row.state == DownloadState.RUNNING
 
-    ListItem(
-        leadingContent = {
-            Artwork(url = row.thumbnailUrl, size = 56.dp)
+    val open: (() -> Unit)? =
+        if (download.state == DownloadState.COMPLETED && download.destinationUri != null) {
+            { onOpen(download) }
+        } else {
+            null
+        }
+
+    TonalRow(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = open,
+        containerColor = if (active) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
         },
-        headlineContent = {
+    ) {
+        DownloadArtwork(
+            url = row.thumbnailUrl,
+            state = row.state,
+            label = row.label,
+            progress = row.progress,
+        )
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
                 text = row.title,
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        },
-        supportingContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = row.detail,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = when (row.state) {
-                        DownloadState.FAILED -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                row.progress?.let { fraction ->
-                    LinearProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        },
-        trailingContent = {
-            DownloadStateMark(
-                state = row.state,
-                label = row.label,
-                progress = row.progress,
+            Text(
+                text = row.detail,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (failed) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-        },
-        modifier = Modifier.clickableWhenReady(download, onOpen),
-    )
+        }
+    }
 }
 
 @Composable
@@ -182,16 +185,11 @@ private fun EmptyDownloads(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * A finished download opens the player's own app. The others have nothing to open yet.
- */
-private fun Modifier.clickableWhenReady(
-    download: Download,
-    onOpen: (Download) -> Unit,
-): Modifier = if (download.state == DownloadState.COMPLETED && download.destinationUri != null) {
-    clickable { onOpen(download) }
-} else {
-    this
+/** The count under the title, in the words that fit it. */
+private fun DownloadsUiState.summary(): String = when (downloads.size) {
+    0 -> "Nothing yet"
+    1 -> "1 file"
+    else -> "${downloads.size} files"
 }
 
 /**
@@ -211,5 +209,48 @@ private fun Context.openInPlayer(uriText: String?): Boolean {
         true
     } catch (_: ActivityNotFoundException) {
         false
+    }
+}
+
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun DownloadsScreenPreview() {
+    MusicLeaTheme {
+        DownloadsScreen(
+            state = DownloadsUiState(
+                downloads = listOf(
+                    Download(
+                        id = "a",
+                        sourceUrl = "https://www.youtube.com/watch?v=a",
+                        sourceId = "a",
+                        title = "Sunset Lover",
+                        artist = "Petit Biscuit",
+                        durationMs = 238_000,
+                        thumbnailUrl = null,
+                        state = DownloadState.RUNNING,
+                        bytesWritten = 1_400_000,
+                        destinationUri = null,
+                        errorMessage = null,
+                        createdAt = 0L,
+                    ),
+                    Download(
+                        id = "b",
+                        sourceUrl = "https://www.youtube.com/watch?v=b",
+                        sourceId = "b",
+                        title = "Intro",
+                        artist = "The xx",
+                        durationMs = 128_000,
+                        thumbnailUrl = null,
+                        state = DownloadState.COMPLETED,
+                        bytesWritten = 4_100_000,
+                        destinationUri = "content://media/external/audio/media/9",
+                        errorMessage = null,
+                        createdAt = 0L,
+                    ),
+                ),
+                progress = mapOf("a" to 0.62f),
+            ),
+            onOpen = {},
+        )
     }
 }

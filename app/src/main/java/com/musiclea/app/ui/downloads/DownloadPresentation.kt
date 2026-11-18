@@ -41,7 +41,8 @@ fun downloadRow(download: Download, progress: Float? = null): DownloadRow {
             ?: "Resolving the link",
         detail = when (state) {
             DownloadState.QUEUED -> "Waiting to start"
-            DownloadState.RUNNING -> percent?.let { "Downloading · $it%" } ?: "Downloading"
+            // The ring over the artwork carries the fraction; the line stays a word.
+            DownloadState.RUNNING -> "Downloading"
             DownloadState.COMPLETED -> download.completedDetail()
             DownloadState.FAILED -> download.errorMessage
                 ?.takeIf { it.isNotBlank() }
