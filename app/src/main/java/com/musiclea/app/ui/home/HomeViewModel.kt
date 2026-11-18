@@ -2,9 +2,13 @@ package com.musiclea.app.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.musiclea.app.domain.engine.AudioFormat
+import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.StartDownload
+import com.musiclea.app.domain.settings.DownloadSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,10 +21,12 @@ data class HomeUiState(
     val current: Download? = null,
     val progress: Float = 0f,
     val rejection: String? = null,
+    val options: DownloadOptions = DownloadOptions(),
 )
 
 class HomeViewModel(
     private val repository: DownloadRepository,
+    private val settings: DownloadSettings,
 ) : ViewModel() {
 
     private val url = MutableStateFlow("")
@@ -31,18 +37,20 @@ class HomeViewModel(
         rejection,
         repository.observeDownloads(),
         repository.observeProgress(),
-    ) { url, rejection, downloads, progress ->
+        settings.options,
+    ) { url, rejection, downloads, progress, options ->
         val current = downloads.firstOrNull()
         HomeUiState(
             url = url,
             current = current,
             progress = current?.let { progress[it.id] } ?: 0f,
             rejection = rejection,
+            options = options,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
-        initialValue = HomeUiState(),
+        initialValue = HomeUiState(options = settings.current()),
     )
 
     fun onUrlChange(value: String) {
@@ -62,5 +70,13 @@ class HomeViewModel(
                 is StartDownload.Rejected -> rejection.value = result.reason
             }
         }
+    }
+
+    fun onFormatChange(format: AudioFormat) {
+        settings.setFormat(format)
+    }
+
+    fun onQualityChange(quality: AudioQuality) {
+        settings.setQuality(quality)
     }
 }

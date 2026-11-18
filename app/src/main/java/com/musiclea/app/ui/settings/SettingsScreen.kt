@@ -1,5 +1,6 @@
 package com.musiclea.app.ui.settings
 
+import android.content.res.Configuration
 import androidx.annotation.RawRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,14 +12,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,20 +32,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.R
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
-import com.musiclea.app.domain.engine.DownloadOptions
-import com.musiclea.app.domain.engine.acceptsQuality
+import com.musiclea.app.ui.components.DownloadOptionsChooser
+import com.musiclea.app.ui.components.TonalSection
+import com.musiclea.app.ui.theme.MusicLeaTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun SettingsRoute(
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = koinViewModel(),
 ) {
@@ -53,16 +60,25 @@ fun SettingsRoute(
         onFormatChange = viewModel::onFormatChange,
         onQualityChange = viewModel::onQualityChange,
         onUpdateEngine = viewModel::onUpdateEngine,
+        onBack = onBack,
         modifier = modifier,
     )
 }
 
+/**
+ * Everything the app can be told, grouped into tonal sheets instead of rows split by lines.
+ *
+ * This is not a tab: it is pushed from the screen that starts a download, so it opens with a way
+ * back. The format and the quality here are the same controls the sheet offers, reading and
+ * writing the same stored choice.
+ */
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
     onFormatChange: (AudioFormat) -> Unit,
     onQualityChange: (AudioQuality) -> Unit,
     onUpdateEngine: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -72,45 +88,71 @@ fun SettingsScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(bottom = 24.dp),
     ) {
-        SectionTitle("Downloads")
-        DownloadChooser(
-            options = state.downloadOptions,
-            onFormatChange = onFormatChange,
-            onQualityChange = onQualityChange,
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = "Settings",
+                style = MaterialTheme.typography.headlineSmall,
+            )
+        }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            TonalSection(title = "Downloads") {
+                DownloadOptionsChooser(
+                    options = state.downloadOptions,
+                    onFormatChange = onFormatChange,
+                    onQualityChange = onQualityChange,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
 
-        SectionTitle("About")
-        ListItem(
-            headlineContent = { Text("Version") },
-            supportingContent = { Text(appVersion(context)) },
-        )
-        ListItem(
-            headlineContent = { Text("Package") },
-            supportingContent = { Text(context.packageName) },
-        )
-        ListItem(
-            headlineContent = { Text("Theme") },
-            supportingContent = { Text("Follows the system, with dynamic color on Android 12 and later") },
-        )
+            TonalSection(title = "About") {
+                ListItem(
+                    headlineContent = { Text("Version") },
+                    supportingContent = { Text(appVersion(context)) },
+                    colors = sectionItemColors(),
+                )
+                ListItem(
+                    headlineContent = { Text("Package") },
+                    supportingContent = { Text(context.packageName) },
+                    colors = sectionItemColors(),
+                )
+                ListItem(
+                    headlineContent = { Text("Theme") },
+                    supportingContent = { Text("Follows the system, in MusicLea's own palette.") },
+                    colors = sectionItemColors(),
+                )
+            }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-        SectionTitle("Download engine")
-        ListItem(
-            headlineContent = { Text("Engine version") },
-            supportingContent = {
-                Text(state.engineVersion ?: "The bundled version, not updated yet")
-            },
-        )
-        ListItem(
-            headlineContent = {
+            TonalSection(title = "Download engine") {
+                ListItem(
+                    headlineContent = { Text("Engine version") },
+                    supportingContent = {
+                        Text(state.engineVersion ?: "The bundled version, not updated yet")
+                    },
+                    colors = sectionItemColors(),
+                )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -124,39 +166,40 @@ fun SettingsScreen(
                         Text(if (state.isUpdating) "Updating" else "Update engine")
                     }
                 }
-            },
-            supportingContent = {
                 Text(
-                    "The sources this app reads change often. Updating the engine is what keeps downloads working.",
+                    text = "The sources this app reads change often. Updating the engine is what keeps downloads working.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-            },
-        )
-        state.message?.let { message ->
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
+                state.message?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+            }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            TonalSection(title = "Distribution") {
+                ListItem(
+                    headlineContent = { Text("Channel") },
+                    supportingContent = { Text("GitHub Releases") },
+                    colors = sectionItemColors(),
+                )
+            }
 
-        SectionTitle("Distribution")
-        ListItem(
-            headlineContent = { Text("Channel") },
-            supportingContent = { Text("GitHub Releases") },
-        )
-
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-        SectionTitle("Licenses")
-        LICENSE_ENTRIES.forEach { entry ->
-            ListItem(
-                headlineContent = { Text(entry.name) },
-                supportingContent = { Text(entry.license) },
-                modifier = Modifier.clickableRow { openLicense = entry },
-            )
+            TonalSection(title = "Licenses") {
+                LICENSE_ENTRIES.forEach { entry ->
+                    ListItem(
+                        headlineContent = { Text(entry.name) },
+                        supportingContent = { Text(entry.license) },
+                        colors = sectionItemColors(),
+                        modifier = Modifier.clickableRow { openLicense = entry },
+                    )
+                }
+            }
         }
     }
 
@@ -167,134 +210,6 @@ fun SettingsScreen(
             onDismiss = { openLicense = null },
         )
     }
-}
-
-/**
- * The two choices that decide what a finished file is.
- *
- * The format comes first because it decides whether the second question has an answer: a lossless
- * file keeps everything, so there is no ceiling left to pick.
- */
-@Composable
-private fun DownloadChooser(
-    options: DownloadOptions,
-    onFormatChange: (AudioFormat) -> Unit,
-    onQualityChange: (AudioQuality) -> Unit,
-) {
-    Column(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = "Format",
-            style = MaterialTheme.typography.titleSmall,
-        )
-        Text(
-            text = options.format.explanation(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            AudioFormat.entries.forEachIndexed { index, format ->
-                SegmentedButton(
-                    selected = format == options.format,
-                    onClick = { onFormatChange(format) },
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = AudioFormat.entries.size,
-                    ),
-                    label = { Text(format.label()) },
-                )
-            }
-        }
-
-        Text(
-            text = "Quality",
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        Text(
-            text = options.qualityExplanation(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            AudioQuality.entries.forEachIndexed { index, quality ->
-                SegmentedButton(
-                    selected = quality == options.quality,
-                    onClick = { onQualityChange(quality) },
-                    enabled = options.format.acceptsQuality,
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = AudioQuality.entries.size,
-                    ),
-                    label = { Text(quality.label()) },
-                )
-            }
-        }
-
-        Text(
-            text = "These choices apply to downloads started from now on.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-    }
-}
-
-private fun AudioFormat.label(): String = when (this) {
-    AudioFormat.OPUS -> "Opus"
-    AudioFormat.M4A -> "M4A"
-    AudioFormat.MP3 -> "MP3"
-    AudioFormat.FLAC -> "FLAC"
-}
-
-/**
- * Says what the format costs, because the two cheap ones and the two converted ones are not the
- * same kind of choice: one keeps the source, the other rebuilds it.
- */
-private fun AudioFormat.explanation(): String = when (this) {
-    AudioFormat.OPUS ->
-        "Repackaged, not re-encoded: the source audio in the smallest container."
-
-    AudioFormat.M4A ->
-        "Streamed as the source sends it. Plays on almost anything."
-
-    AudioFormat.MP3 ->
-        "Converted from the source. The format every player reads, and the oldest codec here."
-
-    AudioFormat.FLAC ->
-        "Converted to lossless. Several times larger, and never better than the source."
-}
-
-private fun AudioQuality.label(): String = when (this) {
-    AudioQuality.BEST -> "Best"
-    AudioQuality.HIGH -> "High"
-    AudioQuality.MEDIUM -> "Medium"
-}
-
-private fun DownloadOptions.qualityExplanation(): String = when {
-    !format.acceptsQuality ->
-        "FLAC keeps every sample, so a bitrate ceiling does not apply. The format you start from decides the size."
-
-    quality == AudioQuality.BEST ->
-        "Keeps whatever the source sends, usually its highest audio, which is about 160 kbps."
-
-    quality == AudioQuality.HIGH ->
-        "Leaves out sources above roughly 160 kbps, so the file gets smaller than the original."
-
-    else ->
-        "Leaves out sources above roughly 96 kbps. The smallest file, and audibly poorer than the original."
-}
-
-@Composable
-private fun SectionTitle(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    )
 }
 
 /**
@@ -349,6 +264,16 @@ private fun appVersion(context: android.content.Context): String {
 
 private fun Modifier.clickableRow(onClick: () -> Unit): Modifier = clickable(onClick = onClick)
 
+/**
+ * A row that lets the section's own tone show through.
+ *
+ * `ListItem` fills with an opaque `surface` by default, which would punch a darker rectangle
+ * through the tonal section and leave a bright hairline in every gap between the rows.
+ */
+@Composable
+private fun sectionItemColors(): ListItemColors =
+    ListItemDefaults.colors(containerColor = Color.Transparent)
+
 private val LICENSE_ENTRIES = listOf(
     LicenseEntry("MusicLea", "GNU General Public License v3.0", R.raw.gpl_3_0),
     LicenseEntry("yt-dlp", "Unlicense", R.raw.unlicense),
@@ -358,3 +283,17 @@ private val LICENSE_ENTRIES = listOf(
         R.raw.gpl_3_0,
     ),
 )
+
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SettingsScreenPreview() {
+    MusicLeaTheme {
+        SettingsScreen(
+            state = SettingsUiState(engineVersion = "2026.11.17"),
+            onFormatChange = {},
+            onQualityChange = {},
+            onUpdateEngine = {},
+            onBack = {},
+        )
+    }
+}
