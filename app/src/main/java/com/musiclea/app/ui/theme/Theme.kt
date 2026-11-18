@@ -1,14 +1,10 @@
 package com.musiclea.app.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
     primary = PrimaryDark,
@@ -78,25 +74,22 @@ private val LightColorScheme = lightColorScheme(
     surfaceTint = PrimaryLight,
 )
 
+/**
+ * MusicLea's own palette, always.
+ *
+ * The wallpaper-derived colour scheme was dropped on purpose: the app's identity is the indigo
+ * that its icon is built from, and a dynamic scheme replaced it with whatever the launcher
+ * happened to be showing. Every surface, container and accent below comes from this scheme.
+ */
 @Composable
 fun MusicLeaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
         typography = Typography,
+        shapes = MusicLeaShapes,
         content = content,
     )
 }
