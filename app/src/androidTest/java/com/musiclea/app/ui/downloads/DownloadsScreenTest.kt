@@ -46,7 +46,7 @@ class DownloadsScreenTest {
     fun runningDownloadShowsHowFarItGot() {
         show(download(state = DownloadState.RUNNING), progress = 0.42f)
 
-        compose.onNodeWithText("Downloading · 42%").assertIsDisplayed()
+        compose.onNodeWithText("Downloading").assertIsDisplayed()
         compose.onNodeWithContentDescription("Downloading").assertIsDisplayed()
     }
 

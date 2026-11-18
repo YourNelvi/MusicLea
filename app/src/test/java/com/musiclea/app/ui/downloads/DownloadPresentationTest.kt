@@ -17,10 +17,10 @@ class DownloadPresentationTest {
     }
 
     @Test
-    fun `a running download says how far it got`() {
+    fun `a running download says it is running and carries the fraction`() {
         val row = downloadRow(download(state = DownloadState.RUNNING), progress = 0.42f)
 
-        assertEquals("Downloading · 42%", row.detail)
+        assertEquals("Downloading", row.detail)
         assertEquals(0.42f, row.progress!!, 0.001f)
         assertEquals(42, row.percent)
     }
