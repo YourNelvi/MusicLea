@@ -23,7 +23,7 @@ Branch: `main` · Delivery: GitHub Releases only (no Play Store) · License: GPL
 |----|------|-------|--------|----------|
 | T1 | S1–S2 — license texts, Settings notices, README disclosure | inline | done | — |
 | T2 | S3–S4 — engine version and update, Settings action | inline | done | — |
-| T3 | S5 — release build and APK inspection | inline | pending | — |
+| T3 | S5 — release build and APK inspection | inline | done | `app-release-unsigned.apk` 100.3 MB, all probes present (2026-12-04) |
 | T4 | S6 — signing configuration | inline | done | — |
 
 Route note: every task runs inline. The tasks touch different files, but T2 depends on the engine port that T1 does not change, and T3 verifies the build that both produce, so they run one after another rather than as parallel writers.
@@ -41,3 +41,5 @@ Route note: every task runs inline. The tasks touch different files, but T2 depe
 **L5 - 2026-11-15** - Two defects were found by the tests while writing T2. The guard that keeps a second update from starting was raised inside the launched coroutine, so two taps in a row could both start an update; it is now raised before the launch, and the test proves it with an update that is held open. The screen state was also read with `.value` in the tests, which never sees anything because the state only flows while something watches it; the tests now collect the flow.
 
 **L6 - 2026-11-15** - Evidence: `:app:testDebugUnitTest` green with 55 tests and 0 failures, `:app:assembleDebug` and `:app:assembleDebugAndroidTest` green with zero compiler warnings. The signing configuration reads `MUSICLEA_STORE_FILE`, `MUSICLEA_STORE_PASSWORD`, `MUSICLEA_KEY_ALIAS` and `MUSICLEA_KEY_PASSWORD` from `local.properties` or the environment; with none of them present the release build still succeeds and produces an unsigned APK, and no keystore is committed.
+
+**L7 - 2026-12-04** - T3 delivered after the download-recovery and cancel work: `:app:assembleRelease` green in 3m 16s, producing `app-release-unsigned.apk` at 100.3 MB. The APK was unpacked and its single `classes.dex` searched by byte for the classes and getters Jackson and youtubedl-android read by name: `com/yausername/youtubedl_android/mapper/VideoInfo`, `com/fasterxml/jackson/databind/ObjectMapper`, `com/fasterxml/jackson/databind/deser/BeanDeserializer`, `getTitle`, `getUploader`, `getThumbnail`, `getDuration`, `getFulltitle`, `getDisplayId`, `upload_date` and `extractor_key` are all present.
