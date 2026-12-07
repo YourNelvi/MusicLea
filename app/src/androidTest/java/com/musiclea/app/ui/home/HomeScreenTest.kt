@@ -1,0 +1,141 @@
+package com.musiclea.app.ui.home
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.musiclea.app.domain.engine.AudioFormat
+import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.testing.seedCoroutinesTestExceptionCollector
+import com.musiclea.app.ui.components.label
+import com.musiclea.app.ui.theme.MusicLeaTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.BeforeClass
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Reads the command center the way a thumb meets it: the button, the four formats and the quality
+ * row, instead of only the state the view model exposes.
+ */
+@RunWith(AndroidJUnit4::class)
+class HomeScreenTest {
+
+    companion object {
+        /** The rule starts `runTest` in its own `apply`, before any `@Before`. */
+        @JvmStatic
+        @BeforeClass
+        fun letRunTestStartOnThisDevice() {
+            seedCoroutinesTestExceptionCollector()
+        }
+    }
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun startDownloadWaitsForALink() {
+        show(HomeUiState())
+
+        compose.onNodeWithText("START DOWNLOAD").assertIsNotEnabled()
+    }
+
+    @Test
+    fun startDownloadIsReadyOnceThereIsALink() {
+        show(HomeUiState(url = "https://www.youtube.com/watch?v=jNQXAC9IVRw"))
+
+        compose.onNodeWithText("START DOWNLOAD").assertIsEnabled()
+    }
+
+    @Test
+    fun pasteAsksForTheClipboardInsteadOfGuessing() {
+        var pastes = 0
+        show(HomeUiState(), onPaste = { pastes++ })
+
+        compose.onNodeWithText("PASTE").performClick()
+
+        assertEquals(1, pastes)
+    }
+
+    @Test
+    fun showsEveryFormatTheEngineCanProduce() {
+        show(HomeUiState())
+
+        AudioFormat.entries.forEach { format ->
+            compose.onNodeWithText(format.label().uppercase()).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun choosingAFormatReportsIt() {
+        var chosen: AudioFormat? = null
+        show(HomeUiState(), onFormatChange = { chosen = it })
+
+        compose.onNodeWithText("M4A").performClick()
+
+        assertEquals(AudioFormat.M4A, chosen)
+    }
+
+    @Test
+    fun choosingAQualityReportsIt() {
+        var chosen: AudioQuality? = null
+        show(HomeUiState(), onQualityChange = { chosen = it })
+
+        compose.onNodeWithText("High").performClick()
+
+        assertEquals(AudioQuality.HIGH, chosen)
+    }
+
+    @Test
+    fun flacLeavesNoCeilingToChoose() {
+        var chosen: AudioQuality? = null
+        show(
+            HomeUiState(options = DownloadOptions(format = AudioFormat.FLAC)),
+            onQualityChange = { chosen = it },
+        )
+
+        compose.onNodeWithText("Best").performClick()
+
+        assertNull(chosen)
+    }
+
+    @Test
+    fun readsTheClipboardLinkTheUserCopied() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("link", "https://example.com/track"))
+
+        assertEquals("https://example.com/track", readClipboardText(context))
+    }
+
+    private fun show(
+        state: HomeUiState,
+        onPaste: () -> Unit = {},
+        onFormatChange: (AudioFormat) -> Unit = {},
+        onQualityChange: (AudioQuality) -> Unit = {},
+    ) {
+        compose.setContent {
+            MusicLeaTheme(darkTheme = true) {
+                HomeScreen(
+                    state = state,
+                    onUrlChange = {},
+                    onPaste = onPaste,
+                    onDownload = {},
+                    onCancel = {},
+                    onFormatChange = onFormatChange,
+                    onQualityChange = onQualityChange,
+                    onOpenSettings = {},
+                )
+            }
+        }
+    }
+}

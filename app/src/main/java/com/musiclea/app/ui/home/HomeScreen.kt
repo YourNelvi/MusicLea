@@ -2,6 +2,7 @@ package com.musiclea.app.ui.home
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,40 +11,50 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.acceptsQuality
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.ui.components.DownloadArtwork
-import com.musiclea.app.ui.components.DownloadSetupSheet
-import com.musiclea.app.ui.components.TonalRow
+import com.musiclea.app.ui.components.GlassContainer
+import com.musiclea.app.ui.components.GlassItemShape
+import com.musiclea.app.ui.components.GlassLabelShape
+import com.musiclea.app.ui.components.GlassMainShape
 import com.musiclea.app.ui.components.label
 import com.musiclea.app.ui.downloads.downloadRow
 import com.musiclea.app.ui.theme.MusicLeaTheme
@@ -56,10 +67,12 @@ fun HomeRoute(
     viewModel: HomeViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     HomeScreen(
         state = state,
         onUrlChange = viewModel::onUrlChange,
+        onPaste = { readClipboardText(context)?.let(viewModel::onUrlChange) },
         onDownload = viewModel::onDownload,
         onCancel = viewModel::onCancel,
         onFormatChange = viewModel::onFormatChange,
@@ -70,15 +83,18 @@ fun HomeRoute(
 }
 
 /**
- * The screen that starts everything: one link, one action, and the current setup on one line.
+ * The command center: one link, one button, and the two choices that decide what the file is.
  *
- * The format and the quality are the only technical choices the app has, so they stay behind a
- * sheet and the screen shows just what they are right now. Nothing else competes with the button.
+ * The format grid and the quality row sit on the screen instead of behind a sheet because they are
+ * the only decisions the app has, and reading them at a glance is cheaper than opening a panel to
+ * find out what will be produced. The button stays the last thing before the download that is
+ * already running, so the eye never has to hunt for it.
  */
 @Composable
 fun HomeScreen(
     state: HomeUiState,
     onUrlChange: (String) -> Unit,
+    onPaste: () -> Unit,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onFormatChange: (AudioFormat) -> Unit,
@@ -86,8 +102,6 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showSetup by rememberSaveable { mutableStateOf(false) }
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -119,31 +133,12 @@ fun HomeScreen(
             }
         }
 
-        OutlinedTextField(
+        UrlConsole(
             value = state.url,
             onValueChange = onUrlChange,
-            label = { Text("Link") },
-            placeholder = { Text("https://") },
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Uri,
-                imeAction = ImeAction.Go,
-            ),
-            keyboardActions = KeyboardActions(onGo = { onDownload() }),
-            modifier = Modifier.fillMaxWidth(),
+            onPaste = onPaste,
+            onGo = onDownload,
         )
-
-        Button(
-            onClick = onDownload,
-            enabled = state.url.isNotBlank(),
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-        ) {
-            Text("Download")
-        }
 
         state.rejection?.let { reason ->
             Text(
@@ -153,29 +148,39 @@ fun HomeScreen(
             )
         }
 
-        TonalRow(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = { showSetup = true },
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        FormatGrid(
+            selected = state.options.format,
+            onSelect = onFormatChange,
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "QUALITY",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            QualityRow(
+                options = state.options,
+                onSelect = onQualityChange,
+            )
+        }
+
+        Button(
+            onClick = onDownload,
+            enabled = state.url.isNotBlank(),
+            shape = GlassMainShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = "Format & quality",
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Text(
-                    text = "${state.options.format.label()} · ${state.options.quality.label()}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Icon(
-                imageVector = Icons.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(
+                text = "START DOWNLOAD",
+                style = MaterialTheme.typography.labelLarge,
+                letterSpacing = 1.sp,
             )
         }
 
@@ -183,22 +188,203 @@ fun HomeScreen(
             DownloadStatusCard(download = download, progress = state.progress, onCancel = onCancel)
         }
     }
+}
 
-    if (showSetup) {
-        DownloadSetupSheet(
-            options = state.options,
-            onFormatChange = onFormatChange,
-            onQualityChange = onQualityChange,
-            onDismiss = { showSetup = false },
-        )
+/**
+ * The link console: a glass field that lights its border while it has the keyboard, and a PASTE
+ * action that lives inside it so the two halves of "put a link here" are one object.
+ */
+@Composable
+private fun UrlConsole(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onPaste: () -> Unit,
+    onGo: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+
+    GlassContainer(
+        modifier = Modifier.fillMaxWidth(),
+        shape = GlassMainShape,
+        contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        selected = focused,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Go,
+                ),
+                keyboardActions = KeyboardActions(onGo = { onGo() }),
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { focused = it.isFocused },
+                decorationBox = { field ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (value.isEmpty()) {
+                            Text(
+                                text = "Paste a link",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        field()
+                    }
+                },
+            )
+
+            Button(
+                onClick = onPaste,
+                shape = GlassLabelShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                modifier = Modifier.height(38.dp),
+            ) {
+                Text(
+                    text = "PASTE",
+                    style = MaterialTheme.typography.labelLarge,
+                    letterSpacing = 1.sp,
+                )
+            }
+        }
     }
+}
+
+/**
+ * The four containers the engine can actually produce, as a two-by-two grid.
+ *
+ * The subtitle says what each one costs, because the grid would otherwise suggest four equal
+ * choices: two keep the source audio and two rebuild it.
+ */
+@Composable
+private fun FormatGrid(
+    selected: AudioFormat,
+    onSelect: (AudioFormat) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AudioFormat.entries.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { format ->
+                    FormatTile(
+                        format = format,
+                        selected = format == selected,
+                        onSelect = { onSelect(format) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormatTile(
+    format: AudioFormat,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    GlassContainer(
+        modifier = modifier.selectable(
+            selected = selected,
+            role = Role.RadioButton,
+            onClick = onSelect,
+        ),
+        shape = GlassItemShape,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        selected = selected,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = format.label().uppercase(),
+                style = MaterialTheme.typography.titleMedium,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            )
+            Text(
+                text = format.technical(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * The ceiling on what the source is allowed to send.
+ *
+ * FLAC keeps every sample, so a bitrate ceiling has nothing to act on: the row is drawn but
+ * disabled instead of hidden, because hiding it would move the button under the thumb.
+ */
+@Composable
+private fun QualityRow(
+    options: DownloadOptions,
+    onSelect: (AudioQuality) -> Unit,
+) {
+    val enabled = options.format.acceptsQuality
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AudioQuality.entries.forEach { quality ->
+            val selected = enabled && quality == options.quality
+
+            GlassContainer(
+                modifier = Modifier.selectable(
+                    selected = selected,
+                    enabled = enabled,
+                    role = Role.RadioButton,
+                    onClick = { onSelect(quality) },
+                ),
+                shape = GlassLabelShape,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
+                selected = selected,
+            ) {
+                Text(
+                    text = quality.label(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = when {
+                        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                        selected -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun AudioFormat.technical(): String = when (this) {
+    AudioFormat.OPUS -> "OGG · NATIVE"
+    AudioFormat.M4A -> "AAC · NATIVE"
+    AudioFormat.MP3 -> "MPEG · CONVERTED"
+    AudioFormat.FLAC -> "LOSSLESS · CONVERTED"
 }
 
 /**
  * The one download the screen follows.
  *
- * The card is raised to a higher tone than the setup row, because it is the thing that is
- * happening right now; a finished one stays on the same tone and only changes its mark.
+ * The card is raised to a higher tone than the setup, because it is the thing that is happening
+ * right now; a finished one stays on the same tone and only changes its mark.
  */
 @Composable
 private fun DownloadStatusCard(
@@ -283,6 +469,7 @@ private fun HomeScreenPreview() {
         HomeScreen(
             state = HomeUiState(url = "https://www.youtube.com/watch?v=jNQXAC9IVRw"),
             onUrlChange = {},
+            onPaste = {},
             onDownload = {},
             onCancel = {},
             onFormatChange = {},

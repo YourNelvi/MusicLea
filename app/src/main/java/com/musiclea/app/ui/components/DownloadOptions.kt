@@ -4,14 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -81,51 +78,6 @@ fun DownloadOptionsChooser(
                     label = { Text(quality.label()) },
                 )
             }
-        }
-    }
-}
-
-/**
- * What the next download will produce, reached from the screen that starts it.
- *
- * The sheet is the only place these controls appear: the screen behind it shows the current
- * choice as a single line, so the link, the button and the choice are all the user has to read.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun DownloadSetupSheet(
-    options: DownloadOptions,
-    onFormatChange: (AudioFormat) -> Unit,
-    onQualityChange: (AudioQuality) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = "Download setup",
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Text(
-                text = "These choices apply to downloads started from now on.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 12.dp),
-            )
-            DownloadOptionsChooser(
-                options = options,
-                onFormatChange = onFormatChange,
-                onQualityChange = onQualityChange,
-            )
         }
     }
 }

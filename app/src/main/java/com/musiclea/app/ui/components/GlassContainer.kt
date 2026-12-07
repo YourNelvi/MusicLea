@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 
 /**
@@ -31,13 +33,19 @@ fun GlassContainer(
     modifier: Modifier = Modifier,
     shape: Shape = GlassMainShape,
     contentPadding: PaddingValues = PaddingValues(16.dp),
+    selected: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val primary = MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier
             .clip(shape)
-            .background(GlassFill)
-            .border(width = 1.dp, brush = GlassBorderBrush, shape = shape)
+            .background(if (selected) primary.copy(alpha = 0.12f) else GlassFill)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                brush = if (selected) SolidColor(primary) else GlassBorderBrush,
+                shape = shape,
+            )
             .padding(contentPadding),
         content = content,
     )
