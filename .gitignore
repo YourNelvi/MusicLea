@@ -20,3 +20,5 @@ Thumbs.db
 
 *.hprof
 *.log
+# Local AI runtime state
+.atl/
