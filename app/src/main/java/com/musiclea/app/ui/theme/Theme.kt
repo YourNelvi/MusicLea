@@ -37,7 +37,7 @@ private val DarkColorScheme = darkColorScheme(
     inverseSurface = InverseSurfaceDark,
     inverseOnSurface = InverseOnSurfaceDark,
     inversePrimary = InversePrimaryDark,
-    surfaceTint = PrimaryDark,
+    surfaceTint = BackgroundDark,
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -71,15 +71,17 @@ private val LightColorScheme = lightColorScheme(
     inverseSurface = InverseSurfaceLight,
     inverseOnSurface = InverseOnSurfaceLight,
     inversePrimary = InversePrimaryLight,
-    surfaceTint = PrimaryLight,
+    surfaceTint = BackgroundLight,
 )
 
 /**
  * MusicLea's own palette, always.
  *
- * The wallpaper-derived colour scheme was dropped on purpose: the app's identity is the indigo
- * that its icon is built from, and a dynamic scheme replaced it with whatever the launcher
- * happened to be showing. Every surface, container and accent below comes from this scheme.
+ * The wallpaper-derived colour scheme was dropped on purpose: the app's identity is Dark Studio
+ * Glass, an obsidian base with electric accents, and a dynamic scheme replaced it with whatever the
+ * launcher happened to be showing. Every surface, container and accent below comes from this
+ * scheme. `surfaceTint` points at the background so Material's elevation overlay cannot wash the
+ * dark glass with green.
  */
 @Composable
 fun MusicLeaTheme(

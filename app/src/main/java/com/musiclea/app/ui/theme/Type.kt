@@ -21,8 +21,10 @@ private val TitleStyle = TextStyle(
 /**
  * A small, deliberate type scale.
  *
- * Titles carry a marked weight and technical metadata stays in `labelMedium`, so the eye reads the
- * name first and the duration, the format or the size only when it looks for them.
+ * Titles carry a marked weight and tight tracking, and technical metadata stays in `labelMedium`,
+ * so the eye reads the name first and the duration, the format or the size only when it looks for
+ * them. `labelSmall` is the monospace slot: bitrates, frequencies, speeds and timers go there so
+ * digits do not jump while they update. It is defined but not yet wired into a screen.
  */
 val Typography = Typography(
     headlineMedium = TextStyle(
@@ -30,7 +32,7 @@ val Typography = Typography(
         fontWeight = FontWeight.Bold,
         fontSize = 28.sp,
         lineHeight = 34.sp,
-        letterSpacing = (-0.2).sp,
+        letterSpacing = (-0.5).sp,
     ),
     headlineSmall = TextStyle(
         fontFamily = FontFamily.Default,
@@ -75,5 +77,12 @@ val Typography = Typography(
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.4.sp,
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.5.sp,
     ),
 )
