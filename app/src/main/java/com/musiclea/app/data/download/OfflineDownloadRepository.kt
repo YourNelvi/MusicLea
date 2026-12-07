@@ -13,13 +13,17 @@ import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.StartDownload
 import com.musiclea.app.domain.settings.DownloadSettings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Runs downloads against the engine and records what happened.
@@ -37,6 +41,7 @@ class OfflineDownloadRepository(
 ) : DownloadRepository {
 
     private val progress = MutableStateFlow<Map<String, Float>>(emptyMap())
+    private val jobs = ConcurrentHashMap<String, Job>()
 
     override fun observeDownloads(): Flow<List<Download>> =
         downloadDao.observeAll().map { entities -> entities.map(DownloadEntity::toDomain) }
@@ -50,7 +55,7 @@ class OfflineDownloadRepository(
         }
         val running = downloadDao.countActiveForUrl(
             url = target,
-            states = listOf(DownloadState.QUEUED, DownloadState.RUNNING),
+            states = ACTIVE_STATES,
         )
         if (running > 0) {
             return StartDownload.Rejected("That link is already downloading")
@@ -73,13 +78,34 @@ class OfflineDownloadRepository(
                 createdAt = System.currentTimeMillis(),
             ),
         )
-        applicationScope.scope.launch { run(id, target) }
+        val job = applicationScope.scope.launch { run(id, target) }
+        jobs[id] = job
+        job.invokeOnCompletion { jobs.remove(id) }
         return StartDownload.Started(id)
     }
 
     override fun cancel(id: String) {
+        jobs.remove(id)?.cancel()
         engine.cancel(id)
+        // The coroutine may be cancelled before it ever runs, so the row is closed here as well;
+        // the update is a no-op for an attempt that already finished.
+        applicationScope.scope.launch {
+            val changed = downloadDao.failInStates(
+                id = id,
+                fromStates = ACTIVE_STATES,
+                state = DownloadState.FAILED,
+                errorMessage = CANCELLED_MESSAGE,
+            )
+            if (changed > 0) progress.update { it - id }
+        }
     }
+
+    override suspend fun recoverInterrupted(): Int =
+        downloadDao.failAllInStates(
+            fromStates = ACTIVE_STATES,
+            state = DownloadState.FAILED,
+            errorMessage = INTERRUPTED_MESSAGE,
+        )
 
     private suspend fun run(id: String, url: String) {
         try {
@@ -115,6 +141,15 @@ class OfflineDownloadRepository(
             downloadDao.updateCompleted(id, DownloadState.COMPLETED, uri, downloaded.bytes)
             progress.update { it + (id to 1f) }
         } catch (cancellation: CancellationException) {
+            withContext(NonCancellable) {
+                val changed = downloadDao.failInStates(
+                    id = id,
+                    fromStates = ACTIVE_STATES,
+                    state = DownloadState.FAILED,
+                    errorMessage = CANCELLED_MESSAGE,
+                )
+                if (changed > 0) progress.update { it - id }
+            }
             throw cancellation
         } catch (error: Exception) {
             downloadDao.updateFailed(id, DownloadState.FAILED, error.message ?: "The download failed")
@@ -148,3 +183,6 @@ private fun DownloadEntity.toDomain(): Download = Download(
 )
 
 private const val ALBUM = "MusicLea"
+private val ACTIVE_STATES = listOf(DownloadState.QUEUED, DownloadState.RUNNING)
+private const val CANCELLED_MESSAGE = "Cancelled"
+private const val INTERRUPTED_MESSAGE = "The app closed before the download finished"

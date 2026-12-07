@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +57,7 @@ fun DownloadsRoute(
             val opened = context.openInPlayer(download.destinationUri)
             handoffError = if (opened) null else "No app on this device can open that file"
         },
+        onCancel = { download -> viewModel.cancel(download.id) },
         modifier = modifier,
     )
 }
@@ -62,6 +67,7 @@ fun DownloadsScreen(
     state: DownloadsUiState,
     handoffError: String? = null,
     onOpen: (Download) -> Unit,
+    onCancel: (Download) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -92,6 +98,7 @@ fun DownloadsScreen(
                         download = download,
                         progress = state.progress[download.id],
                         onOpen = onOpen,
+                        onCancel = { onCancel(download) },
                     )
                 }
             }
@@ -111,10 +118,12 @@ private fun DownloadRowCard(
     download: Download,
     progress: Float?,
     onOpen: (Download) -> Unit,
+    onCancel: () -> Unit,
 ) {
     val row = downloadRow(download, progress)
     val failed = row.state == DownloadState.FAILED
     val active = row.state == DownloadState.RUNNING
+    val cancellable = row.state == DownloadState.QUEUED || row.state == DownloadState.RUNNING
 
     val open: (() -> Unit)? =
         if (download.state == DownloadState.COMPLETED && download.destinationUri != null) {
@@ -160,6 +169,16 @@ private fun DownloadRowCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+
+        if (cancellable) {
+            IconButton(onClick = onCancel) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Cancel download",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -251,6 +270,7 @@ private fun DownloadsScreenPreview() {
                 progress = mapOf("a" to 0.62f),
             ),
             onOpen = {},
+            onCancel = {},
         )
     }
 }

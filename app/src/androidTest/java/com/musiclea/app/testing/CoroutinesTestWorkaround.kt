@@ -5,17 +5,20 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 private const val COLLECTOR = "kotlinx.coroutines.test.internal.ExceptionCollectorAsService"
 
 /**
- * Lets `runTest` start on an Android 16 device.
+ * Lets `runTest` start on a device whose class loader hides the test services.
  *
- * The library keeps the handlers its `ServiceLoader` found in a list built once, by the classloader
- * that loads `kotlinx-coroutines-core` — the app's. Android 16 no longer lets that loader see the
- * test APK's `META-INF/services/kotlinx.coroutines.CoroutineExceptionHandler`, which is the only
- * place the test collector is declared, so the check inside `TestScopeImpl.enter` fails and every
+ * The library keeps the handlers its `ServiceLoader` found in a collection built once, by the
+ * classloader that loads `kotlinx-coroutines-core` — the app's. That loader cannot see the test
+ * APK's `META-INF/services/kotlinx.coroutines.CoroutineExceptionHandler`, which is the only place
+ * the test collector is declared, so the check inside `TestScopeImpl.enter` fails and every
  * Compose test dies before its body.
  *
- * The list is `Collections.unmodifiableList`, so the field is replaced with a copy that includes
- * the collector. Identity is not a problem: `ExceptionCollector.equals` accepts the service twin.
- * On a device where the lookup already works this returns without touching anything.
+ * The collection is extended in place. Android 17 refuses to write a private static final field,
+ * so replacing it with a copy is not an option; the library only asks whether the collection
+ * contains the collector, which an in-place addition satisfies. The debug APK declares a second
+ * handler, so the library materializes an `ArrayList` instead of an immutable one-element list.
+ * Identity is not a problem: `ExceptionCollector.equals` accepts the service twin. On a device
+ * where the lookup already works this returns without touching anything.
  *
  * Upstream: https://github.com/Kotlin/kotlinx.coroutines/issues/4782
  */
@@ -31,5 +34,14 @@ fun seedCoroutinesTestExceptionCollector() {
     val collector = Class.forName(COLLECTOR)
         .getDeclaredConstructor()
         .newInstance() as CoroutineExceptionHandler
-    field.set(null, ArrayList(current).apply { add(collector) })
+    try {
+        @Suppress("UNCHECKED_CAST")
+        (current as MutableCollection<CoroutineExceptionHandler>).add(collector)
+    } catch (error: UnsupportedOperationException) {
+        throw IllegalStateException(
+            "The platform handler list is immutable; the debug APK must declare a second " +
+                "CoroutineExceptionHandler so the library materializes a writable list",
+            error,
+        )
+    }
 }

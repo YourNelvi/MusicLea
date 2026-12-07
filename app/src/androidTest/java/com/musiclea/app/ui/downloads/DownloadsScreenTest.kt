@@ -1,14 +1,18 @@
 package com.musiclea.app.ui.downloads
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.testing.seedCoroutinesTestExceptionCollector
 import com.musiclea.app.ui.theme.MusicLeaTheme
+import org.junit.Assert.assertEquals
 import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
@@ -67,13 +71,53 @@ class DownloadsScreenTest {
     }
 
     @Test
+    fun runningDownloadOffersCancel() {
+        var cancelled: Download? = null
+        show(download(state = DownloadState.RUNNING), progress = 0.42f) { cancelled = it }
+
+        compose.onNodeWithContentDescription("Cancel download").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cancel download").performClick()
+
+        assertEquals("id", cancelled?.id)
+    }
+
+    @Test
+    fun waitingDownloadOffersCancel() {
+        var cancelled: Download? = null
+        show(download(state = DownloadState.QUEUED), onCancel = { cancelled = it })
+
+        compose.onNodeWithContentDescription("Cancel download").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cancel download").performClick()
+
+        assertEquals("id", cancelled?.id)
+    }
+
+    @Test
+    fun finishedDownloadOffersNoCancel() {
+        show(download(state = DownloadState.COMPLETED))
+
+        compose.onAllNodesWithContentDescription("Cancel download").assertCountEquals(0)
+    }
+
+    @Test
+    fun failedDownloadOffersNoCancel() {
+        show(download(state = DownloadState.FAILED, errorMessage = "HTTP Error 403"))
+
+        compose.onAllNodesWithContentDescription("Cancel download").assertCountEquals(0)
+    }
+
+    @Test
     fun emptyListExplainsWhatWillLandThere() {
         show(null)
 
         compose.onNodeWithText("Nothing downloaded yet").assertIsDisplayed()
     }
 
-    private fun show(download: Download?, progress: Float? = null) {
+    private fun show(
+        download: Download?,
+        progress: Float? = null,
+        onCancel: (Download) -> Unit = {},
+    ) {
         compose.setContent {
             MusicLeaTheme {
                 DownloadsScreen(
@@ -83,6 +127,7 @@ class DownloadsScreenTest {
                             ?: emptyMap(),
                     ),
                     onOpen = {},
+                    onCancel = onCancel,
                 )
             }
         }

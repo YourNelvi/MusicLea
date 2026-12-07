@@ -59,6 +59,35 @@ class FakeDownloadDao : DownloadDao() {
         publish()
     }
 
+    override suspend fun failAllInStates(
+        fromStates: List<DownloadState>,
+        state: DownloadState,
+        errorMessage: String,
+    ): Int {
+        var changed = 0
+        for ((id, row) in rows.toList()) {
+            if (row.state in fromStates) {
+                rows[id] = row.copy(state = state, errorMessage = errorMessage)
+                changed++
+            }
+        }
+        if (changed > 0) publish()
+        return changed
+    }
+
+    override suspend fun failInStates(
+        id: String,
+        fromStates: List<DownloadState>,
+        state: DownloadState,
+        errorMessage: String,
+    ): Int {
+        val row = rows[id] ?: return 0
+        if (row.state !in fromStates) return 0
+        rows[id] = row.copy(state = state, errorMessage = errorMessage)
+        publish()
+        return 1
+    }
+
     /** The rows as they stand, for assertions. */
     fun snapshot(): List<DownloadEntity> = rows.values.toList()
 

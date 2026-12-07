@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -60,6 +61,7 @@ fun HomeRoute(
         state = state,
         onUrlChange = viewModel::onUrlChange,
         onDownload = viewModel::onDownload,
+        onCancel = viewModel::onCancel,
         onFormatChange = viewModel::onFormatChange,
         onQualityChange = viewModel::onQualityChange,
         onOpenSettings = onOpenSettings,
@@ -78,6 +80,7 @@ fun HomeScreen(
     state: HomeUiState,
     onUrlChange: (String) -> Unit,
     onDownload: () -> Unit,
+    onCancel: () -> Unit,
     onFormatChange: (AudioFormat) -> Unit,
     onQualityChange: (AudioQuality) -> Unit,
     onOpenSettings: () -> Unit,
@@ -177,7 +180,7 @@ fun HomeScreen(
         }
 
         state.current?.let { download ->
-            DownloadStatusCard(download = download, progress = state.progress)
+            DownloadStatusCard(download = download, progress = state.progress, onCancel = onCancel)
         }
     }
 
@@ -201,9 +204,11 @@ fun HomeScreen(
 private fun DownloadStatusCard(
     download: Download,
     progress: Float,
+    onCancel: () -> Unit,
 ) {
     val row = downloadRow(download, progress)
     val failed = row.state == DownloadState.FAILED
+    val cancellable = row.state == DownloadState.QUEUED || row.state == DownloadState.RUNNING
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -257,6 +262,16 @@ private fun DownloadStatusCard(
                     }
                 }
             }
+
+            if (cancellable) {
+                IconButton(onClick = onCancel) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Cancel download",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
@@ -269,6 +284,7 @@ private fun HomeScreenPreview() {
             state = HomeUiState(url = "https://www.youtube.com/watch?v=jNQXAC9IVRw"),
             onUrlChange = {},
             onDownload = {},
+            onCancel = {},
             onFormatChange = {},
             onQualityChange = {},
             onOpenSettings = {},

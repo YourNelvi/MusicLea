@@ -28,4 +28,9 @@ class DownloadsViewModel(
         started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
         initialValue = DownloadsUiState(),
     )
+
+    /** Stops the attempt running under [id] and marks it cancelled. */
+    fun cancel(id: String) {
+        repository.cancel(id)
+    }
 }

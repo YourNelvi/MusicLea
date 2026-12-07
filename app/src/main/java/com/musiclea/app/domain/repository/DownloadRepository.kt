@@ -28,6 +28,17 @@ interface DownloadRepository {
 
     /** Stops the attempt running under [id]. */
     fun cancel(id: String)
+
+    /**
+     * Marks the attempts a previous process left queued or running as failed.
+     *
+     * A download cannot survive the process that owns it, so any row still active when the app
+     * starts again belongs to an attempt that is gone. Marking it failed also releases the
+     * one-at-a-time guard on its link.
+     *
+     * @return how many rows were recovered.
+     */
+    suspend fun recoverInterrupted(): Int
 }
 
 /** The outcome of asking for a download. */

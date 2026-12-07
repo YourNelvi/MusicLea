@@ -40,4 +40,25 @@ abstract class DownloadDao {
 
     @Query("UPDATE downloads SET state = :state, errorMessage = :errorMessage WHERE id = :id")
     abstract suspend fun updateFailed(id: String, state: DownloadState, errorMessage: String)
+
+    @Query(
+        "UPDATE downloads SET state = :state, errorMessage = :errorMessage " +
+            "WHERE state IN (:fromStates)",
+    )
+    abstract suspend fun failAllInStates(
+        fromStates: List<DownloadState>,
+        state: DownloadState,
+        errorMessage: String,
+    ): Int
+
+    @Query(
+        "UPDATE downloads SET state = :state, errorMessage = :errorMessage " +
+            "WHERE id = :id AND state IN (:fromStates)",
+    )
+    abstract suspend fun failInStates(
+        id: String,
+        fromStates: List<DownloadState>,
+        state: DownloadState,
+        errorMessage: String,
+    ): Int
 }

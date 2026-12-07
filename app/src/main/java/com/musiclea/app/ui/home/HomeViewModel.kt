@@ -79,4 +79,9 @@ class HomeViewModel(
     fun onQualityChange(quality: AudioQuality) {
         settings.setQuality(quality)
     }
+
+    /** Stops the download the screen is following, if there is one. */
+    fun onCancel() {
+        uiState.value.current?.let { repository.cancel(it.id) }
+    }
 }

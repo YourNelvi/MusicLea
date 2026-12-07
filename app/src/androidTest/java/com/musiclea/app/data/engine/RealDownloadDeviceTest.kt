@@ -8,12 +8,14 @@ import com.musiclea.app.data.publish.MediaStorePublisher
 import com.musiclea.app.data.publish.displayName
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.publish.PublishMetadata
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -25,6 +27,10 @@ import java.io.File
  * playable file and leave it where every other music app can read it. A red run here usually
  * means the source changed and the engine needs the update offered in Settings, which is exactly
  * the signal the update path exists for.
+ *
+ * The source itself sometimes answers a network it does not trust with a bot check. That is an
+ * authentication demand no engine change can satisfy, so it skips the run with the reason instead
+ * of turning red; every other engine failure still fails.
  */
 @RunWith(AndroidJUnit4::class)
 class RealDownloadDeviceTest {
@@ -34,18 +40,20 @@ class RealDownloadDeviceTest {
     @Test
     fun downloadsOneRealTrackAndPublishesIt() = runBlocking {
         val engine = YtDlpDownloadEngine(context)
-        val resolved = engine.resolve(URL)
+        val resolved = refusingAtSourceIsSkip { engine.resolve(URL) }
 
         assertTrue("the source reported no title", resolved.title.isNotBlank())
 
         val directory = File(context.cacheDir, "real-download").apply { deleteRecursively() }
         val progress = mutableListOf<Float>()
-        val downloaded = engine.download(
-            url = URL,
-            destination = directory,
-            options = DownloadOptions(format = AudioFormat.OPUS, quality = AudioQuality.BEST),
-            processId = "real-download-test",
-        ) { progress.add(it) }
+        val downloaded = refusingAtSourceIsSkip {
+            engine.download(
+                url = URL,
+                destination = directory,
+                options = DownloadOptions(format = AudioFormat.OPUS, quality = AudioQuality.BEST),
+                processId = "real-download-test",
+            ) { progress.add(it) }
+        }
 
         assertTrue("the engine wrote no bytes", downloaded.bytes > 0)
         assertTrue("the engine reported no progress", progress.isNotEmpty())
@@ -91,8 +99,34 @@ class RealDownloadDeviceTest {
         }
     }
 
+    /**
+     * Runs a step that depends on the source.
+     *
+     * A bot check is the source asking for a signed-in session, which no engine change can
+     * provide, so it skips the run with the reason. Any other engine error still fails.
+     */
+    private suspend fun <T> refusingAtSourceIsSkip(step: suspend () -> T): T =
+        try {
+            step()
+        } catch (error: DownloadEngineException) {
+            assumeFalse(
+                "The source refused the request: ${error.message}",
+                SOURCE_REFUSALS.any { error.message.orEmpty().contains(it, ignoreCase = true) },
+            )
+            throw error
+        }
+
     private companion object {
         /** A short, long lived video: the first one ever uploaded to the source. */
         const val URL = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+
+        /**
+         * Answers the source gives to a network it will not serve without a signed-in session.
+         * The apostrophe in the bot check is typographic on some days, so the prefix is matched.
+         */
+        val SOURCE_REFUSALS = listOf(
+            "Sign in to confirm you",
+            "HTTP Error 429",
+        )
     }
 }

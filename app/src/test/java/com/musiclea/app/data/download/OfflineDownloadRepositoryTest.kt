@@ -1,5 +1,6 @@
 package com.musiclea.app.data.download
 
+import com.musiclea.app.data.local.DownloadEntity
 import com.musiclea.app.data.settings.FakeDownloadSettings
 import com.musiclea.app.di.ApplicationScope
 import com.musiclea.app.di.DownloadRoot
@@ -105,6 +106,62 @@ class OfflineDownloadRepositoryTest {
     }
 
     @Test
+    fun `attempts left active by a previous process are recovered as failed`() = runTest {
+        dao.upsert(row("queued", DownloadState.QUEUED))
+        dao.upsert(row("running", DownloadState.RUNNING))
+        val repository = repository()
+
+        val recovered = repository.recoverInterrupted()
+
+        assertEquals(2, recovered)
+        val attempts = dao.snapshot()
+        assertTrue(attempts.all { it.state == DownloadState.FAILED })
+        assertTrue(attempts.all { it.errorMessage == "The app closed before the download finished" })
+    }
+
+    @Test
+    fun `a recovered attempt no longer blocks its link`() = runTest {
+        dao.upsert(row("stuck", DownloadState.RUNNING))
+        val repository = repository()
+        repository.recoverInterrupted()
+
+        val result = repository.start("https://example.com/song")
+
+        assertTrue(result is StartDownload.Started)
+    }
+
+    @Test
+    fun `cancelling before the download starts records the cancellation`() = runTest {
+        engine.gate = CompletableDeferred()
+        val repository = repository()
+        val started = repository.start("https://example.com/song") as StartDownload.Started
+
+        repository.cancel(started.id)
+        advanceUntilIdle()
+
+        val attempt = dao.snapshot().single()
+        assertEquals(DownloadState.FAILED, attempt.state)
+        assertEquals("Cancelled", attempt.errorMessage)
+        assertEquals(started.id, engine.cancelledProcess)
+    }
+
+    @Test
+    fun `cancelling while the link is resolving records it and frees the link`() = runTest {
+        engine.gate = CompletableDeferred()
+        val repository = repository()
+        val started = repository.start("https://example.com/song") as StartDownload.Started
+        advanceUntilIdle()
+
+        repository.cancel(started.id)
+        advanceUntilIdle()
+
+        val attempt = dao.snapshot().single()
+        assertEquals(DownloadState.FAILED, attempt.state)
+        assertEquals("Cancelled", attempt.errorMessage)
+        assertTrue(repository.start("https://example.com/song") is StartDownload.Started)
+    }
+
+    @Test
     fun `a failure is recorded with the reason`() = runTest {
         engine.downloadError = IllegalStateException("The source is not available")
         val repository = repository()
@@ -167,6 +224,25 @@ class OfflineDownloadRepositoryTest {
         assertTrue(!isSupportedUrl("example.com"))
         assertTrue(!isSupportedUrl(""))
     }
+
+    private fun row(
+        id: String,
+        state: DownloadState,
+        url: String = "https://example.com/song",
+    ): DownloadEntity = DownloadEntity(
+        id = id,
+        sourceUrl = url,
+        sourceId = null,
+        title = url,
+        artist = null,
+        durationMs = null,
+        thumbnailUrl = null,
+        state = state,
+        bytesWritten = 0,
+        destinationUri = null,
+        errorMessage = null,
+        createdAt = 0L,
+    )
 
     private fun TestScope.repository(): OfflineDownloadRepository {
         val applicationScope = ApplicationScope(
