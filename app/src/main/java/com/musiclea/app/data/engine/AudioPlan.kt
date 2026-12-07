@@ -39,6 +39,9 @@ internal data class AudioPlan(
  * it is moved into an Ogg container, which is a copy. MP3 and FLAC do not exist in the sources, so
  * they are produced by converting the source audio, and a converted file can never hold more than
  * the original did.
+ *
+ * Every one of those containers can carry the artwork: the Python runtime ships mutagen, which
+ * writes the Ogg Opus picture tag, so no format loses the cover while another keeps it.
  */
 internal fun audioPlan(options: DownloadOptions): AudioPlan =
     when (options.format) {
@@ -46,8 +49,7 @@ internal fun audioPlan(options: DownloadOptions): AudioPlan =
             formatSelector = nativeSelector(codec = "opus", ceilingKbps = ceilingOf(options.quality)),
             container = "opus",
             containerQuality = lossyQuality(options.quality),
-            // Ogg Opus carries artwork in a tag the engine cannot write without an extra library.
-            embedsCoverArt = false,
+            embedsCoverArt = true,
         )
 
         AudioFormat.M4A -> AudioPlan(

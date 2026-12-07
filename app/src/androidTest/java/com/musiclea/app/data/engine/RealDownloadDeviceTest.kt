@@ -58,6 +58,13 @@ class RealDownloadDeviceTest {
         assertTrue("the engine wrote no bytes", downloaded.bytes > 0)
         assertTrue("the engine reported no progress", progress.isNotEmpty())
         assertTrue("the file is missing", downloaded.file.isFile)
+        // The tag key lives in the container header, so its bytes prove the artwork travelled
+        // inside the file instead of being fetched later, when the cover would be gone.
+        assertTrue(
+            "the downloaded file carries no cover art",
+            downloaded.file.readBytes().toString(Charsets.ISO_8859_1)
+                .contains("METADATA_BLOCK_PICTURE"),
+        )
 
         val publisher = MediaStorePublisher(context)
         val uri = Uri.parse(

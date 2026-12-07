@@ -77,8 +77,10 @@ class AudioPlanTest {
     }
 
     @Test
-    fun `cover art is embedded only where the container holds it`() {
-        assertFalse(audioPlan(DownloadOptions(format = AudioFormat.OPUS)).embedsCoverArt)
+    fun `cover art is embedded in every container the runtime can tag`() {
+        // The runtime ships mutagen, which writes the Ogg Opus picture tag, so no format is left
+        // without a cover while the others have one.
+        assertTrue(audioPlan(DownloadOptions(format = AudioFormat.OPUS)).embedsCoverArt)
         assertTrue(audioPlan(DownloadOptions(format = AudioFormat.M4A)).embedsCoverArt)
         assertTrue(audioPlan(DownloadOptions(format = AudioFormat.MP3)).embedsCoverArt)
         assertTrue(audioPlan(DownloadOptions(format = AudioFormat.FLAC)).embedsCoverArt)
