@@ -1,16 +1,14 @@
 package com.musiclea.app.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -18,6 +16,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.musiclea.app.ui.components.GlassDock
+import com.musiclea.app.ui.components.StudioBackdrop
 import com.musiclea.app.ui.downloads.DownloadsRoute
 import com.musiclea.app.ui.home.HomeRoute
 import com.musiclea.app.ui.library.LibraryRoute
@@ -27,10 +27,13 @@ import com.musiclea.app.ui.settings.SettingsRoute
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * The shell: three places to go, and a bar that says whether anything is still coming down.
+ * The shell: the room, three places to go, and a dock that says whether anything is still coming
+ * down.
  *
- * Settings is not one of the three. It is pushed over the screen that starts a download, and while
- * it is open the bar steps out of the way so the page is read as a page and not as a tab.
+ * The scaffold paints nothing so the backdrop's lights reach the whole window, including behind the
+ * status and navigation bars. Settings is not one of the three: it is pushed over the screen that
+ * starts a download, and while it is open the dock steps out of the way so the page is read as a
+ * page and not as a place.
  */
 @Composable
 fun MusicLeaApp(
@@ -42,53 +45,40 @@ fun MusicLeaApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    Scaffold(
-        modifier = modifier,
-        bottomBar = {
-            if (currentRoute != SETTINGS_ROUTE) {
-                NavigationBar {
-                    MusicLeaDestination.entries.forEach { destination ->
-                        val running = destination == MusicLeaDestination.Downloads &&
-                            activeDownloads > 0
-
-                        NavigationBarItem(
-                            selected = currentRoute == destination.route,
-                            onClick = { navController.navigateToTab(destination) },
-                            icon = {
-                                BadgedBox(
-                                    badge = {
-                                        if (running) {
-                                            Badge()
-                                        }
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = destination.icon,
-                                        contentDescription = null,
-                                    )
-                                }
-                            },
-                            label = { Text(destination.label) },
+    StudioBackdrop(modifier = modifier) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            bottomBar = {
+                if (currentRoute != SETTINGS_ROUTE) {
+                    Box(
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                    ) {
+                        GlassDock(
+                            selectedRoute = currentRoute ?: MusicLeaDestination.Home.route,
+                            activeDownloads = activeDownloads,
+                            onSelect = { navController.navigateToTab(it) },
                         )
                     }
                 }
-            }
-        },
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = MusicLeaDestination.Home.route,
-            modifier = Modifier.padding(innerPadding),
-        ) {
-            composable(MusicLeaDestination.Home.route) {
-                HomeRoute(
-                    onOpenSettings = { navController.navigate(SETTINGS_ROUTE) },
-                )
-            }
-            composable(MusicLeaDestination.Library.route) { LibraryRoute() }
-            composable(MusicLeaDestination.Downloads.route) { DownloadsRoute() }
-            composable(SETTINGS_ROUTE) {
-                SettingsRoute(onBack = { navController.popBackStack() })
+            },
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = MusicLeaDestination.Home.route,
+                modifier = Modifier.padding(innerPadding),
+            ) {
+                composable(MusicLeaDestination.Home.route) {
+                    HomeRoute(
+                        onOpenSettings = { navController.navigate(SETTINGS_ROUTE) },
+                    )
+                }
+                composable(MusicLeaDestination.Library.route) { LibraryRoute() }
+                composable(MusicLeaDestination.Downloads.route) { DownloadsRoute() }
+                composable(SETTINGS_ROUTE) {
+                    SettingsRoute(onBack = { navController.popBackStack() })
+                }
             }
         }
     }

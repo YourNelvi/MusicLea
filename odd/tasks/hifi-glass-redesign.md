@@ -1,0 +1,43 @@
+# Hi-Fi Glass redesign — dock and command center
+
+Branch `feat/download-options` · Delivery: one work unit per slice · Tests: `:app:testDebugUnitTest`, `:app:connectedDebugAndroidTest`
+
+Target: the user-supplied mock `Gemini_Generated_Image_i8ogmdi8ogmdi8og.jpg` (repo root) and the `hifi-glass-downloader-ui` skill. Stage A (palette, type scale, `GlassContainer`) is already committed as `676b851`.
+
+## Specs
+
+S1. **Dock Pill.** The bottom bar becomes one floating glass pill: three destinations in the order Home, Downloads, Library; the selected one is a lime circle with a dark glyph; the others are transparent with a light glyph; no text labels, only content descriptions. Downloads carries a badge with the active count while anything is running.
+
+S2. **Backdrop.** The app sits on the obsidian base with two soft radial glows, violet behind the header and lime behind the lower third, both derived from the theme accents instead of new hex values.
+
+S3. **Command center.** Home keeps exactly one input and one primary action: a glass field with a PASTE action that reads the clipboard, and a lime START DOWNLOAD button that is disabled while the field is empty.
+
+S4. **Format grid.** The four real formats (Opus, M4A, MP3, FLAC) are four tiles in a two-by-two grid. Each tile shows the format in a marked weight and a technical subtitle in `labelSmall` monospace. The selected tile carries a lime border and lime text; the rest stay on the glass fill.
+
+S5. **Quality.** Best, High and Medium stay as three compact pills under the grid. FLAC does not accept a ceiling, so the pills are disabled for it.
+
+S6. **Audio only.** The mock's AUDIO / VIDEO toggle is not built: the product downloads audio and a switch that does nothing would lie. User decision, recorded in L1.
+
+S7. **No invented size.** The mock's CTA shows "5.4 MB" before the download starts. The app does not know the size until the file exists, so the button carries the action only.
+
+S8. **Language and tokens.** The interface stays in English like the rest of the app; the split is a separate request. Colours come from `MaterialTheme.colorScheme` wherever a token exists; only the glass fill and bevel stay inside `GlassContainer`, which is the design system's own component.
+
+S9. **Preview card.** The mock shows the resolved title, artist, album and cover before the download. MusicLea resolves a link only inside `start()`, so this card needs a read-only resolve path on the repository. It is a task of its own and is not part of the first slice.
+
+S10. **Checks.** `MusicLeaDestinationTest` pins the tab order; the JVM suite and the instrumented suite stay green; the dock, backdrop and grid are read on the device before the slice closes, because a colour or spacing mistake is invisible to every behavioural test.
+
+## Tasks
+
+| ID | Specs | Route | Status |
+|----|-------|-------|--------|
+| T1 | S1, S2, S10 | inline | done — dock, backdrop, destination order; 27/27 instrumented green |
+| T2 | S3, S8 | inline | pending |
+| T3 | S4, S5 | inline | pending |
+| T4 | S9 | inline | pending — needs a read-only resolve path |
+
+## Log
+
+L1. The user asked, verbatim: "puedes hacer que la app tenga este tipo de diseño" with a mock of a dark glass downloader: neon lime accents, floating dock with a badge, glass URL field with PEGAR, track preview card, AUDIO/VIDEO toggle, a 2x2 format grid with bitrates and a lime CTA showing the file size. Asked whether video enters scope, the user chose "Solo audio, arrancá (Recomendado)". The toggle is therefore out, and the size stays out because it cannot be known before the file exists.
+
+L2. **2026-12-07 — T1.** The Material `NavigationBar` is gone: `GlassDock` draws one 62 dp glass pill with three circular places, the selected one filled lime, using a spring colour animation, and the Downloads badge now carries the active count in the secondary accent so it survives sitting on the lime circle. `StudioBackdrop` puts the obsidian base and two radial lights behind the whole window, and the scaffold paints nothing so they reach the status and navigation bars. Destination order became Home, Downloads, Library — the order of the work — which turned `MusicLeaDestinationTest` red first. The dock size maths is exact: 62 dp with 6 dp padding leaves the 50 dp row that holds the 44 dp indicator. `GlassDockTest` covers the three content descriptions, the absence of text labels, the count badge, its absence at zero, and the tap callback. The first device read caught a defect no test could see: the selected indicator was a weighted cell clipped to a circle, which draws a stadium, not a circle; the indicator is now a fixed 44 dp circle centred inside the cell, and the second read on Home confirmed it. On the M2101K6G the whole suite ran 27 tests, 0 failures, 0 skipped. The first run failed 4 dock tests on the known Android 17 `ServiceLoader` gap and one `DownloadsScreenTest` case on a slow host launch; seeding the coroutines collector fixed the dock tests and the host case passed on the next run, with an empty crash buffer.
+
