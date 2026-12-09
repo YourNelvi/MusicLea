@@ -1,5 +1,9 @@
 # UI redesign under the media-ui-designer skill
 
+> Superseded on 2026-12-07 by `odd/tasks/hifi-glass-redesign.md`, which follows the
+> `hifi-glass-downloader-ui` skill. This document is kept as the record of the slice that was
+> actually built then; see L7 for what the newer slice replaced.
+
 Branch `feat/download-options` · Delivery: one work unit per slice · Tests: `:app:testDebugUnitTest`, `:app:connectedDebugAndroidTest`
 
 ## Specs
@@ -97,4 +101,18 @@ L6. Risk gate for the slice, from `d856a51` to the last commit: `gentle-ai revie
 `review_due_reason: under_budget`, so no native review was started and the reviewed boundary stays
 at `d856a51` while this slice is pending. Verification stood on the change's own checks: 88 JVM
 tests, 8 instrumented tests, and the four screens read on the device in both schemes.
+
+L7. **2026-12-08 — supersession record, no rework of the history above.** The `media-ui-designer`
+skill this document was written against was deleted at the user's request and replaced by the
+project skill `.opencode/skills/hifi-glass-downloader-ui/SKILL.md`; the user's original Material 3
+brief survives as `diseño.md` at the repository root, which the user asked to keep on 2026-12-08
+("continua, pero el md de diseño si deberias dejarlo"). Three specs here no longer describe the
+app. S1 (progressive disclosure through one on-demand sheet) is replaced by the command center:
+`DownloadSetupSheet` was deleted and the format grid and quality pills live on Home. S3 (depth by
+stacking `surface` tones) is replaced by the obsidian base plus two radial glows in
+`StudioBackdrop`, with glass fills instead of tonal stacking on the chrome. S7 still holds in
+spirit — three places, badge only while something runs, Settings pushed over Home — but the bar is
+now the floating `GlassDock`, ordered Home, Downloads, Library, with no text labels. S2, S4, S6,
+S8, S9 and S10 still hold and the newer slice reuses their components (`ScreenHeader`, `TonalRow`,
+`DownloadArtwork`, the type scale).
 
