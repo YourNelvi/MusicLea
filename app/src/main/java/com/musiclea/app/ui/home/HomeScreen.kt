@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.engine.acceptsQuality
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
@@ -57,6 +58,7 @@ import com.musiclea.app.ui.components.GlassLabelShape
 import com.musiclea.app.ui.components.GlassMainShape
 import com.musiclea.app.ui.components.label
 import com.musiclea.app.ui.downloads.downloadRow
+import com.musiclea.app.ui.downloads.formatDuration
 import com.musiclea.app.ui.theme.MusicLeaTheme
 import org.koin.androidx.compose.koinViewModel
 
@@ -146,6 +148,10 @@ fun HomeScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
             )
+        }
+
+        state.preview?.let { source ->
+            TrackPreviewCard(source = source)
         }
 
         FormatGrid(
@@ -378,6 +384,68 @@ private fun AudioFormat.technical(): String = when (this) {
     AudioFormat.M4A -> "AAC · NATIVE"
     AudioFormat.MP3 -> "MPEG · CONVERTED"
     AudioFormat.FLAC -> "LOSSLESS · CONVERTED"
+}
+
+/**
+ * What the link points at, read before anything travels to the collection.
+ *
+ * The card answers the two questions a downloader usually answers only after the file exists: who
+ * made this, and how long is it. It carries no album, because the source reports none and the app
+ * stamps its own on publish, so a row here would promise metadata the file will not have.
+ */
+@Composable
+private fun TrackPreviewCard(source: ResolvedSource) {
+    GlassContainer(
+        modifier = Modifier.fillMaxWidth(),
+        shape = GlassMainShape,
+        contentPadding = PaddingValues(12.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DownloadArtwork(
+                url = source.thumbnailUrl,
+                state = DownloadState.QUEUED,
+                label = "Cover art",
+                size = 64.dp,
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = source.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    source.artist?.takeIf { it.isNotBlank() }?.let { artist ->
+                        Text(
+                            text = artist,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    source.durationMs?.takeIf { it > 0 }?.let { duration ->
+                        Text(
+                            text = formatDuration(duration),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**

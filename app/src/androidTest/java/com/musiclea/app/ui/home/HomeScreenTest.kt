@@ -13,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.testing.seedCoroutinesTestExceptionCollector
 import com.musiclea.app.ui.components.label
 import com.musiclea.app.ui.theme.MusicLeaTheme
@@ -115,6 +116,33 @@ class HomeScreenTest {
         clipboard.setPrimaryClip(ClipData.newPlainText("link", "https://example.com/track"))
 
         assertEquals("https://example.com/track", readClipboardText(context))
+    }
+
+    @Test
+    fun showsTheTrackTheLinkPointsAt() {
+        show(
+            HomeUiState(
+                url = "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+                preview = ResolvedSource(
+                    sourceId = "jNQXAC9IVRw",
+                    title = "Me at the zoo",
+                    artist = "jawed",
+                    durationMs = 19_000L,
+                    thumbnailUrl = null,
+                ),
+            ),
+        )
+
+        compose.onNodeWithText("Me at the zoo").assertIsDisplayed()
+        compose.onNodeWithText("jawed").assertIsDisplayed()
+        compose.onNodeWithText("0:19").assertIsDisplayed()
+    }
+
+    @Test
+    fun drawsNoTrackWhileTheLinkIsUnread() {
+        show(HomeUiState(url = "https://www.youtube.com/watch?v=jNQXAC9IVRw"))
+
+        compose.onNodeWithText("Me at the zoo").assertDoesNotExist()
     }
 
     private fun show(

@@ -5,6 +5,7 @@ import com.musiclea.app.data.local.DownloadEntity
 import com.musiclea.app.di.ApplicationScope
 import com.musiclea.app.di.DownloadRoot
 import com.musiclea.app.domain.engine.DownloadEngine
+import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.publish.MediaPublisher
@@ -47,6 +48,12 @@ class OfflineDownloadRepository(
         downloadDao.observeAll().map { entities -> entities.map(DownloadEntity::toDomain) }
 
     override fun observeProgress(): Flow<Map<String, Float>> = progress
+
+    override suspend fun preview(url: String): ResolvedSource? {
+        val target = url.trim()
+        if (!isSupportedUrl(target)) return null
+        return engine.resolve(target)
+    }
 
     override suspend fun start(url: String): StartDownload {
         val target = url.trim()

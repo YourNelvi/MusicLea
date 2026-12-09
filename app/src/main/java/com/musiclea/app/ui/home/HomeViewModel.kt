@@ -5,10 +5,14 @@ import androidx.lifecycle.viewModelScope
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.StartDownload
 import com.musiclea.app.domain.settings.DownloadSettings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +26,7 @@ data class HomeUiState(
     val progress: Float = 0f,
     val rejection: String? = null,
     val options: DownloadOptions = DownloadOptions(),
+    val preview: ResolvedSource? = null,
 )
 
 class HomeViewModel(
@@ -31,8 +36,12 @@ class HomeViewModel(
 
     private val url = MutableStateFlow("")
     private val rejection = MutableStateFlow<String?>(null)
+    private val preview = MutableStateFlow<ResolvedSource?>(null)
 
-    val uiState: StateFlow<HomeUiState> = combine(
+    /** The read the current link asked for, cancelled when the link changes under it. */
+    private var previewJob: Job? = null
+
+    private val screen = combine(
         url,
         rejection,
         repository.observeDownloads(),
@@ -47,6 +56,10 @@ class HomeViewModel(
             rejection = rejection,
             options = options,
         )
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(screen, preview) { state, source ->
+        state.copy(preview = source)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
@@ -56,6 +69,27 @@ class HomeViewModel(
     fun onUrlChange(value: String) {
         url.value = value
         rejection.value = null
+        // The card belongs to the link it was read from. Dropping it here means a title from the
+        // previous link is never shown under a new one while the new read is still in flight.
+        preview.value = null
+        previewJob?.cancel()
+
+        if (value.isBlank()) return
+        previewJob = viewModelScope.launch {
+            // Reading on every keystroke would ask the source about text that is still half typed.
+            delay(PREVIEW_DEBOUNCE_MILLIS)
+            // A link the engine cannot read is not an error worth showing: the button under it
+            // already refuses to start the download and says why. Cancellation is not a failure,
+            // though, so it must travel instead of being swallowed as a failed read.
+            val resolved = try {
+                repository.preview(value)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                null
+            }
+            preview.value = resolved
+        }
     }
 
     fun onDownload() {
@@ -66,7 +100,14 @@ class HomeViewModel(
         }
         viewModelScope.launch {
             when (val result = repository.start(target)) {
-                is StartDownload.Started -> rejection.value = null
+                is StartDownload.Started -> {
+                    rejection.value = null
+                    // The card above and the running download card would say the same thing; the
+                    // running one is the truth from now on.
+                    previewJob?.cancel()
+                    preview.value = null
+                }
+
                 is StartDownload.Rejected -> rejection.value = result.reason
             }
         }
@@ -85,3 +126,11 @@ class HomeViewModel(
         uiState.value.current?.let { repository.cancel(it.id) }
     }
 }
+
+/**
+ * How long the field waits before asking the source what the link points at.
+ *
+ * Long enough that a link being typed is not read letter by letter, short enough that it feels
+ * like the card answers the paste.
+ */
+private const val PREVIEW_DEBOUNCE_MILLIS = 600L

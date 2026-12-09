@@ -1,0 +1,144 @@
+package com.musiclea.app.ui.home
+
+import com.musiclea.app.data.download.FakeDownloadRepository
+import com.musiclea.app.data.settings.FakeDownloadSettings
+import com.musiclea.app.domain.repository.StartDownload
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HomeViewModelTest {
+
+    private val repository = FakeDownloadRepository()
+    private val settings = FakeDownloadSettings()
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `a settled link is read and its track is shown`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+
+        assertEquals("Song", viewModel.uiState.value.preview?.title)
+        assertEquals(1, repository.previewCount)
+    }
+
+    @Test
+    fun `text that is not a link leaves no card`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+
+        viewModel.onUrlChange("a song I like")
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.preview)
+    }
+
+    @Test
+    fun `editing the link drops the old track before the new read finishes`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val firstRead = CompletableDeferred<Unit>()
+        repository.previewGate = firstRead
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.preview)
+
+        firstRead.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("Song", viewModel.uiState.value.preview?.title)
+
+        val secondRead = CompletableDeferred<Unit>()
+        repository.previewGate = secondRead
+        viewModel.onUrlChange("$LINK&t=10")
+
+        assertNull(viewModel.uiState.value.preview)
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.preview)
+        assertEquals(2, repository.previewCount)
+
+        secondRead.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("Song", viewModel.uiState.value.preview?.title)
+    }
+
+    @Test
+    fun `a read that fails leaves no card and no rejection`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.previewError = IllegalStateException("The source refused the read")
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.preview)
+        assertNull(viewModel.uiState.value.rejection)
+    }
+
+    @Test
+    fun `starting the download hands the card over to the running download`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+        assertEquals("Song", viewModel.uiState.value.preview?.title)
+
+        viewModel.onDownload()
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.preview)
+    }
+
+    @Test
+    fun `a rejected link keeps the rejection and the card`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.startResult = StartDownload.Rejected("That link is already downloading")
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+
+        viewModel.onDownload()
+        advanceUntilIdle()
+
+        assertEquals("That link is already downloading", viewModel.uiState.value.rejection)
+        assertEquals("Song", viewModel.uiState.value.preview?.title)
+    }
+
+    /** The state only flows while something watches it, so reading it once is not enough. */
+    private fun TestScope.observe(viewModel: HomeViewModel): List<HomeUiState> {
+        val states = mutableListOf<HomeUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect { states.add(it) }
+        }
+        return states
+    }
+
+    private companion object {
+        const val LINK = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+    }
+}

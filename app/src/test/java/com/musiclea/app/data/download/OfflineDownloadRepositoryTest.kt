@@ -225,6 +225,23 @@ class OfflineDownloadRepositoryTest {
         assertTrue(!isSupportedUrl(""))
     }
 
+    @Test
+    fun `a preview reads the source without writing a row`() = runTest {
+        val repository = repository()
+
+        val resolved = repository.preview("https://example.com/song")
+
+        assertEquals("Song", resolved?.title)
+        assertTrue(dao.snapshot().isEmpty())
+    }
+
+    @Test
+    fun `a link the engine cannot be asked about is not read`() = runTest {
+        val repository = repository()
+
+        assertNull(repository.preview("example.com"))
+    }
+
     private fun row(
         id: String,
         state: DownloadState,
