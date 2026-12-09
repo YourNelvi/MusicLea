@@ -145,6 +145,36 @@ class HomeScreenTest {
         compose.onNodeWithText("Me at the zoo").assertDoesNotExist()
     }
 
+    @Test
+    fun opensInAudioWithItsCommandCenter() {
+        show(HomeUiState())
+
+        compose.onNodeWithText("AUDIO").assertIsDisplayed()
+        compose.onNodeWithText("START DOWNLOAD").assertIsDisplayed()
+    }
+
+    @Test
+    fun videoSaysItIsNextInsteadOfOfferingAField() {
+        show(HomeUiState())
+
+        compose.onNodeWithText("VIDEO").performClick()
+
+        compose.onNodeWithText("Video downloads are next").assertIsDisplayed()
+        compose.onNodeWithText("START DOWNLOAD").assertDoesNotExist()
+        compose.onNodeWithText("Paste a link").assertDoesNotExist()
+    }
+
+    @Test
+    fun goingBackToAudioRestoresTheLinkConsole() {
+        show(HomeUiState())
+
+        compose.onNodeWithText("VIDEO").performClick()
+        compose.onNodeWithText("AUDIO").performClick()
+
+        compose.onNodeWithText("Paste a link").assertIsDisplayed()
+        compose.onNodeWithText("START DOWNLOAD").assertIsDisplayed()
+    }
+
     private fun show(
         state: HomeUiState,
         onPaste: () -> Unit = {},

@@ -1,6 +1,7 @@
 package com.musiclea.app.ui.home
 
 import android.content.res.Configuration
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,10 +34,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,7 +90,9 @@ fun HomeRoute(
 }
 
 /**
- * The command center: one link, one button, and the two choices that decide what the file is.
+ * The command center: one link, one button, and the two choices that decide what the file is. A
+ * glass switch above them picks the kind of download — audio is what works today; video opens a
+ * panel that says what is next.
  *
  * The format grid and the quality row sit on the screen instead of behind a sheet because they are
  * the only decisions the app has, and reading them at a glance is cheaper than opening a panel to
@@ -104,6 +111,11 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Audio is the whole product today, so the screen opens there. The switch is local state on
+    // purpose: it decides what is drawn, not what is saved, and a fresh visit should start on the
+    // only mode that accepts input.
+    var mode by remember { mutableStateOf(HomeMode.AUDIO) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -119,6 +131,7 @@ fun HomeScreen(
                 Text(
                     text = "MusicLea",
                     style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "Paste a link and the audio lands in your music collection.",
@@ -135,6 +148,113 @@ fun HomeScreen(
             }
         }
 
+        ModeSwitch(selected = mode, onSelect = { mode = it })
+
+        when (mode) {
+            HomeMode.AUDIO -> AudioCommandCenter(
+                state = state,
+                onUrlChange = onUrlChange,
+                onPaste = onPaste,
+                onDownload = onDownload,
+                onFormatChange = onFormatChange,
+                onQualityChange = onQualityChange,
+            )
+
+            HomeMode.VIDEO -> VideoPlaceholder()
+        }
+
+        state.current?.let { download ->
+            DownloadStatusCard(download = download, progress = state.progress, onCancel = onCancel)
+        }
+    }
+}
+
+/**
+ * What the screen is set up to download: audio today, video once those sources exist.
+ *
+ * The description is what a screen reader announces on the tab, because the label alone ("AUDIO",
+ * "VIDEO") says the medium but not that one of them is not available yet.
+ */
+private enum class HomeMode(val label: String, val description: String) {
+    AUDIO(label = "AUDIO", description = "Download audio"),
+    VIDEO(label = "VIDEO", description = "Video downloads, coming next"),
+}
+
+/**
+ * The one control that says which kind of download the screen is set up for.
+ *
+ * It is a plain two-option glass control, not a Material segmented button, so it keeps the same
+ * bevel and lime fill as every other choice on this screen. Audio is the whole product today, so
+ * the switch never pretends otherwise: choosing Video opens a panel that says what is next instead
+ * of a field that would refuse the links a video user pastes.
+ */
+@Composable
+private fun ModeSwitch(
+    selected: HomeMode,
+    onSelect: (HomeMode) -> Unit,
+) {
+    GlassContainer(
+        modifier = Modifier.fillMaxWidth(),
+        shape = GlassMainShape,
+        contentPadding = PaddingValues(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            HomeMode.entries.forEach { mode ->
+                val isSelected = mode == selected
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(GlassItemShape)
+                        .background(
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                Color.Transparent
+                            },
+                        )
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(mode) },
+                        )
+                        .semantics { contentDescription = mode.description }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = mode.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        letterSpacing = 1.sp,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Everything the audio download needs: the link, what the link points at, and the two choices that
+ * decide the file. It is one composable so the mode switch can hand the screen over to the video
+ * panel without leaving a half-drawn command center behind.
+ */
+@Composable
+private fun AudioCommandCenter(
+    state: HomeUiState,
+    onUrlChange: (String) -> Unit,
+    onPaste: () -> Unit,
+    onDownload: () -> Unit,
+    onFormatChange: (AudioFormat) -> Unit,
+    onQualityChange: (AudioQuality) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         UrlConsole(
             value = state.url,
             onValueChange = onUrlChange,
@@ -189,9 +309,34 @@ fun HomeScreen(
                 letterSpacing = 1.sp,
             )
         }
+    }
+}
 
-        state.current?.let { download ->
-            DownloadStatusCard(download = download, progress = state.progress, onCancel = onCancel)
+/**
+ * What the Video option shows until those sources exist.
+ *
+ * It names the sources planned so the section is not an empty promise, and sends the reader back to
+ * Audio for what works today. It draws no field and no button, because nothing here can act yet.
+ */
+@Composable
+private fun VideoPlaceholder() {
+    GlassContainer(
+        modifier = Modifier.fillMaxWidth(),
+        shape = GlassMainShape,
+        contentPadding = PaddingValues(20.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Video downloads are next",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "YouTube, TikTok, Instagram and Facebook videos will get their own section. " +
+                    "Switch back to AUDIO for everything that works today.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -3,8 +3,11 @@ package com.musiclea.app.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -64,20 +67,27 @@ fun MusicLeaApp(
                 }
             },
         ) { innerPadding ->
-            NavHost(
-                navController = navController,
-                startDestination = MusicLeaDestination.Home.route,
-                modifier = Modifier.padding(innerPadding),
+            // A transparent Scaffold cannot tell Compose which colour text should inherit, so an
+            // uncoloured Text falls back to black — invisible over this room's dark glass. The
+            // scheme's own text colour is provided once here, at the root of every screen.
+            CompositionLocalProvider(
+                LocalContentColor provides MaterialTheme.colorScheme.onBackground,
             ) {
-                composable(MusicLeaDestination.Home.route) {
-                    HomeRoute(
-                        onOpenSettings = { navController.navigate(SETTINGS_ROUTE) },
-                    )
-                }
-                composable(MusicLeaDestination.Library.route) { LibraryRoute() }
-                composable(MusicLeaDestination.Downloads.route) { DownloadsRoute() }
-                composable(SETTINGS_ROUTE) {
-                    SettingsRoute(onBack = { navController.popBackStack() })
+                NavHost(
+                    navController = navController,
+                    startDestination = MusicLeaDestination.Home.route,
+                    modifier = Modifier.padding(innerPadding),
+                ) {
+                    composable(MusicLeaDestination.Home.route) {
+                        HomeRoute(
+                            onOpenSettings = { navController.navigate(SETTINGS_ROUTE) },
+                        )
+                    }
+                    composable(MusicLeaDestination.Library.route) { LibraryRoute() }
+                    composable(MusicLeaDestination.Downloads.route) { DownloadsRoute() }
+                    composable(SETTINGS_ROUTE) {
+                        SettingsRoute(onBack = { navController.popBackStack() })
+                    }
                 }
             }
         }

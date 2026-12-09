@@ -12,7 +12,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MusicLeaTheme {
+            // Dark Studio Glass is the identity, not a preference: the backdrop, the glass fills and
+            // the accents are the same obsidian room on every device archive. Following the system
+            // light mode here painted a light palette over that fixed dark room, so titles went
+            // black on black. The room does not switch rooms.
+            MusicLeaTheme(darkTheme = true) {
                 MusicLeaApp()
             }
         }
