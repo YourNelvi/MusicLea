@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -199,7 +201,9 @@ private fun ModeSwitch(
         contentPadding = PaddingValues(4.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             HomeMode.entries.forEach { mode ->
@@ -221,7 +225,7 @@ private fun ModeSwitch(
                             onClick = { onSelect(mode) },
                         )
                         .semantics { contentDescription = mode.description }
-                        .padding(vertical = 10.dp),
+                        .heightIn(min = 48.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

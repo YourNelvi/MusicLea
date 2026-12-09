@@ -2,10 +2,14 @@ package com.musiclea.app.ui.home
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -149,8 +153,13 @@ class HomeScreenTest {
     fun opensInAudioWithItsCommandCenter() {
         show(HomeUiState())
 
-        compose.onNodeWithText("AUDIO").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Download audio").assertIsSelected()
+        compose.onNodeWithContentDescription("Video downloads, coming next").assertIsNotSelected()
         compose.onNodeWithText("START DOWNLOAD").assertIsDisplayed()
+        compose.onNodeWithText("QUALITY").assertExists()
+        AudioFormat.entries.forEach { format ->
+            compose.onNodeWithText(format.label().uppercase()).assertExists()
+        }
     }
 
     @Test
@@ -159,9 +168,18 @@ class HomeScreenTest {
 
         compose.onNodeWithText("VIDEO").performClick()
 
-        compose.onNodeWithText("Video downloads are next").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Video downloads, coming next").assertIsSelected()
+        compose.onNodeWithContentDescription("Download audio").assertIsNotSelected()
+        compose.onNodeWithText(
+            "YouTube, TikTok, Instagram and Facebook videos will get their own section. " +
+                "Switch back to AUDIO for everything that works today.",
+        ).assertIsDisplayed()
         compose.onNodeWithText("START DOWNLOAD").assertDoesNotExist()
         compose.onNodeWithText("Paste a link").assertDoesNotExist()
+        compose.onNodeWithText("QUALITY").assertDoesNotExist()
+        AudioFormat.entries.forEach { format ->
+            compose.onNodeWithText(format.label().uppercase()).assertDoesNotExist()
+        }
     }
 
     @Test
@@ -171,8 +189,40 @@ class HomeScreenTest {
         compose.onNodeWithText("VIDEO").performClick()
         compose.onNodeWithText("AUDIO").performClick()
 
+        compose.onNodeWithContentDescription("Download audio").assertIsSelected()
         compose.onNodeWithText("Paste a link").assertIsDisplayed()
         compose.onNodeWithText("START DOWNLOAD").assertIsDisplayed()
+        compose.onNodeWithText("QUALITY").assertExists()
+    }
+
+    @Test
+    fun videoStaysSelectedWhenTheStateChanges() {
+        val state = mutableStateOf(HomeUiState())
+        compose.setContent {
+            MusicLeaTheme(darkTheme = true) {
+                HomeScreen(
+                    state = state.value,
+                    onUrlChange = {},
+                    onPaste = {},
+                    onDownload = {},
+                    onCancel = {},
+                    onFormatChange = {},
+                    onQualityChange = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("VIDEO").performClick()
+        state.value = HomeUiState(
+            url = "https://youtu.be/jNQXAC9IVRw",
+            rejection = "That link cannot be read.",
+        )
+
+        compose.onNodeWithContentDescription("Video downloads, coming next").assertIsSelected()
+        compose.onNodeWithText("Video downloads are next").assertIsDisplayed()
+        compose.onNodeWithText("That link cannot be read.").assertDoesNotExist()
+        compose.onNodeWithText("START DOWNLOAD").assertDoesNotExist()
     }
 
     private fun show(

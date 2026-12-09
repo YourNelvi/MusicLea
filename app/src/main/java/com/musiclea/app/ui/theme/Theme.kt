@@ -1,6 +1,5 @@
 package com.musiclea.app.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -82,10 +81,12 @@ private val LightColorScheme = lightColorScheme(
  * launcher happened to be showing. Every surface, container and accent below comes from this
  * scheme. `surfaceTint` points at the background so Material's elevation overlay cannot wash the
  * dark glass with green.
+ *
+ * It is always dark: the room does not follow the system, so `darkTheme` defaults to true.
  */
 @Composable
 fun MusicLeaTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(

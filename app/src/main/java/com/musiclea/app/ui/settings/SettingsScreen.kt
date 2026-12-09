@@ -136,7 +136,7 @@ fun SettingsScreen(
                 )
                 ListItem(
                     headlineContent = { Text("Theme") },
-                    supportingContent = { Text("Follows the system, in MusicLea's own palette.") },
+                    supportingContent = { Text("Always dark, in MusicLea's own palette.") },
                     colors = sectionItemColors(),
                 )
             }
