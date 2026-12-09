@@ -9,8 +9,9 @@ import com.musiclea.app.domain.engine.DownloadOptions
  *
  * @property formatSelector the yt-dlp format expression, with a fallback so a source that lacks
  *   the preference still produces a file.
- * @property container the container the audio is moved into after the download, or null to keep
- *   whatever the source used.
+ * @property container the audio container the file is delivered in. It is never null: the
+ *   selector's fallback is `best`, which on some sources is a muxed video, so every format runs
+ *   the extractor instead of trusting whatever the source streams.
  * @property containerQuality the bitrate the audio is encoded at when the source audio cannot be
  *   copied into the container; ignored when it can.
  * @property embedsCoverArt whether the delivered container can hold the artwork as an attached
@@ -18,27 +19,18 @@ import com.musiclea.app.domain.engine.DownloadOptions
  */
 internal data class AudioPlan(
     val formatSelector: String,
-    val container: String?,
-    val containerQuality: String?,
+    val container: String,
+    val containerQuality: String,
     val embedsCoverArt: Boolean,
-) {
-    /**
-     * Whether the delivered file has to be rebuilt from the downloaded one.
-     *
-     * A rebuilt file is not necessarily a poorer one: moving Opus into an Ogg container copies
-     * every bit and only drops the wrapper the source used.
-     */
-    val rebuilds: Boolean get() = container != null
-}
+)
 
 /**
  * Chooses the request for a format and a quality.
  *
- * M4A exists in the sources themselves, so asking for it costs nothing: the file arrives exactly
- * as the source encoded it. Opus arrives in a WebM wrapper the system does not index as audio, so
- * it is moved into an Ogg container, which is a copy. MP3 and FLAC do not exist in the sources, so
- * they are produced by converting the source audio, and a converted file can never hold more than
- * the original did.
+ * M4A and Opus exist in the sources themselves, so the file is usually copied into its container
+ * rather than re-encoded: the extractor remuxes when the codec already matches. MP3 and FLAC do
+ * not exist in the sources, so they are produced by converting the source audio, and a converted
+ * file can never hold more than the original did.
  *
  * Every one of those containers can carry the artwork: the Python runtime ships mutagen, which
  * writes the Ogg Opus picture tag, so no format loses the cover while another keeps it.
@@ -54,8 +46,8 @@ internal fun audioPlan(options: DownloadOptions): AudioPlan =
 
         AudioFormat.M4A -> AudioPlan(
             formatSelector = nativeSelector(codec = "mp4a", ceilingKbps = ceilingOf(options.quality)),
-            container = null,
-            containerQuality = null,
+            container = "m4a",
+            containerQuality = lossyQuality(options.quality),
             embedsCoverArt = true,
         )
 

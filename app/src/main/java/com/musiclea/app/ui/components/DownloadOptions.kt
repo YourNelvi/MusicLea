@@ -106,7 +106,7 @@ private fun AudioFormat.explanation(): String = when (this) {
         "Repackaged, not re-encoded: the source audio in the smallest container."
 
     AudioFormat.M4A ->
-        "Streamed as the source sends it. Plays on almost anything."
+        "AAC in an MP4 container. Copied when the source sends AAC, converted only when it does not. Plays on almost anything."
 
     AudioFormat.MP3 ->
         "Converted from the source. The format every player reads, and the oldest codec here."

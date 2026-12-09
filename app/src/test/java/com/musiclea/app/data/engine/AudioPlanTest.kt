@@ -6,7 +6,6 @@ import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.acceptsQuality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -19,17 +18,29 @@ class AudioPlanTest {
         assertEquals("bestaudio[acodec^=opus]/bestaudio/best", plan.formatSelector)
         assertEquals("opus", plan.container)
         assertEquals("0", plan.containerQuality)
-        assertTrue(plan.rebuilds)
     }
 
     @Test
-    fun `m4a is delivered as the source streams it`() {
+    fun `m4a is extracted so the delivered file is always audio`() {
         val plan = audioPlan(DownloadOptions(format = AudioFormat.M4A, quality = AudioQuality.BEST))
 
         assertEquals("bestaudio[acodec^=mp4a]/bestaudio/best", plan.formatSelector)
-        assertNull(plan.container)
-        assertNull(plan.containerQuality)
-        assertFalse(plan.rebuilds)
+        assertEquals("m4a", plan.container)
+        assertEquals("0", plan.containerQuality)
+    }
+
+    @Test
+    fun `every format delivers an audio container`() {
+        // The selector falls back to `best`, which can be a muxed video, so no format may skip
+        // extraction: the file that reaches the collection must be audio in every case.
+        AudioFormat.entries.forEach { format ->
+            val plan = audioPlan(DownloadOptions(format = format))
+
+            assertTrue(
+                "$format must name an audio container",
+                plan.container in setOf("opus", "m4a", "mp3", "flac"),
+            )
+        }
     }
 
     @Test
@@ -63,7 +74,6 @@ class AudioPlanTest {
         assertEquals("0", best.containerQuality)
         assertEquals("160K", high.containerQuality)
         assertEquals("96K", medium.containerQuality)
-        assertTrue(best.rebuilds)
     }
 
     @Test
@@ -73,7 +83,6 @@ class AudioPlanTest {
         assertEquals("bestaudio/best", plan.formatSelector)
         assertEquals("flac", plan.container)
         assertEquals("0", plan.containerQuality)
-        assertTrue(plan.rebuilds)
     }
 
     @Test

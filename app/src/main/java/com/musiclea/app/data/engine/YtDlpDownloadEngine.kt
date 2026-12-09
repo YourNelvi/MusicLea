@@ -80,13 +80,13 @@ class YtDlpDownloadEngine(
             val request = YoutubeDLRequest(url).apply {
                 addOption("--no-playlist")
                 addOption("--format", plan.formatSelector)
-                if (plan.rebuilds) {
-                    // Rebuilding is the only way to reach a container the sources never stream.
-                    // A rebuilt file can never hold more than the original did.
-                    addOption("--extract-audio")
-                    addOption("--audio-format", requireNotNull(plan.container))
-                    addOption("--audio-quality", requireNotNull(plan.containerQuality))
-                }
+                // Every format is extracted, never trusted to the source: the selector's `best`
+                // fallback can be a muxed video, and a video file must never reach the music
+                // collection. When the codec already matches, the extractor remuxes instead of
+                // re-encoding, so the common path costs nothing.
+                addOption("--extract-audio")
+                addOption("--audio-format", plan.container)
+                addOption("--audio-quality", plan.containerQuality)
                 // The shared collection reads the artist from the file itself, so the tags travel
                 // inside the file instead of being left to the scan that follows.
                 addOption("--embed-metadata")

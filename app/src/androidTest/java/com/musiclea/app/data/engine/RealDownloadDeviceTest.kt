@@ -21,7 +21,7 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * Downloads one real track from a real source, on a real device.
+ * Downloads real tracks from a real source, on a real device.
  *
  * This is the check no fake can replace: the bundled engine has to reach the source, hand back a
  * playable file and leave it where every other music app can read it. A red run here usually
@@ -101,6 +101,61 @@ class RealDownloadDeviceTest {
             }
 
             assertFalse("the private copy was left behind", downloaded.file.exists())
+        } finally {
+            context.contentResolver.delete(uri, null, null)
+        }
+    }
+
+    /**
+     * Proves the M4A choice delivers an audio container even when the source only muxes audio
+     * into a video. Until this slice, M4A skipped extraction, so a `best` fallback could publish
+     * a video file into the music collection.
+     */
+    @Test
+    fun downloadsOneRealTrackAsM4aAndPublishesIt() = runBlocking {
+        val engine = YtDlpDownloadEngine(context)
+        val resolved = refusingAtSourceIsSkip { engine.resolve(URL) }
+
+        val directory = File(context.cacheDir, "real-download-m4a").apply { deleteRecursively() }
+        val downloaded = refusingAtSourceIsSkip {
+            engine.download(
+                url = URL,
+                destination = directory,
+                options = DownloadOptions(format = AudioFormat.M4A, quality = AudioQuality.BEST),
+                processId = "real-download-m4a-test",
+            ) { }
+        }
+
+        assertEquals("the delivered file is not the requested audio container", "m4a", downloaded.extension)
+        assertTrue("the engine wrote no bytes", downloaded.bytes > 0)
+        assertTrue("the file is missing", downloaded.file.isFile)
+
+        val publisher = MediaStorePublisher(context)
+        val uri = Uri.parse(
+            publisher.publish(
+                downloaded,
+                PublishMetadata(
+                    title = resolved.title,
+                    artist = resolved.artist,
+                    album = "MusicLea",
+                    durationMs = resolved.durationMs,
+                ),
+            ),
+        )
+
+        val expectedName = displayName(resolved.title, downloaded.extension)
+
+        try {
+            context.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Audio.Media.DISPLAY_NAME),
+                "${MediaStore.Audio.Media.DISPLAY_NAME} = ?",
+                arrayOf(expectedName),
+                null,
+            ).use { cursor ->
+                assertTrue("the system media collection does not list the download", cursor!!.moveToFirst())
+                assertEquals(expectedName, cursor.getString(0))
+            }
         } finally {
             context.contentResolver.delete(uri, null, null)
         }
