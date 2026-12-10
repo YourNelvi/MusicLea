@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.CookieImport
+import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.EngineUpdate
@@ -20,24 +22,39 @@ data class SettingsUiState(
     val isUpdating: Boolean = false,
     val message: String? = null,
     val downloadOptions: DownloadOptions = DownloadOptions(),
+    val cookiesCount: Int = 0,
+    val cookieMessage: String? = null,
 )
+
+/** The two cookie facts, joined so the screen's state stays a single `combine`. */
+private data class CookieUi(val count: Int, val message: String?)
 
 class SettingsViewModel(
     private val engine: DownloadEngine,
     private val settings: DownloadSettings,
+    private val cookies: CookieStore,
 ) : ViewModel() {
 
     private val version = MutableStateFlow(engine.version())
     private val updating = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
+    private val cookieCount = MutableStateFlow(cookies.count())
+    private val cookieMessage = MutableStateFlow<String?>(null)
+
+    private val cookieState = combine(cookieCount, cookieMessage) { count, message ->
+        CookieUi(count = count, message = message)
+    }
 
     val uiState: StateFlow<SettingsUiState> =
-        combine(version, updating, message, settings.options) { version, updating, message, options ->
+        combine(version, updating, message, settings.options, cookieState) {
+                version, updating, message, options, cookie ->
             SettingsUiState(
                 engineVersion = version,
                 isUpdating = updating,
                 message = message,
                 downloadOptions = options,
+                cookiesCount = cookie.count,
+                cookieMessage = cookie.message,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -45,6 +62,7 @@ class SettingsViewModel(
             initialValue = SettingsUiState(
                 engineVersion = version.value,
                 downloadOptions = settings.current(),
+                cookiesCount = cookies.count(),
             ),
         )
 
@@ -54,6 +72,29 @@ class SettingsViewModel(
 
     fun onQualityChange(quality: AudioQuality) {
         settings.setQuality(quality)
+    }
+
+    /**
+     * Stores the cookie jar the user picked.
+     *
+     * A null text means the picker could not read the file at all; the screen still says
+     * something instead of appearing to ignore the tap.
+     */
+    fun onImportCookies(text: String?) {
+        cookieMessage.value = when (val result = cookies.import(text)) {
+            is CookieImport.Imported -> "${result.count} cookies imported"
+            CookieImport.NotNetscape -> "That file is not a Netscape cookies.txt"
+            CookieImport.Empty -> "The file held no cookies"
+            is CookieImport.Failed -> result.reason
+        }
+        cookieCount.value = cookies.count()
+    }
+
+    /** Forgets the stored jar, so the next request goes back to being anonymous. */
+    fun onClearCookies() {
+        cookies.clear()
+        cookieCount.value = cookies.count()
+        cookieMessage.value = "Cookies removed"
     }
 
     /**

@@ -1,8 +1,10 @@
 package com.musiclea.app.ui.settings
 
 import com.musiclea.app.data.download.FakeDownloadEngine
+import com.musiclea.app.data.engine.FakeCookieStore
 import com.musiclea.app.data.settings.FakeDownloadSettings
 import com.musiclea.app.domain.engine.AudioFormat
+import com.musiclea.app.domain.engine.CookieImport
 import com.musiclea.app.domain.engine.EngineUpdate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +26,7 @@ class SettingsViewModelTest {
 
     private val engine = FakeDownloadEngine()
     private val settings = FakeDownloadSettings()
+    private val cookies = FakeCookieStore()
 
     @After
     fun tearDown() {
@@ -33,7 +36,7 @@ class SettingsViewModelTest {
     @Test
     fun `the bundled engine reports no version`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val viewModel = SettingsViewModel(engine, settings)
+        val viewModel = SettingsViewModel(engine, settings, cookies)
 
         assertNull(viewModel.uiState.value.engineVersion)
     }
@@ -41,7 +44,7 @@ class SettingsViewModelTest {
     @Test
     fun `a chosen format is stored and shown`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val viewModel = SettingsViewModel(engine, settings)
+        val viewModel = SettingsViewModel(engine, settings, cookies)
         val states = observe(viewModel)
 
         viewModel.onFormatChange(AudioFormat.FLAC)
@@ -56,7 +59,7 @@ class SettingsViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         engine.updateResult = EngineUpdate.Updated
         engine.engineVersion = "2026.01.01"
-        val viewModel = SettingsViewModel(engine, settings)
+        val viewModel = SettingsViewModel(engine, settings, cookies)
         val states = observe(viewModel)
 
         viewModel.onUpdateEngine()
@@ -70,7 +73,7 @@ class SettingsViewModelTest {
     fun `an engine that is already current says so`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         engine.updateResult = EngineUpdate.AlreadyCurrent
-        val viewModel = SettingsViewModel(engine, settings)
+        val viewModel = SettingsViewModel(engine, settings, cookies)
         val states = observe(viewModel)
 
         viewModel.onUpdateEngine()
@@ -86,7 +89,7 @@ class SettingsViewModelTest {
     fun `a failed update shows the reason`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         engine.updateResult = EngineUpdate.Failed("The release API is rate limited")
-        val viewModel = SettingsViewModel(engine, settings)
+        val viewModel = SettingsViewModel(engine, settings, cookies)
         val states = observe(viewModel)
 
         viewModel.onUpdateEngine()
@@ -101,7 +104,7 @@ class SettingsViewModelTest {
         val gate = CompletableDeferred<Unit>()
         engine.updateGate = gate
         engine.updateResult = EngineUpdate.Updated
-        val viewModel = SettingsViewModel(engine, settings)
+        val viewModel = SettingsViewModel(engine, settings, cookies)
         observe(viewModel)
 
         viewModel.onUpdateEngine()
@@ -112,6 +115,52 @@ class SettingsViewModelTest {
 
         gate.complete(Unit)
         advanceUntilIdle()
+    }
+
+    @Test
+    fun `an imported jar reports how many cookies it holds`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        cookies.importResult = CookieImport.Imported(42)
+        val viewModel = SettingsViewModel(engine, settings, cookies)
+        val states = observe(viewModel)
+
+        viewModel.onImportCookies("jar")
+        advanceUntilIdle()
+
+        assertEquals(42, states.last().cookiesCount)
+        assertEquals("42 cookies imported", states.last().cookieMessage)
+    }
+
+    @Test
+    fun `a file that is not a jar says so`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        cookies.importResult = CookieImport.NotNetscape
+        val viewModel = SettingsViewModel(engine, settings, cookies)
+        val states = observe(viewModel)
+
+        viewModel.onImportCookies("nothing")
+        advanceUntilIdle()
+
+        assertEquals(0, states.last().cookiesCount)
+        assertEquals("That file is not a Netscape cookies.txt", states.last().cookieMessage)
+        assertEquals(CookieImport.NotNetscape, cookies.importResult)
+    }
+
+    @Test
+    fun `removing the jar empties the count`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        cookies.importResult = CookieImport.Imported(7)
+        val viewModel = SettingsViewModel(engine, settings, cookies)
+        val states = observe(viewModel)
+        viewModel.onImportCookies("jar")
+        advanceUntilIdle()
+
+        viewModel.onClearCookies()
+        advanceUntilIdle()
+
+        assertEquals(0, states.last().cookiesCount)
+        assertEquals("Cookies removed", states.last().cookieMessage)
+        assertEquals(1, cookies.clearCount)
     }
 
     /**

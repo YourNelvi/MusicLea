@@ -1,6 +1,8 @@
 package com.musiclea.app.ui.settings
 
 import android.content.res.Configuration
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RawRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +47,7 @@ import com.musiclea.app.ui.components.DownloadOptionsChooser
 import com.musiclea.app.ui.components.TonalSection
 import com.musiclea.app.ui.theme.MusicLeaTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 
@@ -60,6 +64,8 @@ fun SettingsRoute(
         onFormatChange = viewModel::onFormatChange,
         onQualityChange = viewModel::onQualityChange,
         onUpdateEngine = viewModel::onUpdateEngine,
+        onImportCookies = viewModel::onImportCookies,
+        onClearCookies = viewModel::onClearCookies,
         onBack = onBack,
         modifier = modifier,
     )
@@ -78,11 +84,32 @@ fun SettingsScreen(
     onFormatChange: (AudioFormat) -> Unit,
     onQualityChange: (AudioQuality) -> Unit,
     onUpdateEngine: () -> Unit,
+    onImportCookies: (String?) -> Unit,
+    onClearCookies: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var openLicense by remember { mutableStateOf<LicenseEntry?>(null) }
+
+    // The jar is a few hundred kilobytes in the user's own export, so it is read off the main
+    // thread and handed to the view model as text: the screen never sees the file again.
+    val cookiePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                }.getOrNull()
+            }
+            onImportCookies(text)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -121,6 +148,55 @@ fun SettingsScreen(
                     onQualityChange = onQualityChange,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
+            }
+
+            TonalSection(title = "Cookies") {
+                ListItem(
+                    headlineContent = { Text("Access") },
+                    supportingContent = {
+                        Text(
+                            if (state.cookiesCount == 0) {
+                                "No cookies imported"
+                            } else {
+                                "${state.cookiesCount} cookies imported"
+                            },
+                        )
+                    },
+                    colors = sectionItemColors(),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    TextButton(onClick = { cookiePicker.launch(arrayOf("*/*")) }) {
+                        Text("Import cookies.txt")
+                    }
+                    if (state.cookiesCount > 0) {
+                        TextButton(onClick = onClearCookies) {
+                            Text("Remove")
+                        }
+                    }
+                }
+                Text(
+                    text = "Some sources ask for a signed-in session before they answer. A " +
+                        "cookies.txt file exported from your browser lets the engine read those " +
+                        "pages instead of stopping at an age or bot check. The file stays on " +
+                        "this device and is never uploaded anywhere.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                state.cookieMessage?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
             }
 
             TonalSection(title = "About") {
@@ -293,6 +369,8 @@ private fun SettingsScreenPreview() {
             onFormatChange = {},
             onQualityChange = {},
             onUpdateEngine = {},
+            onImportCookies = {},
+            onClearCookies = {},
             onBack = {},
         )
     }

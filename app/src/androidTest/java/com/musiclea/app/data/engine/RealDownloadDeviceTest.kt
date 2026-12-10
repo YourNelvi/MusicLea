@@ -37,9 +37,13 @@ class RealDownloadDeviceTest {
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
+    /** A store with no jar in it, so these runs ask the source anonymously. */
+    private fun cookieStore(): FileCookieStore =
+        FileCookieStore(File(context.filesDir, COOKIE_DIRECTORY_NAME))
+
     @Test
     fun downloadsOneRealTrackAndPublishesIt() = runBlocking {
-        val engine = YtDlpDownloadEngine(context)
+        val engine = YtDlpDownloadEngine(context, cookieStore())
         val resolved = refusingAtSourceIsSkip { engine.resolve(URL) }
 
         assertTrue("the source reported no title", resolved.title.isNotBlank())
@@ -79,7 +83,7 @@ class RealDownloadDeviceTest {
             ),
         )
 
-        val expectedName = displayName(resolved.title, downloaded.extension)
+        val expectedName = displayName(resolved.title, resolved.artist, downloaded.extension)
 
         try {
             context.contentResolver.query(
@@ -113,7 +117,7 @@ class RealDownloadDeviceTest {
      */
     @Test
     fun downloadsOneRealTrackAsM4aAndPublishesIt() = runBlocking {
-        val engine = YtDlpDownloadEngine(context)
+        val engine = YtDlpDownloadEngine(context, cookieStore())
         val resolved = refusingAtSourceIsSkip { engine.resolve(URL) }
 
         val directory = File(context.cacheDir, "real-download-m4a").apply { deleteRecursively() }
@@ -143,7 +147,7 @@ class RealDownloadDeviceTest {
             ),
         )
 
-        val expectedName = displayName(resolved.title, downloaded.extension)
+        val expectedName = displayName(resolved.title, resolved.artist, downloaded.extension)
 
         try {
             context.contentResolver.query(

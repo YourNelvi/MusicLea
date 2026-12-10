@@ -1,6 +1,7 @@
 package com.musiclea.app.data.engine
 
 import android.content.Context
+import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
@@ -25,6 +26,7 @@ import java.io.File
  */
 class YtDlpDownloadEngine(
     context: Context,
+    private val cookies: CookieStore,
 ) : DownloadEngine {
 
     private val appContext = context.applicationContext
@@ -43,9 +45,8 @@ class YtDlpDownloadEngine(
     override suspend fun resolve(url: String): ResolvedSource {
         ensureReady()
         return withContext(Dispatchers.IO) {
-            val request = YoutubeDLRequest(url).apply {
-                addOption("--no-playlist")
-            }
+            val request = YoutubeDLRequest(url)
+                .applyArguments(resolveArguments(cookies.file()))
             val info = try {
                 YoutubeDL.getInfo(request)
             } catch (error: Exception) {
@@ -77,28 +78,8 @@ class YtDlpDownloadEngine(
         }
         val plan = audioPlan(options)
         return withContext(Dispatchers.IO) {
-            val request = YoutubeDLRequest(url).apply {
-                addOption("--no-playlist")
-                addOption("--format", plan.formatSelector)
-                // Every format is extracted, never trusted to the source: the selector's `best`
-                // fallback can be a muxed video, and a video file must never reach the music
-                // collection. When the codec already matches, the extractor remuxes instead of
-                // re-encoding, so the common path costs nothing.
-                addOption("--extract-audio")
-                addOption("--audio-format", plan.container)
-                addOption("--audio-quality", plan.containerQuality)
-                // The shared collection reads the artist from the file itself, so the tags travel
-                // inside the file instead of being left to the scan that follows.
-                addOption("--embed-metadata")
-                if (plan.embedsCoverArt) {
-                    addOption("--embed-thumbnail")
-                }
-                // The source id is used as the file name because a title may hold characters that
-                // cannot live in a file name. The readable name is added when the file is
-                // published to the shared music collection.
-                addOption("--output", "${destination.absolutePath}/%(id)s.%(ext)s")
-                addOption("--newline")
-            }
+            val request = YoutubeDLRequest(url)
+                .applyArguments(downloadArguments(plan, destination, cookies.file()))
             val response = try {
                 YoutubeDL.execute(request, processId) { percent, _, _ ->
                     if (percent >= 0f) onProgress((percent / PERCENT).coerceIn(0f, 1f))
@@ -187,6 +168,69 @@ class YtDlpDownloadEngine(
 }
 
 /**
+ * Hands a whole request to the engine, in the order it was written.
+ *
+ * The engine's builder has no way to express "an option with a value" and "a flag on its own"
+ * at once, so a flag is written as a null value.
+ */
+private fun YoutubeDLRequest.applyArguments(
+    arguments: List<Pair<String, String?>>,
+): YoutubeDLRequest = apply {
+    arguments.forEach { (name, value) ->
+        if (value == null) addOption(name) else addOption(name, value)
+    }
+}
+
+/**
+ * The request that reads a source without producing a file.
+ *
+ * The preview is where a source that asks for a session answers differently, so the cookies are
+ * read here too: without them the preview fails on exactly the links the download could handle.
+ */
+internal fun resolveArguments(cookies: File?): List<Pair<String, String?>> = buildList {
+    add("--no-playlist" to null)
+    cookies?.let { add("--cookies" to it.absolutePath) }
+}
+
+/**
+ * The request that produces the audio file.
+ *
+ * This is the whole download configuration in one place: the same options a working command line
+ * would pass, in the same order, so what the app asks the engine for can be read at a glance.
+ */
+internal fun downloadArguments(
+    plan: AudioPlan,
+    destination: File,
+    cookies: File?,
+): List<Pair<String, String?>> = buildList {
+    add("--no-playlist" to null)
+    // The jar turns an age check or a bot check into a request the source already trusts.
+    cookies?.let { add("--cookies" to it.absolutePath) }
+    add("--format" to plan.formatSelector)
+    // Every format is extracted, never trusted to the source: the selector's `best` fallback can
+    // be a muxed video, and a video file must never reach the music collection. When the codec
+    // already matches, the extractor remuxes instead of re-encoding, so the common path costs
+    // nothing.
+    add("--extract-audio" to null)
+    add("--audio-format" to plan.container)
+    add("--audio-quality" to plan.containerQuality)
+    // The shared collection reads the artist from the file itself, so the tags travel inside the
+    // file instead of being left to the scan that follows.
+    add("--embed-metadata" to null)
+    if (plan.embedsCoverArt) {
+        add("--embed-thumbnail" to null)
+        // A source cover is usually a wide frame with the art in the middle; cropping it keeps
+        // the collection grid from showing a letterboxed picture.
+        add("--ppa" to THUMBNAIL_CROP)
+    }
+    // The source id is used as the file name because a title may hold characters that cannot live
+    // in a file name. The readable name is added when the file is published to the shared music
+    // collection.
+    add("--output" to "${destination.absolutePath}/%(id)s.%(ext)s")
+    add("--newline" to null)
+}
+
+/**
  * Maps what the engine reported into what the app shows.
  *
  * Every field the source leaves empty falls back to something the interface can render, because
@@ -262,3 +306,11 @@ private const val MILLIS_PER_SECOND = 1000L
 private const val PART_SUFFIX = ".part"
 private const val YTDL_TEMP_MARKER = ".ytdl"
 private const val ERROR_PREFIX = "ERROR:"
+
+/**
+ * Crops the cover to a square before it is embedded.
+ *
+ * The same postprocessor arguments the user's own command line passes, for the same reason: the
+ * collection grid draws a square, and a wide cover is letterboxed inside it.
+ */
+private const val THUMBNAIL_CROP = "ThumbnailsConvertor+ffmpeg_o:-vf crop=ih:ih"

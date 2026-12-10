@@ -7,33 +7,50 @@ import org.junit.Test
 class MediaStorePublisherTest {
 
     @Test
-    fun `builds the name from the title and the extension`() {
-        assertEquals("Song.m4a", displayName("Song", "m4a"))
+    fun `builds the name from the title, the artist and the extension`() {
+        assertEquals("Song - Artist.m4a", displayName("Song", "Artist", "m4a"))
+    }
+
+    @Test
+    fun `keeps the name clean when the source reports no artist`() {
+        assertEquals("Song.m4a", displayName("Song", null, "m4a"))
+        assertEquals("Song.m4a", displayName("Song", "   ", "m4a"))
     }
 
     @Test
     fun `replaces the characters a file name cannot hold`() {
-        assertEquals("AC_DC_ Back in Black.mp3", displayName("AC/DC: Back in Black", "mp3"))
+        assertEquals("AC_DC_ Back in Black.mp3", displayName("AC/DC: Back in Black", null, "mp3"))
+    }
+
+    @Test
+    fun `replaces the characters a file name cannot hold in the artist too`() {
+        assertEquals(
+            "Back in Black - AC_DC_.mp3",
+            displayName("Back in Black", "AC/DC:", "mp3"),
+        )
     }
 
     @Test
     fun `keeps the punctuation a file name can hold`() {
-        assertEquals("Lo-Fi - Live (Remaster).mp3", displayName("Lo-Fi - Live (Remaster)", "mp3"))
+        assertEquals(
+            "Lo-Fi - Live (Remaster).mp3",
+            displayName("Lo-Fi - Live (Remaster)", null, "mp3"),
+        )
     }
 
     @Test
     fun `replaces the control characters a file name cannot hold`() {
-        assertEquals("Song_2024.mp3", displayName("Song\u00072024", "mp3"))
+        assertEquals("Song_2024.mp3", displayName("Song\u00072024", null, "mp3"))
     }
 
     @Test
     fun `falls back to a name when the title is empty`() {
-        assertEquals("Unknown.mp3", displayName("   ", "mp3"))
+        assertEquals("Unknown.mp3", displayName("   ", null, "mp3"))
     }
 
     @Test
     fun `omits the extension when there is none`() {
-        assertEquals("Song", displayName("Song", ""))
+        assertEquals("Song", displayName("Song", null, ""))
     }
 
     @Test

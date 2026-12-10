@@ -1,7 +1,10 @@
 package com.musiclea.app.data.engine
 
+import com.musiclea.app.domain.engine.DownloadOptions
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -125,6 +128,59 @@ class YtDlpDownloadEngineTest {
     @Test
     fun `never reports an empty reason`() {
         assertEquals("The download failed", describe(RuntimeException("   ")))
+    }
+
+    @Test
+    fun `the imported cookies are handed to the engine`() {
+        val jar = File(System.getProperty("java.io.tmpdir"), "musiclea-jar-cookies.txt")
+
+        val arguments = downloadArguments(audioPlan(DownloadOptions()), createTempDirectory(), jar)
+
+        assertEquals("--cookies" to jar.absolutePath, arguments.first { it.first == "--cookies" })
+    }
+
+    @Test
+    fun `a request without cookies stays anonymous`() {
+        val arguments = downloadArguments(audioPlan(DownloadOptions()), createTempDirectory(), null)
+
+        assertFalse(arguments.any { it.first == "--cookies" })
+    }
+
+    @Test
+    fun `the preview reads the cookies too`() {
+        val jar = File(System.getProperty("java.io.tmpdir"), "musiclea-jar-cookies.txt")
+
+        val arguments = resolveArguments(jar)
+
+        assertEquals("--cookies" to jar.absolutePath, arguments.first { it.first == "--cookies" })
+    }
+
+    @Test
+    fun `the preview is anonymous without cookies`() {
+        assertFalse(resolveArguments(null).any { it.first == "--cookies" })
+    }
+
+    @Test
+    fun `the cover is cropped to a square when it is embedded`() {
+        val arguments = downloadArguments(audioPlan(DownloadOptions()), createTempDirectory(), null)
+
+        assertEquals(
+            "ThumbnailsConvertor+ffmpeg_o:-vf crop=ih:ih",
+            arguments.first { it.first == "--ppa" }.second,
+        )
+    }
+
+    @Test
+    fun `the finished file keeps the source id as its name`() {
+        val destination = createTempDirectory()
+
+        val output = downloadArguments(audioPlan(DownloadOptions()), destination, null)
+            .first { it.first == "--output" }
+            .second
+            .orEmpty()
+
+        assertTrue(output.startsWith(destination.absolutePath))
+        assertTrue(output.endsWith("%(id)s.%(ext)s"))
     }
 
     private fun createTempDirectory(): File =

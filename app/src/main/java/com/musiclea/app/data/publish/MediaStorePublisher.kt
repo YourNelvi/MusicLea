@@ -23,7 +23,10 @@ class MediaStorePublisher(
 
     override fun publish(file: DownloadedFile, metadata: PublishMetadata): String {
         val values = ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, displayName(metadata.title, file.extension))
+            put(
+                MediaStore.Audio.Media.DISPLAY_NAME,
+                displayName(metadata.title, metadata.artist, file.extension),
+            )
             put(MediaStore.Audio.Media.MIME_TYPE, mimeTypeOf(file.extension))
             put(MediaStore.Audio.Media.RELATIVE_PATH, RELATIVE_PATH)
             put(MediaStore.Audio.Media.IS_MUSIC, 1)
@@ -68,14 +71,21 @@ class MediaStorePublisher(
 /**
  * Builds the name the file gets in the collection.
  *
- * A title may hold characters a file name cannot, so they are replaced instead of letting the
- * provider fail the whole insert.
+ * The artist travels in the name as well as in the tags, because a file that leaves the app —
+ * copied to a player, sent to another device — is often all that is left of the credit. A title
+ * may hold characters a file name cannot, so they are replaced instead of letting the provider
+ * fail the whole insert.
  */
-internal fun displayName(title: String, extension: String): String {
-    val cleaned = title.replace(ILLEGAL_CHARACTERS, "_").trim().ifEmpty { "Unknown" }
+internal fun displayName(title: String, artist: String?, extension: String): String {
+    val named = sanitize(title).ifEmpty { "Unknown" }
+    val credited = sanitize(artist.orEmpty())
+    val name = if (credited.isEmpty()) named else "$named - $credited"
     val suffix = extension.takeIf { it.isNotBlank() }?.let { ".$it" } ?: ""
-    return cleaned + suffix
+    return name + suffix
 }
+
+/** Clears the characters a file name cannot hold, and the padding around them. */
+private fun sanitize(value: String): String = value.replace(ILLEGAL_CHARACTERS, "_").trim()
 
 /** The media type of a downloaded file, from its extension. */
 internal fun mimeTypeOf(extension: String): String = when (extension.lowercase()) {

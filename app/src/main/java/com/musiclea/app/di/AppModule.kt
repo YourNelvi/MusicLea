@@ -2,6 +2,8 @@ package com.musiclea.app.di
 
 import androidx.room.Room
 import com.musiclea.app.data.download.OfflineDownloadRepository
+import com.musiclea.app.data.engine.COOKIE_DIRECTORY_NAME
+import com.musiclea.app.data.engine.FileCookieStore
 import com.musiclea.app.data.engine.YtDlpDownloadEngine
 import com.musiclea.app.data.library.LibraryScanner
 import com.musiclea.app.data.library.MediaStoreLibraryScanner
@@ -11,6 +13,7 @@ import com.musiclea.app.data.local.MIGRATION_2_3
 import com.musiclea.app.data.local.MusicLeaDatabase
 import com.musiclea.app.data.publish.MediaStorePublisher
 import com.musiclea.app.data.settings.SharedPreferencesDownloadSettings
+import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.publish.MediaPublisher
 import com.musiclea.app.domain.repository.DownloadRepository
@@ -55,7 +58,11 @@ val appModule = module {
         )
     }
 
-    single<DownloadEngine> { YtDlpDownloadEngine(androidContext()) }
+    single<CookieStore> {
+        FileCookieStore(File(androidContext().filesDir, COOKIE_DIRECTORY_NAME))
+    }
+
+    single<DownloadEngine> { YtDlpDownloadEngine(androidContext(), get()) }
 
     single<DownloadSettings> { SharedPreferencesDownloadSettings(androidContext()) }
 
