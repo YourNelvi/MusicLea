@@ -259,6 +259,28 @@ class OfflineDownloadRepositoryTest {
         val attempt = dao.snapshot().single()
         assertEquals(DownloadState.COMPLETED, attempt.state)
         assertEquals("content://media/external/audio/media/1", attempt.destinationUri)
+        assertNull("a completed row carries no cancellation reason", attempt.errorMessage)
+    }
+
+    @Test
+    fun `the staging files are removed when the attempt is cancelled before it publishes`() = runTest {
+        engine.downloadGate = CompletableDeferred()
+        val repository = repository()
+        val started = repository.start("https://example.com/song") as StartDownload.Started
+        val staging = File(root, started.id)
+        advanceUntilIdle()
+        assertEquals(DownloadState.RUNNING, dao.snapshot().single().state)
+        assertTrue("the engine had written into the staging directory", staging.exists())
+
+        repository.cancel(started.id)
+        advanceUntilIdle()
+
+        val attempt = dao.snapshot().single()
+        assertEquals(DownloadState.FAILED, attempt.state)
+        assertEquals("Cancelled", attempt.errorMessage)
+        assertNull(attempt.destinationUri)
+        assertNull(publisher.publishedFile)
+        assertTrue("the staging directory survived the cancellation", !staging.exists())
     }
 
     @Test

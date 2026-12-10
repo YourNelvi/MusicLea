@@ -29,7 +29,7 @@ abstract class DownloadDao {
 
     @Query(
         "UPDATE downloads SET state = :state, destinationUri = :destinationUri, " +
-            "bytesWritten = :bytesWritten WHERE id = :id",
+            "bytesWritten = :bytesWritten, errorMessage = NULL WHERE id = :id",
     )
     abstract suspend fun updateCompleted(
         id: String,

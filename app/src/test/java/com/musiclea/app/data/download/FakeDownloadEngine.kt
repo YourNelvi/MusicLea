@@ -37,6 +37,9 @@ class FakeDownloadEngine(
     /** Blocks the update until it is released, so a running update can be observed. */
     var updateGate: CompletableDeferred<Unit>? = null
 
+    /** Blocks the download until it is released, so a cancellation can land mid-write. */
+    var downloadGate: CompletableDeferred<Unit>? = null
+
     private val progressSteps = mutableListOf<Float>()
 
     override suspend fun resolve(url: String): ResolvedSource {
@@ -55,6 +58,7 @@ class FakeDownloadEngine(
         // The real engine writes the staging file as it goes, so a failure still leaves one
         // behind; the fake does the same so the cleanup can be observed.
         destination.mkdirs()
+        downloadGate?.await()
         downloadError?.let {
             File(destination, "file.m4a.part").writeText("partial")
             throw it

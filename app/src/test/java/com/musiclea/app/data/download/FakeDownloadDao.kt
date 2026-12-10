@@ -54,6 +54,7 @@ class FakeDownloadDao : DownloadDao() {
             state = state,
             destinationUri = destinationUri,
             bytesWritten = bytesWritten,
+            errorMessage = null,
         )
         publish()
     }
