@@ -52,10 +52,15 @@ class FakeDownloadEngine(
         processId: String,
         onProgress: (Float) -> Unit,
     ): DownloadedFile {
-        downloadError?.let { throw it }
+        // The real engine writes the staging file as it goes, so a failure still leaves one
+        // behind; the fake does the same so the cleanup can be observed.
+        destination.mkdirs()
+        downloadError?.let {
+            File(destination, "file.m4a.part").writeText("partial")
+            throw it
+        }
         requestedOptions = options
         progressSteps.forEach(onProgress)
-        destination.mkdirs()
         val file = File(destination, "file.m4a").apply { writeText("audio") }
         return DownloadedFile(file, "m4a", file.length())
     }

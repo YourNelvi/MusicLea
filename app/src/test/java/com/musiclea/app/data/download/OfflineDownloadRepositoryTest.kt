@@ -242,6 +242,64 @@ class OfflineDownloadRepositoryTest {
         assertNull(repository.preview("example.com"))
     }
 
+    @Test
+    fun `a file published as the user cancels is still recorded`() = runTest {
+        dao.completeGate = CompletableDeferred()
+        val repository = repository()
+        val started = repository.start("https://example.com/song") as StartDownload.Started
+        // The attempt has already copied the file into the collection and is now recording it.
+        advanceUntilIdle()
+        assertNotNull(publisher.publishedFile)
+
+        repository.cancel(started.id)
+        advanceUntilIdle()
+        dao.completeGate!!.complete(Unit)
+        advanceUntilIdle()
+
+        val attempt = dao.snapshot().single()
+        assertEquals(DownloadState.COMPLETED, attempt.state)
+        assertEquals("content://media/external/audio/media/1", attempt.destinationUri)
+    }
+
+    @Test
+    fun `the staging files are removed once the attempt is published`() = runTest {
+        val repository = repository()
+        val started = repository.start("https://example.com/song") as StartDownload.Started
+        val staging = File(root, started.id)
+        advanceUntilIdle()
+        assertTrue(publisher.publishedFile != null)
+
+        assertTrue("the staging directory survived the publish", !staging.exists())
+    }
+
+    @Test
+    fun `the staging files are removed when the attempt fails`() = runTest {
+        engine.downloadError = IllegalStateException("The source is not available")
+        val repository = repository()
+        val started = repository.start("https://example.com/song") as StartDownload.Started
+        val staging = File(root, started.id)
+
+        advanceUntilIdle()
+
+        assertTrue("the staging directory survived the failure", !staging.exists())
+    }
+
+    @Test
+    fun `the staging files are removed when the attempt is cancelled`() = runTest {
+        dao.completeGate = CompletableDeferred()
+        val repository = repository()
+        val started = repository.start("https://example.com/song") as StartDownload.Started
+        val staging = File(root, started.id)
+        advanceUntilIdle()
+
+        repository.cancel(started.id)
+        advanceUntilIdle()
+        dao.completeGate!!.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue("the staging directory survived the cancellation", !staging.exists())
+    }
+
     private fun row(
         id: String,
         state: DownloadState,

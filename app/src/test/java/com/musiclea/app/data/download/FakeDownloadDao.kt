@@ -3,6 +3,7 @@ package com.musiclea.app.data.download
 import com.musiclea.app.data.local.DownloadDao
 import com.musiclea.app.data.local.DownloadEntity
 import com.musiclea.app.domain.model.DownloadState
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -38,12 +39,16 @@ class FakeDownloadDao : DownloadDao() {
         publish()
     }
 
+    /** Blocks the completion write until it is released, so the window right after a publish can be observed. */
+    var completeGate: CompletableDeferred<Unit>? = null
+
     override suspend fun updateCompleted(
         id: String,
         state: DownloadState,
         destinationUri: String,
         bytesWritten: Long,
     ) {
+        completeGate?.await()
         val row = rows[id] ?: return
         rows[id] = row.copy(
             state = state,

@@ -130,23 +130,34 @@ class OfflineDownloadRepository(
             )
 
             val directory = File(downloadRoot.directory, id)
-            // The choices are read when the attempt starts, so changing them later applies to the
-            // next download instead of rewriting one already in flight.
-            val downloaded = engine.download(url, directory, settings.current(), id) { fraction ->
-                progress.update { it + (id to fraction) }
-            }
+            try {
+                // The choices are read when the attempt starts, so changing them later applies to
+                // the next download instead of rewriting one already in flight.
+                val downloaded = engine.download(url, directory, settings.current(), id) { fraction ->
+                    progress.update { it + (id to fraction) }
+                }
 
-            val uri = publisher.publish(
-                downloaded,
-                PublishMetadata(
-                    title = resolved.title,
-                    artist = resolved.artist,
-                    album = ALBUM,
-                    durationMs = resolved.durationMs,
-                ),
-            )
-            downloadDao.updateCompleted(id, DownloadState.COMPLETED, uri, downloaded.bytes)
-            progress.update { it + (id to 1f) }
+                val uri = publisher.publish(
+                    downloaded,
+                    PublishMetadata(
+                        title = resolved.title,
+                        artist = resolved.artist,
+                        album = ALBUM,
+                        durationMs = resolved.durationMs,
+                    ),
+                )
+                // The file is already in the user's collection at this point. Recording it has to
+                // survive a cancellation that lands right here, or the collection keeps a file no
+                // attempt points at, while the list shows a cancelled download that left nothing.
+                withContext(NonCancellable) {
+                    downloadDao.updateCompleted(id, DownloadState.COMPLETED, uri, downloaded.bytes)
+                }
+                progress.update { it + (id to 1f) }
+            } finally {
+                // The staging copy has done its job, whatever the outcome: leaving it behind fills
+                // the app's own storage with a second copy of every file ever downloaded.
+                withContext(NonCancellable) { directory.deleteRecursively() }
+            }
         } catch (cancellation: CancellationException) {
             withContext(NonCancellable) {
                 val changed = downloadDao.failInStates(
