@@ -155,7 +155,8 @@ class HomeScreenTest {
 
         compose.onNodeWithContentDescription("Download audio").assertIsSelected()
         compose.onNodeWithContentDescription("Video downloads, coming next").assertIsNotSelected()
-        compose.onNodeWithText("START DOWNLOAD").assertIsDisplayed()
+        // The column scrolls, so whether the action is on screen depends on the device height.
+        compose.onNodeWithText("START DOWNLOAD").assertExists()
         compose.onNodeWithText("QUALITY").assertExists()
         AudioFormat.entries.forEach { format ->
             compose.onNodeWithText(format.label().uppercase()).assertExists()
@@ -173,7 +174,7 @@ class HomeScreenTest {
         compose.onNodeWithText(
             "YouTube, TikTok, Instagram and Facebook videos will get their own section. " +
                 "Switch back to AUDIO for everything that works today.",
-        ).assertIsDisplayed()
+        ).assertExists()
         compose.onNodeWithText("START DOWNLOAD").assertDoesNotExist()
         compose.onNodeWithText("Paste a link").assertDoesNotExist()
         compose.onNodeWithText("QUALITY").assertDoesNotExist()
