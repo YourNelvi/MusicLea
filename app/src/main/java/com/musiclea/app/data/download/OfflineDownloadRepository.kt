@@ -130,6 +130,7 @@ class OfflineDownloadRepository(
             )
 
             val directory = File(downloadRoot.directory, id)
+            var keepStaging = false
             try {
                 // The choices are read when the attempt starts, so changing them later applies to
                 // the next download instead of rewriting one already in flight.
@@ -137,26 +138,37 @@ class OfflineDownloadRepository(
                     progress.update { it + (id to fraction) }
                 }
 
-                val uri = publisher.publish(
-                    downloaded,
-                    PublishMetadata(
-                        title = resolved.title,
-                        artist = resolved.artist,
-                        album = ALBUM,
-                        durationMs = resolved.durationMs,
-                    ),
-                )
-                // The file is already in the user's collection at this point. Recording it has to
-                // survive a cancellation that lands right here, or the collection keeps a file no
-                // attempt points at, while the list shows a cancelled download that left nothing.
-                withContext(NonCancellable) {
-                    downloadDao.updateCompleted(id, DownloadState.COMPLETED, uri, downloaded.bytes)
+                try {
+                    val uri = publisher.publish(
+                        downloaded,
+                        PublishMetadata(
+                            title = resolved.title,
+                            artist = resolved.artist,
+                            album = ALBUM,
+                            durationMs = resolved.durationMs,
+                        ),
+                    )
+                    // The file is already in the user's collection at this point. Recording it has
+                    // to survive a cancellation that lands right here, or the collection keeps a
+                    // file no attempt points at, while the list shows a cancelled download that
+                    // left nothing.
+                    withContext(NonCancellable) {
+                        downloadDao.updateCompleted(id, DownloadState.COMPLETED, uri, downloaded.bytes)
+                    }
+                    progress.update { it + (id to 1f) }
+                } catch (failure: Exception) {
+                    // S7: a finished file that the collection rejected stays in app-private
+                    // storage. A cancellation is not a rejected file, so it does not keep it.
+                    keepStaging = failure !is CancellationException
+                    throw failure
                 }
-                progress.update { it + (id to 1f) }
             } finally {
-                // The staging copy has done its job, whatever the outcome: leaving it behind fills
-                // the app's own storage with a second copy of every file ever downloaded.
-                withContext(NonCancellable) { directory.deleteRecursively() }
+                // The staging copy is scratch unless S7 just claimed it; leaving it behind after
+                // every other outcome fills the app's own storage with a second copy of files it
+                // already holds or could never use.
+                if (!keepStaging) {
+                    withContext(NonCancellable) { directory.deleteRecursively() }
+                }
             }
         } catch (cancellation: CancellationException) {
             withContext(NonCancellable) {

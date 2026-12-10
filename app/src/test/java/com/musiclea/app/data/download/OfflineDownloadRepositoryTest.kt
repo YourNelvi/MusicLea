@@ -300,6 +300,21 @@ class OfflineDownloadRepositoryTest {
         assertTrue("the staging directory survived the cancellation", !staging.exists())
     }
 
+    @Test
+    fun `a file that could not be published stays in app-private storage`() = runTest {
+        publisher.error = IllegalStateException("The collection rejected the file")
+        val repository = repository()
+        val started = repository.start("https://example.com/song") as StartDownload.Started
+        val staging = File(root, started.id)
+
+        advanceUntilIdle()
+
+        // S7: a publication failure leaves the finished file in place, so this attempt is the one
+        // outcome whose staging copy is not garbage.
+        assertEquals(DownloadState.FAILED, dao.snapshot().single().state)
+        assertTrue("S7 keeps the finished file", File(staging, "file.m4a").exists())
+    }
+
     private fun row(
         id: String,
         state: DownloadState,
