@@ -129,6 +129,7 @@ class SettingsViewModelTest {
 
         assertEquals(42, states.last().cookiesCount)
         assertEquals("42 cookies imported", states.last().cookieMessage)
+        assertEquals(1, cookies.importCount)
     }
 
     @Test
@@ -143,7 +144,34 @@ class SettingsViewModelTest {
 
         assertEquals(0, states.last().cookiesCount)
         assertEquals("That file is not a Netscape cookies.txt", states.last().cookieMessage)
-        assertEquals(CookieImport.NotNetscape, cookies.importResult)
+    }
+
+    @Test
+    fun `a file the picker could not read says so`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = SettingsViewModel(engine, settings, cookies)
+        val states = observe(viewModel)
+
+        viewModel.onImportCookies(null)
+        advanceUntilIdle()
+
+        assertEquals(0, states.last().cookiesCount)
+        assertEquals("The file could not be read", states.last().cookieMessage)
+        assertEquals(0, cookies.importCount)
+    }
+
+    @Test
+    fun `a jar the device could not store reports the reason`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        cookies.importResult = CookieImport.Failed("The cookies could not be stored")
+        val viewModel = SettingsViewModel(engine, settings, cookies)
+        val states = observe(viewModel)
+
+        viewModel.onImportCookies("jar")
+        advanceUntilIdle()
+
+        assertEquals(0, states.last().cookiesCount)
+        assertEquals("The cookies could not be stored", states.last().cookieMessage)
     }
 
     @Test

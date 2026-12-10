@@ -77,15 +77,19 @@ class SettingsViewModel(
     /**
      * Stores the cookie jar the user picked.
      *
-     * A null text means the picker could not read the file at all; the screen still says
-     * something instead of appearing to ignore the tap.
+     * A null text means the picker could not read the file, or the file is larger than any jar
+     * could be. The screen says so instead of appearing to ignore the tap.
      */
     fun onImportCookies(text: String?) {
-        cookieMessage.value = when (val result = cookies.import(text)) {
-            is CookieImport.Imported -> "${result.count} cookies imported"
-            CookieImport.NotNetscape -> "That file is not a Netscape cookies.txt"
-            CookieImport.Empty -> "The file held no cookies"
-            is CookieImport.Failed -> result.reason
+        cookieMessage.value = if (text == null) {
+            "The file could not be read"
+        } else {
+            when (val result = cookies.import(text)) {
+                is CookieImport.Imported -> "${result.count} cookies imported"
+                CookieImport.NotNetscape -> "That file is not a Netscape cookies.txt"
+                CookieImport.Empty -> "The file held no cookies"
+                is CookieImport.Failed -> result.reason
+            }
         }
         cookieCount.value = cookies.count()
     }

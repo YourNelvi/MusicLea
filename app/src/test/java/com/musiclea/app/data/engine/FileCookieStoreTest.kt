@@ -108,6 +108,28 @@ class FileCookieStoreTest {
         assertTrue(!File(directory, "cookies.txt").exists())
     }
 
+    @Test
+    fun `a stored jar leaves no half written file behind`() {
+        val store = FileCookieStore(directory)
+
+        store.import(JAR)
+
+        val leftovers = directory.listFiles().orEmpty().filter { it.name.endsWith(".tmp") }
+        assertTrue("a temporary file survived the import", leftovers.isEmpty())
+    }
+
+    @Test
+    fun `a file larger than a jar is not read`() {
+        val oversized = ByteArray(MAX_JAR_BYTES + 1) { 'a'.code.toByte() }
+
+        assertNull(oversized.inputStream().readJarText())
+    }
+
+    @Test
+    fun `a jar within the size a jar can be is read whole`() {
+        assertEquals(JAR, JAR.byteInputStream().readJarText())
+    }
+
     private companion object {
         /** A jar as a browser exports it: a header, blank lines, comments and cookies. */
         val JAR = listOf(

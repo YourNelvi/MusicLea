@@ -188,7 +188,18 @@ private fun YoutubeDLRequest.applyArguments(
  * read here too: without them the preview fails on exactly the links the download could handle.
  */
 internal fun resolveArguments(cookies: File?): List<Pair<String, String?>> = buildList {
+    addAll(commonArguments(cookies))
+}
+
+/**
+ * The prologue every request shares.
+ *
+ * The playlists the app never asks for and the optional session are the same on both requests,
+ * so they live in one place instead of two lists kept in step by hand.
+ */
+private fun commonArguments(cookies: File?): List<Pair<String, String?>> = buildList {
     add("--no-playlist" to null)
+    // The jar turns an age check or a bot check into a request the source already trusts.
     cookies?.let { add("--cookies" to it.absolutePath) }
 }
 
@@ -203,9 +214,7 @@ internal fun downloadArguments(
     destination: File,
     cookies: File?,
 ): List<Pair<String, String?>> = buildList {
-    add("--no-playlist" to null)
-    // The jar turns an age check or a bot check into a request the source already trusts.
-    cookies?.let { add("--cookies" to it.absolutePath) }
+    addAll(commonArguments(cookies))
     add("--format" to plan.formatSelector)
     // Every format is extracted, never trusted to the source: the selector's `best` fallback can
     // be a muxed video, and a video file must never reach the music collection. When the codec

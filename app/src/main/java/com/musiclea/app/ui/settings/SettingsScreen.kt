@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
+import com.musiclea.app.data.engine.readJarText
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.R
@@ -93,21 +94,20 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var openLicense by remember { mutableStateOf<LicenseEntry?>(null) }
 
-    // The jar is a few hundred kilobytes in the user's own export, so it is read off the main
-    // thread and handed to the view model as text: the screen never sees the file again.
+    // A jar is a few hundred kilobytes in the user's own export. The read is bounded so a file
+    // picked by mistake cannot make the process hold all of it, and the whole import — read plus
+    // write — stays off the main thread, because storing the jar is a disk write of that size.
     val cookiePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val text = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(uri)
-                        ?.bufferedReader()
-                        ?.use { it.readText() }
+            withContext(Dispatchers.IO) {
+                val text = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { it.readJarText() }
                 }.getOrNull()
+                onImportCookies(text)
             }
-            onImportCookies(text)
         }
     }
 

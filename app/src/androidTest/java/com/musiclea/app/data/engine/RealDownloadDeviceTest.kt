@@ -37,9 +37,15 @@ class RealDownloadDeviceTest {
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
-    /** A store with no jar in it, so these runs ask the source anonymously. */
+    /**
+     * A store rooted in a scratch directory, so these runs ask the source anonymously.
+     *
+     * It must not point at the app's own `filesDir/cookies`: on a device where a jar was
+     * imported, that would silently run the download with credentials while this comment claims
+     * the anonymous path.
+     */
     private fun cookieStore(): FileCookieStore =
-        FileCookieStore(File(context.filesDir, COOKIE_DIRECTORY_NAME))
+        FileCookieStore(File(context.cacheDir, "device-test-cookies"))
 
     @Test
     fun downloadsOneRealTrackAndPublishesIt() = runBlocking {
