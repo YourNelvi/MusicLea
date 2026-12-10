@@ -43,6 +43,14 @@ class HomeViewModel(
     /** The read the current link asked for, cancelled when the link changes under it. */
     private var previewJob: Job? = null
 
+    /**
+     * The generation of the link whose read owns the line and the card.
+     *
+     * A cancelled read answers when the engine's blocking call returns, which can be long after
+     * the next read started. Without this, that late answer would clear a hint it no longer owns.
+     */
+    private var previewGeneration = 0
+
     private val screen = combine(
         url,
         rejection,
@@ -75,9 +83,11 @@ class HomeViewModel(
         // previous link is never shown under a new one while the new read is still in flight.
         preview.value = null
         previewReading.value = false
+        previewGeneration++
         previewJob?.cancel()
 
         if (value.isBlank()) return
+        val generation = previewGeneration
         previewJob = viewModelScope.launch {
             // Reading on every keystroke would ask the source about text that is still half typed.
             delay(PREVIEW_DEBOUNCE_MILLIS)
@@ -99,10 +109,14 @@ class HomeViewModel(
                 } catch (_: Exception) {
                     null
                 }
-                preview.value = resolved
+                // An abandoned read answers late, after the link changed under it; its track
+                // belongs to the old link and must not be shown under the new one.
+                if (generation == previewGeneration) preview.value = resolved
             } finally {
                 hint.cancel()
-                previewReading.value = false
+                // Only the read that still owns the line may hide it; an abandoned one answers
+                // late, and clearing here then would hide the hint of the newer read.
+                if (generation == previewGeneration) previewReading.value = false
             }
         }
     }
@@ -119,6 +133,7 @@ class HomeViewModel(
                     rejection.value = null
                     // The card above and the running download card would say the same thing; the
                     // running one is the truth from now on.
+                    previewGeneration++
                     previewJob?.cancel()
                     preview.value = null
                     previewReading.value = false

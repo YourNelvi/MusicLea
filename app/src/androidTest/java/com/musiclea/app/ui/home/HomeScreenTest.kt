@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.musiclea.app.domain.engine.AudioFormat
@@ -155,11 +156,12 @@ class HomeScreenTest {
 
         compose.onNodeWithContentDescription("Download audio").assertIsSelected()
         compose.onNodeWithContentDescription("Video downloads, coming next").assertIsNotSelected()
-        // The column scrolls, so whether the action is on screen depends on the device height.
-        compose.onNodeWithText("START DOWNLOAD").assertExists()
-        compose.onNodeWithText("QUALITY").assertExists()
+        // The column scrolls, so the action is reached the way a thumb reaches it: scrolled
+        // into view and then required to be on screen, whatever the device height.
+        compose.onNodeWithText("START DOWNLOAD").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("QUALITY").performScrollTo().assertIsDisplayed()
         AudioFormat.entries.forEach { format ->
-            compose.onNodeWithText(format.label().uppercase()).assertExists()
+            compose.onNodeWithText(format.label().uppercase()).performScrollTo().assertIsDisplayed()
         }
     }
 
@@ -192,8 +194,8 @@ class HomeScreenTest {
 
         compose.onNodeWithContentDescription("Download audio").assertIsSelected()
         compose.onNodeWithText("Paste a link").assertIsDisplayed()
-        compose.onNodeWithText("START DOWNLOAD").assertIsDisplayed()
-        compose.onNodeWithText("QUALITY").assertExists()
+        compose.onNodeWithText("START DOWNLOAD").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("QUALITY").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -201,7 +203,7 @@ class HomeScreenTest {
         show(HomeUiState(url = "https://youtu.be/jNQXAC9IVRw", previewReading = true))
 
         compose.onNodeWithText("Reading the link…").assertExists()
-        compose.onNodeWithText("START DOWNLOAD").assertExists()
+        compose.onNodeWithText("START DOWNLOAD").performScrollTo().assertIsDisplayed()
     }
 
     @Test

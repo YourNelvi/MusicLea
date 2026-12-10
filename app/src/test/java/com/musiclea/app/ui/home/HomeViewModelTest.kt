@@ -2,6 +2,7 @@ package com.musiclea.app.ui.home
 
 import com.musiclea.app.data.download.FakeDownloadRepository
 import com.musiclea.app.data.settings.FakeDownloadSettings
+import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.repository.StartDownload
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -153,6 +154,57 @@ class HomeViewModelTest {
         assertEquals("Song", viewModel.uiState.value.preview?.title)
     }
 
+    @Test
+    fun `a stale read touches nothing the newer one owns`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+        val first = CompletableDeferred<Unit>()
+        val second = CompletableDeferred<Unit>()
+        repository.blockingPreviewGates.addLast(first)
+        repository.blockingPreviewGates.addLast(second)
+        repository.previewSources.addLast(sourceNamed("Stale"))
+        repository.previewSources.addLast(sourceNamed("Fresh"))
+
+        viewModel.onUrlChange(LINK)
+        advanceTimeBy(1_700)
+        assertTrue(viewModel.uiState.value.previewReading)
+
+        viewModel.onUrlChange(LINK_TWO)
+        assertFalse("the line survived the link change", viewModel.uiState.value.previewReading)
+        advanceTimeBy(1_700)
+        assertTrue("the newer read never showed its hint", viewModel.uiState.value.previewReading)
+
+        // The abandoned read answers now, long after the newer one started showing its hint.
+        first.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue("the stale read hid the newer hint", viewModel.uiState.value.previewReading)
+        assertNull(
+            "the stale read published its card under the new link",
+            viewModel.uiState.value.preview,
+        )
+
+        second.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.previewReading)
+        assertEquals("Fresh", viewModel.uiState.value.preview?.title)
+    }
+
+    @Test
+    fun `a read that answers before the hint never shows it`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = HomeViewModel(repository, settings)
+        val states = observe(viewModel)
+
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.previewReading)
+        assertFalse("the hint flashed for a fast read", states.any { it.previewReading })
+        assertEquals("Song", viewModel.uiState.value.preview?.title)
+    }
+
     /** The state only flows while something watches it, so reading it once is not enough. */
     private fun TestScope.observe(viewModel: HomeViewModel): List<HomeUiState> {
         val states = mutableListOf<HomeUiState>()
@@ -162,7 +214,16 @@ class HomeViewModelTest {
         return states
     }
 
+    private fun sourceNamed(title: String) = ResolvedSource(
+        sourceId = title.lowercase(),
+        title = title,
+        artist = "Artist",
+        durationMs = 222_000L,
+        thumbnailUrl = null,
+    )
+
     private companion object {
         const val LINK = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+        const val LINK_TWO = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
     }
 }

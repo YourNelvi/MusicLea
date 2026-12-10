@@ -5,8 +5,10 @@ import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.StartDownload
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 
 /**
  * A repository that answers without a database, so a screen can be driven from a test.
@@ -25,10 +27,25 @@ class FakeDownloadRepository : DownloadRepository {
         thumbnailUrl = null,
     )
 
+    /**
+     * Sources for successive [preview] calls, consumed in order.
+     *
+     * Two links answered at once must be told apart, or a stale answer looks like a fresh one.
+     */
+    val previewSources = ArrayDeque<ResolvedSource?>()
+
     var previewError: Exception? = null
 
     /** Blocks [preview] until it is released, so a read in flight can be observed. */
     var previewGate: CompletableDeferred<Unit>? = null
+
+    /**
+     * Gates for [preview] calls that ignore cancellation, like the engine's blocking read.
+     *
+     * The real engine answers from a blocking call, so a cancelled read keeps working until it
+     * returns; only then does the coroutine observe the cancellation.
+     */
+    val blockingPreviewGates = ArrayDeque<CompletableDeferred<Unit>>()
 
     var previewCount: Int = 0
         private set
@@ -42,8 +59,12 @@ class FakeDownloadRepository : DownloadRepository {
     override suspend fun preview(url: String): ResolvedSource? {
         previewCount++
         previewGate?.await()
+        blockingPreviewGates.removeFirstOrNull()?.let { gate ->
+            withContext(NonCancellable) { gate.await() }
+        }
         previewError?.let { throw it }
-        return url.takeIf { it.startsWith("https://", ignoreCase = true) }?.let { source }
+        val answered = if (previewSources.isEmpty()) source else previewSources.removeFirst()
+        return url.takeIf { it.startsWith("https://", ignoreCase = true) }?.let { answered }
     }
 
     override suspend fun start(url: String): StartDownload = startResult

@@ -126,6 +126,31 @@ class FileCookieStoreTest {
     }
 
     @Test
+    fun `a file of exactly the largest jar size is read whole`() {
+        val exact = ByteArray(MAX_JAR_BYTES) { 'a'.code.toByte() }
+
+        assertEquals(MAX_JAR_BYTES, exact.inputStream().readJarText()?.length)
+    }
+
+    @Test
+    fun `a storage failure keeps the jar that was already there`() {
+        val store = FileCookieStore(directory)
+        store.import(JAR)
+        // A directory where the temporary file belongs makes the write fail before the move.
+        File(directory, "cookies.txt.tmp").mkdirs()
+
+        val result = store.import(ONE_COOKIE)
+
+        assertTrue("a failed store was reported as an import", result is CookieImport.Failed)
+        assertEquals("the stored jar was lost", 2, store.count())
+        assertEquals(JAR, store.file()?.readText())
+        assertTrue(
+            "a temporary file survived the failed import",
+            !File(directory, "cookies.txt.tmp").exists(),
+        )
+    }
+
+    @Test
     fun `a jar within the size a jar can be is read whole`() {
         assertEquals(JAR, JAR.byteInputStream().readJarText())
     }
