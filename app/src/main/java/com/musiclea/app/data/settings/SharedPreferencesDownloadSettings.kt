@@ -2,6 +2,7 @@ package com.musiclea.app.data.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
@@ -30,12 +31,12 @@ class SharedPreferencesDownloadSettings(
     override fun current(): DownloadOptions = state.value
 
     override fun setFormat(format: AudioFormat) {
-        preferences.edit().putString(FORMAT_KEY, format.name).apply()
+        preferences.edit { putString(FORMAT_KEY, format.name) }
         state.value = read()
     }
 
     override fun setQuality(quality: AudioQuality) {
-        preferences.edit().putString(QUALITY_KEY, quality.name).apply()
+        preferences.edit { putString(QUALITY_KEY, quality.name) }
         state.value = read()
     }
 

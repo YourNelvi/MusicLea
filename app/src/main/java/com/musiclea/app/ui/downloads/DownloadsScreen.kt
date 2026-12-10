@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
@@ -65,10 +65,10 @@ fun DownloadsRoute(
 @Composable
 fun DownloadsScreen(
     state: DownloadsUiState,
-    handoffError: String? = null,
     onOpen: (Download) -> Unit,
     onCancel: (Download) -> Unit,
     modifier: Modifier = Modifier,
+    handoffError: String? = null,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         ScreenHeader(
@@ -220,7 +220,7 @@ private fun DownloadsUiState.summary(): String = when (downloads.size) {
 private fun Context.openInPlayer(uriText: String?): Boolean {
     if (uriText == null) return false
     val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(Uri.parse(uriText), "audio/*")
+        setDataAndType(uriText.toUri(), "audio/*")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     return try {
