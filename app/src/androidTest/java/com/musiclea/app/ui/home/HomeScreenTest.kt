@@ -197,6 +197,14 @@ class HomeScreenTest {
     }
 
     @Test
+    fun aSlowReadSaysItIsReading() {
+        show(HomeUiState(url = "https://youtu.be/jNQXAC9IVRw", previewReading = true))
+
+        compose.onNodeWithText("Reading the link…").assertExists()
+        compose.onNodeWithText("START DOWNLOAD").assertExists()
+    }
+
+    @Test
     fun videoStaysSelectedWhenTheStateChanges() {
         val state = mutableStateOf(HomeUiState())
         compose.setContent {

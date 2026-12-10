@@ -9,13 +9,16 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -126,6 +129,27 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertEquals("That link is already downloading", viewModel.uiState.value.rejection)
+        assertEquals("Song", viewModel.uiState.value.preview?.title)
+    }
+
+    @Test
+    fun `a slow read says it is reading before the card arrives`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+        val gate = CompletableDeferred<Unit>()
+        repository.previewGate = gate
+
+        viewModel.onUrlChange(LINK)
+        advanceTimeBy(1_700)
+
+        assertTrue(viewModel.uiState.value.previewReading)
+        assertNull(viewModel.uiState.value.preview)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.previewReading)
         assertEquals("Song", viewModel.uiState.value.preview?.title)
     }
 

@@ -274,6 +274,16 @@ private fun AudioCommandCenter(
             )
         }
 
+        // The first read of a process starts the engine, so the card can take half a minute. The
+        // line says the app is working instead of leaving the field looking dead.
+        if (state.previewReading && state.preview == null) {
+            Text(
+                text = "Reading the link…",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
         state.preview?.let { source ->
             TrackPreviewCard(source = source)
         }

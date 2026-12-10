@@ -27,6 +27,7 @@ data class HomeUiState(
     val rejection: String? = null,
     val options: DownloadOptions = DownloadOptions(),
     val preview: ResolvedSource? = null,
+    val previewReading: Boolean = false,
 )
 
 class HomeViewModel(
@@ -37,6 +38,7 @@ class HomeViewModel(
     private val url = MutableStateFlow("")
     private val rejection = MutableStateFlow<String?>(null)
     private val preview = MutableStateFlow<ResolvedSource?>(null)
+    private val previewReading = MutableStateFlow(false)
 
     /** The read the current link asked for, cancelled when the link changes under it. */
     private var previewJob: Job? = null
@@ -58,8 +60,8 @@ class HomeViewModel(
         )
     }
 
-    val uiState: StateFlow<HomeUiState> = combine(screen, preview) { state, source ->
-        state.copy(preview = source)
+    val uiState: StateFlow<HomeUiState> = combine(screen, preview, previewReading) { state, source, reading ->
+        state.copy(preview = source, previewReading = reading)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
@@ -72,23 +74,36 @@ class HomeViewModel(
         // The card belongs to the link it was read from. Dropping it here means a title from the
         // previous link is never shown under a new one while the new read is still in flight.
         preview.value = null
+        previewReading.value = false
         previewJob?.cancel()
 
         if (value.isBlank()) return
         previewJob = viewModelScope.launch {
             // Reading on every keystroke would ask the source about text that is still half typed.
             delay(PREVIEW_DEBOUNCE_MILLIS)
-            // A link the engine cannot read is not an error worth showing: the button under it
-            // already refuses to start the download and says why. Cancellation is not a failure,
-            // though, so it must travel instead of being swallowed as a failed read.
-            val resolved = try {
-                repository.preview(value)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                null
+            // The first read of a process starts the engine, which can take half a minute. The
+            // line appears only once the wait is long enough to look like a stall; a read that
+            // answers quickly never shows it.
+            val hint = launch {
+                delay(PREVIEW_HINT_MILLIS)
+                previewReading.value = true
             }
-            preview.value = resolved
+            try {
+                // A link the engine cannot read is not an error worth showing: the button under it
+                // already refuses to start the download and says why. Cancellation is not a
+                // failure, though, so it must travel instead of being swallowed as a failed read.
+                val resolved = try {
+                    repository.preview(value)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    null
+                }
+                preview.value = resolved
+            } finally {
+                hint.cancel()
+                previewReading.value = false
+            }
         }
     }
 
@@ -106,6 +121,7 @@ class HomeViewModel(
                     // running one is the truth from now on.
                     previewJob?.cancel()
                     preview.value = null
+                    previewReading.value = false
                 }
 
                 is StartDownload.Rejected -> rejection.value = result.reason
@@ -134,3 +150,11 @@ class HomeViewModel(
  * like the card answers the paste.
  */
 private const val PREVIEW_DEBOUNCE_MILLIS = 600L
+
+/**
+ * How long a read may take before the screen admits it is still working.
+ *
+ * The engine starts on the first read of a process, which can take half a minute; below this
+ * threshold the card usually arrives on its own and a line would only flicker.
+ */
+private const val PREVIEW_HINT_MILLIS = 1_000L

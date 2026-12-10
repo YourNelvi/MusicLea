@@ -30,6 +30,8 @@ S11. **Mode selector.** Home opens in Audio and carries one glass control with t
 
 S12. **Video placeholder.** Choosing VIDEO replaces the command center with one glass panel that says the feature is next, names the sources planned, and tells the reader to switch to Audio for what works today. The link field, format grid, quality row and primary action are not drawn in that mode, so nothing on screen accepts input it cannot act on.
 
+S13. **A slow read says so.** The first read of a process starts the engine and can take half a minute. When the read is still running one second after the link settles, Home says "Reading the link…" in the muted label style above where the card will appear; a read that answers faster never shows it, and the line disappears the moment the card arrives or the link changes. It is a status line, not a control and not a spinner.
+
 ## Tasks
 
 | ID | Specs | Route | Status |
@@ -39,6 +41,7 @@ S12. **Video placeholder.** Choosing VIDEO replaces the command center with one 
 | T3 | S4, S5 | inline | done — two-by-two format grid, quality pills disabled on FLAC |
 | T4 | S9 | inline | done — 37/37 instrumented green; card read on the M2101K6G showing cover, title, artist and duration |
 | T5 | S6, S11, S12 | inline | partial — device read of both modes and 41/41 instrumented green; the follow-up accessibility cases and the Settings/bar text are compiled, instrumented run pending the phone |
+| T6 | S13 | inline | done — JVM green; the instrumented assertion runs with the pending device run |
 
 ## Log
 
@@ -59,4 +62,6 @@ L7. **2026-12-09 — T5.** The user asked, verbatim: "ok ok, hazlo un apartado p
 L8. **2026-12-09 - T5 follow-ups.** The independent verifier returned no blockers with three gaps and two follow-ups. Closed in code: the switch row is a `selectableGroup()`, each option is at least 48 dp tall, and the instrumented cases now pin the selected state on both options, the grid and QUALITY vanishing in Video, the four planned sources being named, and the switch staying on Video when the state changes underneath it. The Settings "Theme" row said "Follows the system, in MusicLea's own palette", which stopped being true the moment the app was forced dark; it now says "Always dark, in MusicLea's own palette." `enableEdgeToEdge` also pins `SystemBarStyle.dark` for both bars, because following the system drew dark bar icons over the always-dark backdrop, and `MusicLeaTheme` defaults to `darkTheme = true` so a preview no longer shows a palette the app never renders. The verifier confirmed the provider ordering (inside the Scaffold content lambda, around the NavHost) overrides the transparent Scaffold's black fallback, and that no inner Surface or screen becomes unreadable. After the changes the JVM suite is 18 suites / 126 tests / 0 failures / 0 skipped and both Kotlin compilations pass; the phone dropped off adb again before the new instrumented cases could run, so that run and the Settings text read stay pending. T5 stays partial for that one check.
 
 L9. **2026-12-10 - T5 assertion change.** An independent verifier named the `START DOWNLOAD` assertion as device-height dependent: the CTA sits inside a column that scrolls, so `assertIsDisplayed()` fails on a short screen without any product defect. That assertion and the Video panel's explanatory line now use `assertExists()`; both pin that the content is composed, and the visual read on the phone stays the check that it is on screen. No production code changed. The instrumented run and that read are still pending the phone, so T5 stays partial. Committed as `0787c01`.
+
+L10. **2026-12-10 - T6.** The user closed the product question L6 left open, verbatim: "lee el .md y continuamos con todo lo que falta". The first read of a process starts the engine and takes 12 to 32 seconds, and the field looked dead for that whole time. Home now says "Reading the link…" in the muted label style above where the card appears, but only when the read is still running one second after the link settles: the hint is a job of its own that starts after that second, so a read that answers sooner never flashes anything, and the line disappears when the card arrives, when the read fails, or when the link changes. `HomeUiState.previewReading` carries it, and `HomeScreen` draws it only while no card exists. Tests: one `HomeViewModelTest` case advances virtual time past the debounce and the hint, asserts the line state with the read still parked, releases it and asserts the line is gone; one `HomeScreenTest` case asserts the line is drawn. JVM 19 suites / 158 tests / 0 failures / 0 skipped and `:app:compileDebugAndroidTestKotlin` green; the instrumented case runs with the pending device run, like T5's.
 
