@@ -3,8 +3,9 @@ package com.musiclea.app.domain.engine
 /**
  * The container the finished file is delivered in.
  *
- * Three of them come straight from the source and cost nothing; the other two are produced by
- * transcoding, which cannot recover anything the source did not send.
+ * Both come straight from the source and cost nothing: the extractor repackages the audio when the
+ * codec already matches, and never rebuilds it just to change the wrapper. Converting to a third
+ * format would only add a loss the source never had.
  */
 enum class AudioFormat {
     /** Native to the sources that stream it. No conversion, no re-encoding. */
@@ -12,38 +13,97 @@ enum class AudioFormat {
 
     /** Native to the sources that stream it. No conversion, no re-encoding. */
     M4A,
-
-    /** Produced by transcoding the source audio. Loses whatever the encoder discards. */
-    MP3,
-
-    /** Produced by transcoding the source audio. Lossless from here on, and large. */
-    FLAC,
 }
-
-/** How much of the source audio the file keeps. */
-enum class AudioQuality {
-    /** Whatever the source has, up to its own maximum. */
-    BEST,
-
-    /** A ceiling of about 160 kbps. */
-    HIGH,
-
-    /** A ceiling of about 96 kbps. */
-    MEDIUM,
-}
-
-/** What the user asked a download to produce. */
-data class DownloadOptions(
-    val format: AudioFormat = AudioFormat.OPUS,
-    val quality: AudioQuality = AudioQuality.BEST,
-)
 
 /**
- * Whether the quality choice changes anything for this format.
+ * How much of the source audio the file keeps.
  *
- * Lossless keeps every sample the source sent, so there is no ceiling left to choose. The
- * interface asks for a format first and a quality second, and this decides whether the second
- * question applies.
+ * The source is the ceiling: a target above what the source sends is not a higher quality, only a
+ * larger file, so the engine copies the source instead of encoding up to it.
  */
-val AudioFormat.acceptsQuality: Boolean
-    get() = this != AudioFormat.FLAC
+enum class AudioQuality {
+    /** Whatever the source sends, copied when the codec matches. */
+    AUTO,
+
+    /** A ceiling of about 96 kbps. */
+    Q96,
+
+    /** A ceiling of about 128 kbps. */
+    Q128,
+
+    /** A ceiling of about 160 kbps. */
+    Q160,
+
+    /** The maximum the source can deliver. */
+    Q192,
+}
+
+/** What happens when the song being downloaded is already in the collection. */
+enum class DuplicatePolicy {
+    /** Ask, then let the user replace or keep both. */
+    ASK,
+
+    /** Skip the download and keep the file that is already there. */
+    SKIP,
+
+    /** Download again and replace the existing file. */
+    REPLACE,
+
+    /** Download again and keep both files. */
+    KEEP_BOTH,
+}
+
+/** Where a published file is placed under the music collection. */
+enum class FolderLayout {
+    /** `Music/MusicLea/`. */
+    FLAT,
+
+    /** `Music/MusicLea/<artist>/`. */
+    ARTIST,
+
+    /** `Music/MusicLea/<artist>/<album>/`. */
+    ARTIST_ALBUM,
+
+    /** `Music/MusicLea/<playlist>/`. */
+    PLAYLIST,
+}
+
+/** How the published file is named. */
+enum class NamePattern {
+    /** `Title - Artist.ext`. */
+    TITLE_ARTIST,
+
+    /** `01 - Title.ext`, with the track number when the source has one. */
+    INDEX_TITLE,
+
+    /** `Title.ext`. */
+    TITLE,
+}
+
+/** What the user asked a download to produce, and how it is delivered. */
+data class DownloadOptions(
+    val format: AudioFormat = AudioFormat.OPUS,
+    val quality: AudioQuality = AudioQuality.AUTO,
+    /** Ask which of the available audio streams to use right after the link resolves. */
+    val askQualityOnPaste: Boolean = true,
+    /** Embed the cover in the file. */
+    val embedCover: Boolean = true,
+    /** Crop the cover to a square before embedding it. */
+    val cropCover: Boolean = true,
+    /** Remove the tags the source adds for its own catalog (`genre`, `synopsis`, `purl`). */
+    val cleanJunkTags: Boolean = true,
+    /** Clean the title tag (`(Official Video)`, `- Topic`, `VEVO`). */
+    val cleanTitle: Boolean = true,
+    /** Apply the same title cleanup to the file name. */
+    val cleanFileName: Boolean = false,
+    val duplicatePolicy: DuplicatePolicy = DuplicatePolicy.ASK,
+    val folderLayout: FolderLayout = FolderLayout.FLAT,
+    val namePattern: NamePattern = NamePattern.TITLE_ARTIST,
+    /**
+     * The source stream the user pinned in the preview, or null to let the engine pick the best.
+     *
+     * It describes one download, not a preference, so it is never stored: the repository copies it
+     * onto the choices it reads when the attempt starts.
+     */
+    val sourceStreamId: String? = null,
+)

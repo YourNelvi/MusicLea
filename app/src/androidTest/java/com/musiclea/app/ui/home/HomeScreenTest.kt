@@ -17,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.AudioStream
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.testing.seedCoroutinesTestExceptionCollector
@@ -30,7 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Reads the command center the way a thumb meets it: the button, the four formats and the quality
+ * Reads the command center the way a thumb meets it: the button, the two formats and the quality
  * row, instead of only the state the view model exposes.
  */
 @RunWith(AndroidJUnit4::class)
@@ -96,22 +97,26 @@ class HomeScreenTest {
         var chosen: AudioQuality? = null
         show(HomeUiState(), onQualityChange = { chosen = it })
 
-        compose.onNodeWithText("High").performClick()
+        compose.onNodeWithText("160").performClick()
 
-        assertEquals(AudioQuality.HIGH, chosen)
+        assertEquals(AudioQuality.Q160, chosen)
     }
 
     @Test
-    fun flacLeavesNoCeilingToChoose() {
+    fun everyQualityProfileIsOfferedForBothFormats() {
         var chosen: AudioQuality? = null
         show(
-            HomeUiState(options = DownloadOptions(format = AudioFormat.FLAC)),
+            HomeUiState(options = DownloadOptions(format = AudioFormat.M4A)),
             onQualityChange = { chosen = it },
         )
 
-        compose.onNodeWithText("Best").performClick()
+        AudioQuality.entries.forEach { quality ->
+            compose.onNodeWithText(quality.label()).assertIsDisplayed()
+        }
 
-        assertNull(chosen)
+        compose.onNodeWithText("192").performClick()
+
+        assertEquals(AudioQuality.Q192, chosen)
     }
 
     @Test
@@ -219,6 +224,7 @@ class HomeScreenTest {
                     onCancel = {},
                     onFormatChange = {},
                     onQualityChange = {},
+                    onStreamChange = {},
                     onOpenSettings = {},
                 )
             }
@@ -236,11 +242,64 @@ class HomeScreenTest {
         compose.onNodeWithText("START DOWNLOAD").assertDoesNotExist()
     }
 
+    @Test
+    fun showsTheAudioStreamsTheSourceOffers() {
+        var chosen: String? = "251"
+        show(
+            HomeUiState(preview = previewWithStreams()),
+            onStreamChange = { chosen = it },
+        )
+
+        compose.onNodeWithText("OPUS · 142 kbps").assertIsDisplayed()
+        compose.onNodeWithText("AAC · 130 kbps").performClick()
+
+        assertEquals("140", chosen)
+    }
+
+    @Test
+    fun autoLeavesTheStreamToTheEngine() {
+        var chosen: String? = "251"
+        show(
+            HomeUiState(preview = previewWithStreams(), chosenStreamId = "251"),
+            onStreamChange = { chosen = it },
+        )
+
+        compose.onNodeWithText("AUTO").performClick()
+
+        assertNull(chosen)
+    }
+
+    @Test
+    fun hidesTheStreamsWhenTheSettingIsOff() {
+        show(
+            HomeUiState(
+                preview = previewWithStreams(),
+                options = DownloadOptions(askQualityOnPaste = false),
+            ),
+        )
+
+        compose.onNodeWithText("AUTO").assertDoesNotExist()
+        compose.onNodeWithText("OPUS · 142 kbps").assertDoesNotExist()
+    }
+
+    private fun previewWithStreams() = ResolvedSource(
+        sourceId = "source-1",
+        title = "Song",
+        artist = "Artist",
+        durationMs = 222_000L,
+        thumbnailUrl = null,
+        audioStreams = listOf(
+            AudioStream("251", "opus", 142),
+            AudioStream("140", "aac", 130),
+        ),
+    )
+
     private fun show(
         state: HomeUiState,
         onPaste: () -> Unit = {},
         onFormatChange: (AudioFormat) -> Unit = {},
         onQualityChange: (AudioQuality) -> Unit = {},
+        onStreamChange: (String?) -> Unit = {},
     ) {
         compose.setContent {
             MusicLeaTheme(darkTheme = true) {
@@ -252,6 +311,7 @@ class HomeScreenTest {
                     onCancel = {},
                     onFormatChange = onFormatChange,
                     onQualityChange = onQualityChange,
+                    onStreamChange = onStreamChange,
                     onOpenSettings = {},
                 )
             }

@@ -28,6 +28,8 @@ data class HomeUiState(
     val options: DownloadOptions = DownloadOptions(),
     val preview: ResolvedSource? = null,
     val previewReading: Boolean = false,
+    /** The source stream the user pinned for the next download, or null for the best one. */
+    val chosenStreamId: String? = null,
 )
 
 class HomeViewModel(
@@ -39,6 +41,7 @@ class HomeViewModel(
     private val rejection = MutableStateFlow<String?>(null)
     private val preview = MutableStateFlow<ResolvedSource?>(null)
     private val previewReading = MutableStateFlow(false)
+    private val chosenStreamId = MutableStateFlow<String?>(null)
 
     /** The read the current link asked for, cancelled when the link changes under it. */
     private var previewJob: Job? = null
@@ -68,13 +71,14 @@ class HomeViewModel(
         )
     }
 
-    val uiState: StateFlow<HomeUiState> = combine(screen, preview, previewReading) { state, source, reading ->
-        state.copy(preview = source, previewReading = reading)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
-        initialValue = HomeUiState(options = settings.current()),
-    )
+    val uiState: StateFlow<HomeUiState> =
+        combine(screen, preview, previewReading, chosenStreamId) { state, source, reading, stream ->
+            state.copy(preview = source, previewReading = reading, chosenStreamId = stream)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
+            initialValue = HomeUiState(options = settings.current()),
+        )
 
     fun onUrlChange(value: String) {
         url.value = value
@@ -83,6 +87,8 @@ class HomeViewModel(
         // previous link is never shown under a new one while the new read is still in flight.
         preview.value = null
         previewReading.value = false
+        // The stream belonged to the previous link's format list.
+        chosenStreamId.value = null
         previewGeneration++
         previewJob?.cancel()
 
@@ -128,7 +134,7 @@ class HomeViewModel(
             return
         }
         viewModelScope.launch {
-            when (val result = repository.start(target)) {
+            when (val result = repository.start(target, chosenStreamId.value)) {
                 is StartDownload.Started -> {
                     rejection.value = null
                     // The card above and the running download card would say the same thing; the
@@ -137,6 +143,7 @@ class HomeViewModel(
                     previewJob?.cancel()
                     preview.value = null
                     previewReading.value = false
+                    chosenStreamId.value = null
                 }
 
                 is StartDownload.Rejected -> rejection.value = result.reason
@@ -150,6 +157,11 @@ class HomeViewModel(
 
     fun onQualityChange(quality: AudioQuality) {
         settings.setQuality(quality)
+    }
+
+    /** Pins the source stream the next download must use, or null to let the engine choose. */
+    fun onStreamChange(streamId: String?) {
+        chosenStreamId.value = streamId
     }
 
     /** Stops the download the screen is following, if there is one. */

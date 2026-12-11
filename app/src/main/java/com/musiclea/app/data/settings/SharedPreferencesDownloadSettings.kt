@@ -6,6 +6,9 @@ import androidx.core.content.edit
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.DuplicatePolicy
+import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.NamePattern
 import com.musiclea.app.domain.settings.DownloadSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,8 +17,9 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * Keeps the download choices in the app's own preferences.
  *
- * The values are a few words, so a preference file is enough; a database would be a heavier
- * solution for the same result.
+ * The values are a few words and flags, so a preference file is enough; a database would be a
+ * heavier solution for the same result. Every choice is written in one `update`, so the stored
+ * file and the in-memory state never disagree about what the user selected.
  */
 class SharedPreferencesDownloadSettings(
     context: Context,
@@ -30,31 +34,97 @@ class SharedPreferencesDownloadSettings(
 
     override fun current(): DownloadOptions = state.value
 
-    override fun setFormat(format: AudioFormat) {
-        preferences.edit { putString(FORMAT_KEY, format.name) }
-        state.value = read()
-    }
-
-    override fun setQuality(quality: AudioQuality) {
-        preferences.edit { putString(QUALITY_KEY, quality.name) }
+    override fun update(transform: (DownloadOptions) -> DownloadOptions) {
+        val next = transform(state.value)
+        preferences.edit {
+            putString(FORMAT_KEY, next.format.name)
+            putString(QUALITY_KEY, next.quality.name)
+            putBoolean(ASK_QUALITY_KEY, next.askQualityOnPaste)
+            putBoolean(EMBED_COVER_KEY, next.embedCover)
+            putBoolean(CROP_COVER_KEY, next.cropCover)
+            putBoolean(CLEAN_JUNK_TAGS_KEY, next.cleanJunkTags)
+            putBoolean(CLEAN_TITLE_KEY, next.cleanTitle)
+            putBoolean(CLEAN_FILE_NAME_KEY, next.cleanFileName)
+            putString(DUPLICATE_POLICY_KEY, next.duplicatePolicy.name)
+            putString(FOLDER_LAYOUT_KEY, next.folderLayout.name)
+            putString(NAME_PATTERN_KEY, next.namePattern.name)
+        }
         state.value = read()
     }
 
     /** Reads the stored choices, falling back to what this app considers the best default. */
     private fun read(): DownloadOptions {
         val fallback = DownloadOptions()
-        val format = preferences.getString(FORMAT_KEY, null)
-            ?.let { name -> AudioFormat.entries.firstOrNull { it.name == name } }
-            ?: fallback.format
-        val quality = preferences.getString(QUALITY_KEY, null)
-            ?.let { name -> AudioQuality.entries.firstOrNull { it.name == name } }
-            ?: fallback.quality
-        return DownloadOptions(format = format, quality = quality)
+        return DownloadOptions(
+            format = format(),
+            quality = quality(),
+            askQualityOnPaste = preferences.getBoolean(ASK_QUALITY_KEY, fallback.askQualityOnPaste),
+            embedCover = preferences.getBoolean(EMBED_COVER_KEY, fallback.embedCover),
+            cropCover = preferences.getBoolean(CROP_COVER_KEY, fallback.cropCover),
+            cleanJunkTags = preferences.getBoolean(CLEAN_JUNK_TAGS_KEY, fallback.cleanJunkTags),
+            cleanTitle = preferences.getBoolean(CLEAN_TITLE_KEY, fallback.cleanTitle),
+            cleanFileName = preferences.getBoolean(CLEAN_FILE_NAME_KEY, fallback.cleanFileName),
+            duplicatePolicy = duplicatePolicy(),
+            folderLayout = folderLayout(),
+            namePattern = namePattern(),
+        )
     }
+
+    /**
+     * A stored format that no longer exists migrates to the default.
+     *
+     * The app used to offer MP3 and FLAC; both were conversions of a lossy source, so a stored
+     * value for either one becomes Opus instead of silently keeping a format the picker no longer
+     * shows.
+     */
+    private fun format(): AudioFormat {
+        val stored = preferences.getString(FORMAT_KEY, null)
+        return when (stored) {
+            "MP3", "FLAC" -> AudioFormat.OPUS
+            null -> AudioFormat.OPUS
+            else -> AudioFormat.entries.firstOrNull { it.name == stored } ?: AudioFormat.OPUS
+        }
+    }
+
+    /**
+     * The old profiles migrate by meaning, not by name: Best was the source ceiling, High capped
+     * at 160 and Medium at 96.
+     */
+    private fun quality(): AudioQuality {
+        val stored = preferences.getString(QUALITY_KEY, null)
+        return when (stored) {
+            "BEST" -> AudioQuality.AUTO
+            "HIGH" -> AudioQuality.Q160
+            "MEDIUM" -> AudioQuality.Q96
+            null -> AudioQuality.AUTO
+            else -> AudioQuality.entries.firstOrNull { it.name == stored } ?: AudioQuality.AUTO
+        }
+    }
+
+    private fun duplicatePolicy(): DuplicatePolicy =
+        enumOrDefault(preferences.getString(DUPLICATE_POLICY_KEY, null), DuplicatePolicy.ASK)
+
+    private fun folderLayout(): FolderLayout =
+        enumOrDefault(preferences.getString(FOLDER_LAYOUT_KEY, null), FolderLayout.FLAT)
+
+    private fun namePattern(): NamePattern =
+        enumOrDefault(preferences.getString(NAME_PATTERN_KEY, null), NamePattern.TITLE_ARTIST)
+
+    private inline fun <reified T : Enum<T>> enumOrDefault(stored: String?, fallback: T): T =
+        enumValues<T>().firstOrNull { it.name == stored } ?: fallback
 
     private companion object {
         const val FILE_NAME = "download-settings"
         const val FORMAT_KEY = "format"
         const val QUALITY_KEY = "quality"
+        const val ASK_QUALITY_KEY = "ask_quality_on_paste"
+        const val EMBED_COVER_KEY = "embed_cover"
+        const val CROP_COVER_KEY = "crop_cover"
+        const val CLEAN_JUNK_TAGS_KEY = "clean_junk_tags"
+        const val CLEAN_TITLE_KEY = "clean_title"
+        const val CLEAN_FILE_NAME_KEY = "clean_file_name"
+        const val DUPLICATE_POLICY_KEY = "duplicate_policy"
+        const val FOLDER_LAYOUT_KEY = "folder_layout"
+        const val NAME_PATTERN_KEY = "name_pattern"
     }
 }

@@ -55,7 +55,7 @@ class OfflineDownloadRepository(
         return engine.resolve(target)
     }
 
-    override suspend fun start(url: String): StartDownload {
+    override suspend fun start(url: String, sourceStreamId: String?): StartDownload {
         val target = url.trim()
         if (!isSupportedUrl(target)) {
             return StartDownload.Rejected("That does not look like a link")
@@ -85,7 +85,7 @@ class OfflineDownloadRepository(
                 createdAt = System.currentTimeMillis(),
             ),
         )
-        val job = applicationScope.scope.launch { run(id, target) }
+        val job = applicationScope.scope.launch { run(id, target, sourceStreamId) }
         jobs[id] = job
         job.invokeOnCompletion { jobs.remove(id) }
         return StartDownload.Started(id)
@@ -114,7 +114,7 @@ class OfflineDownloadRepository(
             errorMessage = INTERRUPTED_MESSAGE,
         )
 
-    private suspend fun run(id: String, url: String) {
+    private suspend fun run(id: String, url: String, sourceStreamId: String?) {
         try {
             val resolved = engine.resolve(url)
             val queued = downloadDao.findById(id) ?: return
@@ -133,8 +133,11 @@ class OfflineDownloadRepository(
             var keepStaging = false
             try {
                 // The choices are read when the attempt starts, so changing them later applies to
-                // the next download instead of rewriting one already in flight.
-                val downloaded = engine.download(url, directory, settings.current(), id) { fraction ->
+                // the next download instead of rewriting one already in flight. The stream the
+                // preview pinned belongs to this attempt alone, so it rides along instead of
+                // being stored.
+                val options = settings.current().copy(sourceStreamId = sourceStreamId)
+                val downloaded = engine.download(url, directory, options, id) { fraction ->
                     progress.update { it + (id to fraction) }
                 }
 

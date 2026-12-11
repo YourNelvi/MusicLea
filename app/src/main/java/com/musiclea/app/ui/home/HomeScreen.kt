@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,9 +55,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.AudioStream
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.ResolvedSource
-import com.musiclea.app.domain.engine.acceptsQuality
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.ui.components.DownloadArtwork
@@ -86,6 +88,7 @@ fun HomeRoute(
         onCancel = viewModel::onCancel,
         onFormatChange = viewModel::onFormatChange,
         onQualityChange = viewModel::onQualityChange,
+        onStreamChange = viewModel::onStreamChange,
         onOpenSettings = onOpenSettings,
         modifier = modifier,
     )
@@ -110,6 +113,7 @@ fun HomeScreen(
     onCancel: () -> Unit,
     onFormatChange: (AudioFormat) -> Unit,
     onQualityChange: (AudioQuality) -> Unit,
+    onStreamChange: (String?) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -160,6 +164,7 @@ fun HomeScreen(
                 onDownload = onDownload,
                 onFormatChange = onFormatChange,
                 onQualityChange = onQualityChange,
+                onStreamChange = onStreamChange,
             )
 
             HomeMode.VIDEO -> VideoPlaceholder()
@@ -257,6 +262,7 @@ private fun AudioCommandCenter(
     onDownload: () -> Unit,
     onFormatChange: (AudioFormat) -> Unit,
     onQualityChange: (AudioQuality) -> Unit,
+    onStreamChange: (String?) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         UrlConsole(
@@ -286,6 +292,14 @@ private fun AudioCommandCenter(
 
         state.preview?.let { source ->
             TrackPreviewCard(source = source)
+            if (state.options.askQualityOnPaste && source.audioStreams.isNotEmpty()) {
+                SourceQualityChooser(
+                    streams = source.audioStreams,
+                    format = state.options.format,
+                    selectedId = state.chosenStreamId,
+                    onSelect = onStreamChange,
+                )
+            }
         }
 
         FormatGrid(
@@ -434,10 +448,10 @@ private fun UrlConsole(
 }
 
 /**
- * The four containers the engine can actually produce, as a two-by-two grid.
+ * The two containers the engine can actually produce.
  *
- * The subtitle says what each one costs, because the grid would otherwise suggest four equal
- * choices: two keep the source audio and two rebuild it.
+ * The subtitle says what each one is, because neither is a conversion: both keep the source audio
+ * and only change the wrapper it travels in.
  */
 @Composable
 private fun FormatGrid(
@@ -499,24 +513,21 @@ private fun FormatTile(
 /**
  * The ceiling on what the source is allowed to send.
  *
- * FLAC keeps every sample, so a bitrate ceiling has nothing to act on: the row is drawn but
- * disabled instead of hidden, because hiding it would move the button under the thumb.
+ * Every profile applies to every format, so the row is never disabled. The labels are numbers,
+ * not promises: a target above the source ceiling keeps the source instead of encoding up to it.
  */
 @Composable
 private fun QualityRow(
     options: DownloadOptions,
     onSelect: (AudioQuality) -> Unit,
 ) {
-    val enabled = options.format.acceptsQuality
-
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AudioQuality.entries.forEach { quality ->
-            val selected = enabled && quality == options.quality
+            val selected = quality == options.quality
 
             GlassContainer(
                 modifier = Modifier.selectable(
                     selected = selected,
-                    enabled = enabled,
                     role = Role.RadioButton,
                     onClick = { onSelect(quality) },
                 ),
@@ -527,10 +538,10 @@ private fun QualityRow(
                 Text(
                     text = quality.label(),
                     style = MaterialTheme.typography.labelLarge,
-                    color = when {
-                        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                        selected -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     },
                 )
             }
@@ -541,8 +552,103 @@ private fun QualityRow(
 private fun AudioFormat.technical(): String = when (this) {
     AudioFormat.OPUS -> "OGG · NATIVE"
     AudioFormat.M4A -> "AAC · NATIVE"
-    AudioFormat.MP3 -> "MPEG · CONVERTED"
-    AudioFormat.FLAC -> "LOSSLESS · CONVERTED"
+}
+
+/**
+ * The audio the source reports for this link, offered before anything is downloaded.
+ *
+ * The link was already read to draw the card, so the streams cost nothing extra: they are the
+ * same answer the download would use. Picking one pins the exact stream; AUTO leaves the choice to
+ * the engine and is the default, because the source usually offers one stream per codec and the
+ * app already prefers the matching one.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SourceQualityChooser(
+    streams: List<AudioStream>,
+    format: AudioFormat,
+    selectedId: String?,
+    onSelect: (String?) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "SOURCE QUALITY",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StreamChoice(
+                label = "AUTO",
+                selected = selectedId == null,
+                onClick = { onSelect(null) },
+            )
+            streams.forEach { stream ->
+                StreamChoice(
+                    label = stream.label(),
+                    selected = stream.formatId == selectedId,
+                    onClick = { onSelect(stream.formatId) },
+                )
+            }
+        }
+        Text(
+            text = streams.planNote(format, selectedId),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun StreamChoice(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    GlassContainer(
+        modifier = Modifier.selectable(
+            selected = selected,
+            role = Role.RadioButton,
+            onClick = onClick,
+        ),
+        shape = GlassLabelShape,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
+        selected = selected,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+    }
+}
+
+/** A stream as a short label: the codec, and what the source says it carries. */
+private fun AudioStream.label(): String =
+    bitrateKbps?.let { "${codec.uppercase()} · $it kbps" } ?: codec.uppercase()
+
+/**
+ * What the chosen stream will cost.
+ *
+ * Pinning a stream is not the same as asking for a container: the file is only copied when the
+ * codec already matches the format, and re-encoded otherwise. Saying which one will happen is the
+ * difference between a choice and a surprise.
+ */
+private fun List<AudioStream>.planNote(format: AudioFormat, selectedId: String?): String {
+    val chosen = firstOrNull { it.formatId == selectedId }
+        ?: return "The app copies the best audio stream the source offers."
+    val copied = when (format) {
+        AudioFormat.OPUS -> chosen.codec == "opus"
+        AudioFormat.M4A -> chosen.codec == "aac"
+    }
+    return if (copied) {
+        "Copied from the source without re-encoding."
+    } else {
+        "The source stream is ${chosen.codec.uppercase()}; the file is re-encoded to ${format.label()}."
+    }
 }
 
 /**
@@ -701,6 +807,7 @@ private fun HomeScreenPreview() {
             onCancel = {},
             onFormatChange = {},
             onQualityChange = {},
+            onStreamChange = {},
             onOpenSettings = {},
         )
     }

@@ -74,7 +74,7 @@ class RealDownloadDeviceTest {
             engine.download(
                 url = url,
                 destination = directory,
-                options = DownloadOptions(format = AudioFormat.OPUS, quality = AudioQuality.BEST),
+                options = DownloadOptions(format = AudioFormat.OPUS, quality = AudioQuality.AUTO),
                 processId = "real-download-test",
             ) { progress.add(it) }
         }
@@ -145,7 +145,7 @@ class RealDownloadDeviceTest {
             engine.download(
                 url = url,
                 destination = directory,
-                options = DownloadOptions(format = AudioFormat.M4A, quality = AudioQuality.BEST),
+                options = DownloadOptions(format = AudioFormat.M4A, quality = AudioQuality.AUTO),
                 processId = "real-download-m4a-test",
             ) { }
         }

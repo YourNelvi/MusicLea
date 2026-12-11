@@ -2,6 +2,7 @@ package com.musiclea.app.ui.home
 
 import com.musiclea.app.data.download.FakeDownloadRepository
 import com.musiclea.app.data.settings.FakeDownloadSettings
+import com.musiclea.app.domain.engine.AudioStream
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.repository.StartDownload
 import kotlinx.coroutines.CompletableDeferred
@@ -203,6 +204,41 @@ class HomeViewModelTest {
         assertFalse(viewModel.uiState.value.previewReading)
         assertFalse("the hint flashed for a fast read", states.any { it.previewReading })
         assertEquals("Song", viewModel.uiState.value.preview?.title)
+    }
+
+    @Test
+    fun `a stream pinned in the preview is what the download asks for`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.source = ResolvedSource(
+            sourceId = "source-1",
+            title = "Song",
+            artist = "Artist",
+            durationMs = 222_000L,
+            thumbnailUrl = null,
+            audioStreams = listOf(AudioStream("251", "opus", 142)),
+        )
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+
+        viewModel.onStreamChange("251")
+        viewModel.onDownload()
+        advanceUntilIdle()
+
+        assertEquals("251", repository.requestedStreamId)
+    }
+
+    @Test
+    fun `editing the link drops the stream pinned for the old one`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+
+        viewModel.onStreamChange("251")
+        viewModel.onUrlChange(LINK_TWO)
+
+        assertNull(viewModel.uiState.value.chosenStreamId)
     }
 
     /** The state only flows while something watches it, so reading it once is not enough. */

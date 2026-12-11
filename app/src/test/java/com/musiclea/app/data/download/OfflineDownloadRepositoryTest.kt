@@ -202,15 +202,15 @@ class OfflineDownloadRepositoryTest {
 
     @Test
     fun `the download uses the choices in force when it starts`() = runTest {
-        settings.setFormat(AudioFormat.FLAC)
-        settings.setQuality(AudioQuality.HIGH)
+        settings.setFormat(AudioFormat.M4A)
+        settings.setQuality(AudioQuality.Q128)
         val repository = repository()
 
         repository.start("https://example.com/song")
         advanceUntilIdle()
 
         assertEquals(
-            DownloadOptions(format = AudioFormat.FLAC, quality = AudioQuality.HIGH),
+            DownloadOptions(format = AudioFormat.M4A, quality = AudioQuality.Q128),
             engine.requestedOptions,
         )
     }

@@ -47,11 +47,11 @@ class SettingsViewModelTest {
         val viewModel = SettingsViewModel(engine, settings, cookies)
         val states = observe(viewModel)
 
-        viewModel.onFormatChange(AudioFormat.FLAC)
+        viewModel.onFormatChange(AudioFormat.M4A)
         advanceUntilIdle()
 
-        assertEquals(AudioFormat.FLAC, settings.current().format)
-        assertEquals(AudioFormat.FLAC, states.last().downloadOptions.format)
+        assertEquals(AudioFormat.M4A, settings.current().format)
+        assertEquals(AudioFormat.M4A, states.last().downloadOptions.format)
     }
 
     @Test

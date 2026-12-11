@@ -1,5 +1,6 @@
 package com.musiclea.app.data.engine
 
+import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.DownloadOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -181,6 +182,73 @@ class YtDlpDownloadEngineTest {
 
         assertTrue(output.startsWith(destination.absolutePath))
         assertTrue(output.endsWith("%(id)s.%(ext)s"))
+    }
+
+    @Test
+    fun `the preview offers only the audio-only streams, best first`() {
+        val streams = buildAudioStreams(
+            listOf(
+                RawFormat("137", videoCodec = "avc1.640028", audioCodec = "none", bitrateKbps = 4000),
+                RawFormat("251", videoCodec = "none", audioCodec = "opus", bitrateKbps = 142),
+                RawFormat("140", videoCodec = "none", audioCodec = "mp4a.40.2", bitrateKbps = 130),
+                RawFormat("250", videoCodec = "none", audioCodec = "opus", bitrateKbps = 70),
+                RawFormat("18", videoCodec = "avc1.42001E", audioCodec = "mp4a.40.2", bitrateKbps = 96),
+            ),
+        )
+
+        assertEquals(listOf("251", "140", "250"), streams.map { it.formatId })
+        assertEquals(listOf("opus", "aac", "opus"), streams.map { it.codec })
+        assertEquals(listOf(142, 130, 70), streams.map { it.bitrateKbps })
+    }
+
+    @Test
+    fun `the same codec at the same bitrate is one choice`() {
+        val streams = buildAudioStreams(
+            listOf(
+                RawFormat("251", videoCodec = "none", audioCodec = "opus", bitrateKbps = 142),
+                RawFormat("999", videoCodec = "none", audioCodec = "opus", bitrateKbps = 142),
+            ),
+        )
+
+        assertEquals(1, streams.size)
+    }
+
+    @Test
+    fun `a stream that declares no bitrate is not shown as zero`() {
+        val streams = buildAudioStreams(
+            listOf(RawFormat("251", videoCodec = "none", audioCodec = "opus", bitrateKbps = 0)),
+        )
+
+        assertNull(streams.single().bitrateKbps)
+    }
+
+    @Test
+    fun `a source that reports no formats leaves no stream to pick`() {
+        assertTrue(buildAudioStreams(null).isEmpty())
+        assertTrue(buildResolvedSource(
+            id = "abc",
+            displayId = null,
+            title = "Song",
+            fullTitle = null,
+            uploader = null,
+            durationSeconds = 0,
+            thumbnail = null,
+            fallbackUrl = "https://example.com/watch",
+        ).audioStreams.isEmpty())
+    }
+
+    @Test
+    fun `the pinned stream reaches the format expression`() {
+        val plan = audioPlan(DownloadOptions(format = AudioFormat.OPUS, sourceStreamId = "251"))
+
+        assertEquals("251/bestaudio[acodec^=opus]/bestaudio/best", plan.formatSelector)
+    }
+
+    @Test
+    fun `a blank pinned stream falls back to the codec preference`() {
+        val plan = audioPlan(DownloadOptions(format = AudioFormat.M4A, sourceStreamId = "  "))
+
+        assertEquals("bestaudio[acodec^=mp4a]/bestaudio/best", plan.formatSelector)
     }
 
     private fun createTempDirectory(): File =

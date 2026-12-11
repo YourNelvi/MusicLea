@@ -52,6 +52,9 @@ class FakeDownloadRepository : DownloadRepository {
 
     var startResult: StartDownload = StartDownload.Started("download-1")
 
+    /** The stream the last [start] pinned, so a test can check what the screen asked for. */
+    var requestedStreamId: String? = null
+
     override fun observeDownloads(): Flow<List<Download>> = downloads
 
     override fun observeProgress(): Flow<Map<String, Float>> = progress
@@ -67,7 +70,10 @@ class FakeDownloadRepository : DownloadRepository {
         return url.takeIf { it.startsWith("https://", ignoreCase = true) }?.let { answered }
     }
 
-    override suspend fun start(url: String): StartDownload = startResult
+    override suspend fun start(url: String, sourceStreamId: String?): StartDownload {
+        requestedStreamId = sourceStreamId
+        return startResult
+    }
 
     override fun cancel(id: String) = Unit
 

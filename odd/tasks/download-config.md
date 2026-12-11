@@ -1,0 +1,69 @@
+# MusicLea — Download configuration (yt2 parity)
+
+Objective: bring the download pipeline to parity with the user's `yt2.bat` decisions, add the app-update system, and expose every control in Settings.
+Branch: `feat/download-options` (HEAD `10b47c9`, 17 ahead of origin) · Delivery: GitHub Releases only · Test runner: `.\gradlew.bat :app:testDebugUnitTest` · Build: `.\gradlew.bat :app:assembleDebug` · Instrumented: `.\gradlew.bat :app:connectedDebugAndroidTest`
+
+## Specs
+
+**S1 — Visible formats.** The picker offers Opus and M4A only. The user chose "B" ("Opus y M4A (los nativos, sin recodificar)"). MP3, FLAC and WAV are not offered (5.1 B, 5.2 A). A stored MP3/FLAC value migrates to the default Opus.
+
+**S2 — Quality ladder.** Profiles are `Auto`, `96`, `128`, `160`, `192`, in that order, with 192 as the maximum; the user wrote "deberia tener este orden, 92, 128, 160, y 192. que el ultimo vendria siendo el maximo" (92 read as 96, the existing medium tier). `Auto` and every target copy the source stream when the codec matches and never upscale: if the source ceiling is below the target, the source is kept and the app states it (4.2 A, 4.3 A).
+
+**S3 — Quality on paste.** A setting decides whether, after the link resolves, the app lists the available audio streams (codec and declared bitrate) so the user picks one before downloading. The user asked "coloca en la configuracion si quiere que le pregunte cuando no mas coloque el link, en que calidad esta disponible para que comience la descarga" (4.1).
+
+**S4 — No size estimate.** The pre-download size table is not shown (4.4 A).
+
+**S5 — Duplicates.** A download is a duplicate when the YouTube video id matches OR the title and artist match; the user chose "C" for both criteria. The app asks before downloading again, and when the user confirms it asks once more: replace the existing file or keep both (3.3 C, 3.4 C). A Settings policy covers the automatic modes (10.1 c).
+
+**S6 — Track number.** The track number tag is written when the source provides it and, for playlists, from `playlist_index`; the user wrote "B, para que siempre este presente en las playlist" (3.2 B).
+
+**S7 — Playlists.** Playlist-shaped links download every entry, each published as its own row with its track number; a `watch?v=` link stays single even when it carries a `list` parameter. The user chose "B, quiero que tenga el numero de la pista asi como la de yt music" (8.3 B).
+
+**S8 — Cover.** Embedded, cropped 1:1 (720x720 accepted, catalog covers out of scope). After the download the app verifies that the picture is embedded and warns when it is not (6.1 A, 6.2 A, 6.3 A).
+
+**S9 — Junk tags.** `genre`, `synopsis`, `purl` and `comment` are removed from the published file; the user chose "B". Proven reachable with the Metadata postprocessor: `--ppa "Metadata+ffmpeg_o:-metadata genre= -metadata synopsis= -metadata purl= -metadata comment="` (7.1 B).
+
+**S10 — Title cleanup.** The title tag is cleaned by default; the file name is not; both are Settings options. The user wrote "por defecto que limpie el tag, pero que tambien tenga una opcion en la configuracion" (7.2).
+
+**S11 — Album and date.** Album and date keep the YouTube Music values, including the date, which the user wants for Poweramp categorization ("aqui si quiero que quede registrado la fecha en los meta data") (7.3).
+
+**S12 — Folders.** Flat `Music/MusicLea/` by default, with Settings options for artist, artist/album and playlist. The user wrote "ok por defecto dejala plana, pero coloca una opcion en los ajustes que tenga las otras 3 opciones" (8.1).
+
+**S13 — File name.** `Title - Artist.ext` by default, with the other patterns available as an option (8.2 A).
+
+**S14 — Retry.** A failed attempt is retried once; if it fails again the staging is cleaned and the error is shown. The user wrote "que reintente una vez, y si no que limpie y muestre el error" (9.1).
+
+**S15 — Settings surface.** Every control is exposed: format, quality, ask-on-paste, cover on/off and crop, duplicate policy, tag cleanup, title cleanup, folder layout and name pattern. The user chose "f y despues vamos probando con que nos quedamos" (10.1 f).
+
+**S16 — App self-update.** Port the Dolita updater: check `https://api.github.com/repos/<owner>/<repo>/releases/latest`, compare semver with `BuildConfig.VERSION_NAME`, show an in-app notice with release notes and APK size, download only when the release publishes a SHA-256 digest, verify it, and hand the APK to the system installer. Settings exposes the check interval (daily, weekly, manual) and a manual check. The user wrote "quiero que copies el que se pueda actualizar directamente en la aplicacion igual que ella. con una notificacion dentro de la app" and linked `https://github.com/YourNelvi/Dolita`.
+
+**S17 — QuickJS.** No app change: the bundled wrapper already injects `--js-runtimes quickjs:<nativeLibraryDir>/libqjs.so` on every request (verified in the 0.18.1 bytecode). The measurement asked for in 3.1 A is the one already recorded: identical format lists with node, deno and no runtime on the desktop, so there is nothing to toggle.
+
+## Tasks
+
+| ID | Spec | Route | Status |
+| --- | --- | --- | --- |
+| T1 | S1, S2, S15 - settings model, quality ladder and format list | inline | pending |
+| T2 | S3 - preview exposes available audio streams and the picker | inline | pending |
+| T3 | S5 - duplicate detection and the two-step prompt | inline | pending |
+| T4 | S9, S10, S11 - metadata cleanup and title cleaning flags | inline | pending |
+| T5 | S8 - cover verification after download | inline | pending |
+| T6 | S12, S13, S6 - folder layout, name pattern and track number | inline | pending |
+| T7 | S7 - playlist downloads | delegated | pending |
+| T8 | S14 - retry once | inline | pending |
+| T9 | S16 - app self-update | inline | pending |
+| T10 | S15 - Settings screen sections | inline | pending |
+| T11 | S1-S15 - device verification (announce before starting) | delegated | pending |
+
+## Log
+
+**L1 - 2026-12-11** - User request verbatim: "ya esta listo el archivo .md para que comiences con todo y al final me digas para las pruebas cuando vayas a hacer lo de la parte final que me pusiste en notas libres me avisas por favor". The answers live in `formulario_configuracion.md` (untracked, never committed). All 29 fields answered; closed sections confirmed.
+
+**L2 - 2026-12-11** - Technical findings before the first source write:
+- `com.yausername.youtubedl_android.YoutubeDL` injects `--js-runtimes quickjs:<libqjs.so>` and `--ffmpeg-location <ffmpeg dir>` into every request (AAR bytecode, 0.18.1). QuickJS is already on; S17 records it.
+- The yt-dlp Metadata postprocessor accepts `-metadata genre=` / `synopsis=` / `purl=` / `comment=` appended through `--ppa`; a desktop run produced a file with title, date, artist and album only, cover intact. This removes the need for mutagen or a Python tag step.
+- ffmpeg cannot remux an Ogg/Opus attached picture (both copy and JPG give "Unsupported codec id in stream 1"), so a post-download ffmpeg rewrite is not a route. M4A remux works, but is unnecessary now.
+- No FFmpeg/FFprobe execution API exists in the wrapper; the only reachable path is yt-dlp postprocessors. Cover verification therefore uses Android `MediaMetadataRetriever`.
+- Dolita's updater: `UpdateChecker` (GitHub latest release, semver), `UpdatePreferences` (daily/weekly/manual), `ApkDownloader` (streaming SHA-256 verify, delete on mismatch), `ApkInstaller` (`FileProvider` + `canRequestPackageInstalls`), `UpdateDialog` (notes, size, progress), manifest `REQUEST_INSTALL_PACKAGES` and a `files-path updates/` provider. MusicLea already has OkHttp 5.5.1 in the catalog and `versionName = "1.0"`.
+- Assumption recorded: 92 in 4.1 read as 96.
+- Working tree: `documentacion_yt2.md`, `formulario_configuracion.md`, the session dump and the generated image stay untracked.

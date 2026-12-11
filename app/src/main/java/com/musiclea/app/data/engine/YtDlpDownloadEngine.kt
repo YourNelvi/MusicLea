@@ -1,6 +1,7 @@
 package com.musiclea.app.data.engine
 
 import android.content.Context
+import com.musiclea.app.domain.engine.AudioStream
 import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.engine.DownloadEngineException
@@ -11,6 +12,7 @@ import com.musiclea.app.domain.engine.ResolvedSource
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import com.yausername.youtubedl_android.mapper.VideoFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,6 +62,7 @@ class YtDlpDownloadEngine(
                 uploader = info.uploader,
                 durationSeconds = info.duration,
                 thumbnail = info.thumbnail,
+                formats = info.formats.toRawFormats(),
                 fallbackUrl = url,
             )
         }
@@ -253,6 +256,7 @@ internal fun buildResolvedSource(
     uploader: String?,
     durationSeconds: Int,
     thumbnail: String?,
+    formats: List<RawFormat>? = null,
     fallbackUrl: String,
 ): ResolvedSource = ResolvedSource(
     sourceId = id?.takeIf { it.isNotBlank() }
@@ -264,7 +268,65 @@ internal fun buildResolvedSource(
     artist = uploader?.takeIf { it.isNotBlank() },
     durationMs = durationSeconds.takeIf { it > 0 }?.toLong()?.times(MILLIS_PER_SECOND),
     thumbnailUrl = thumbnail?.takeIf { it.isNotBlank() },
+    audioStreams = buildAudioStreams(formats),
 )
+
+/**
+ * One format as the engine reported it, cut down to the fields a picker needs.
+ *
+ * The engine's own format type is filled by the JSON mapper and cannot be built by hand, so the
+ * choice is made over this shape and the mapper's answer is reduced to it before that.
+ */
+internal data class RawFormat(
+    val formatId: String?,
+    val videoCodec: String?,
+    val audioCodec: String?,
+    val bitrateKbps: Int,
+)
+
+/**
+ * The audio the source can send, best first.
+ *
+ * Only streams that carry no video are kept: a muxed format would be downloaded whole and then
+ * torn apart again by the extractor. Streams that report the same codec and bitrate are the same
+ * choice to a user, so only the first of each survives.
+ */
+internal fun buildAudioStreams(formats: List<RawFormat>?): List<AudioStream> =
+    formats.orEmpty()
+        .filter { format ->
+            format.videoCodec.equals(NO_VIDEO, ignoreCase = true) &&
+                !format.audioCodec.isNullOrBlank() &&
+                !format.audioCodec.equals(NO_VIDEO, ignoreCase = true)
+        }
+        .mapNotNull { format ->
+            val id = format.formatId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            AudioStream(
+                formatId = id,
+                codec = codecName(format.audioCodec.orEmpty()),
+                bitrateKbps = format.bitrateKbps.takeIf { it > 0 },
+            )
+        }
+        .distinctBy { it.codec to it.bitrateKbps }
+        .sortedByDescending { it.bitrateKbps ?: 0 }
+
+/** Reduces the mapper's format list to the shape the choice is made over. */
+internal fun List<VideoFormat>?.toRawFormats(): List<RawFormat> = orEmpty().map { format ->
+    RawFormat(
+        formatId = format.formatId,
+        videoCodec = format.vcodec,
+        audioCodec = format.acodec,
+        bitrateKbps = format.abr,
+    )
+}
+
+/** The codec as a person names it, not as the source's MIME-ish string spells it. */
+private fun codecName(acodec: String): String = when {
+    acodec.startsWith("opus", ignoreCase = true) -> "opus"
+    acodec.startsWith("mp4a", ignoreCase = true) -> "aac"
+    acodec.startsWith("vorbis", ignoreCase = true) -> "vorbis"
+    acodec.startsWith("mp3", ignoreCase = true) -> "mp3"
+    else -> acodec.substringBefore('.').lowercase()
+}
 
 /**
  * Picks the audio file the download left behind.
@@ -311,6 +373,7 @@ internal fun describeUpdateFailure(error: Throwable): String {
 }
 
 private const val PERCENT = 100f
+private const val NO_VIDEO = "none"
 private const val MILLIS_PER_SECOND = 1000L
 private const val PART_SUFFIX = ".part"
 private const val YTDL_TEMP_MARKER = ".ytdl"

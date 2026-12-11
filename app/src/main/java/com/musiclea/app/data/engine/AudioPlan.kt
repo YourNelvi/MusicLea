@@ -27,66 +27,52 @@ internal data class AudioPlan(
 /**
  * Chooses the request for a format and a quality.
  *
- * M4A and Opus exist in the sources themselves, so the file is usually copied into its container
- * rather than re-encoded: the extractor remuxes when the codec already matches. MP3 and FLAC do
- * not exist in the sources, so they are produced by converting the source audio, and a converted
- * file can never hold more than the original did.
+ * Both formats exist in the sources themselves, so the file is usually copied into its container
+ * rather than re-encoded: the extractor remuxes when the codec already matches.
  *
- * Every one of those containers can carry the artwork: the Python runtime ships mutagen, which
- * writes the Ogg Opus picture tag, so no format loses the cover while another keeps it.
+ * The source is the ceiling. The source never sends more than about 142 kbps of Opus or 130 kbps
+ * of AAC, so the two highest profiles copy the stream instead of encoding up to a bitrate the
+ * source cannot fill. Only 96 and 128 ask the encoder for less than the source usually has.
  */
 internal fun audioPlan(options: DownloadOptions): AudioPlan =
     when (options.format) {
         AudioFormat.OPUS -> AudioPlan(
-            formatSelector = nativeSelector(codec = "opus", ceilingKbps = ceilingOf(options.quality)),
+            formatSelector = selector(options, codec = "opus"),
             container = "opus",
-            containerQuality = lossyQuality(options.quality),
-            embedsCoverArt = true,
+            containerQuality = qualityFlag(options.quality),
+            embedsCoverArt = options.embedCover,
         )
 
         AudioFormat.M4A -> AudioPlan(
-            formatSelector = nativeSelector(codec = "mp4a", ceilingKbps = ceilingOf(options.quality)),
+            formatSelector = selector(options, codec = "mp4a"),
             container = "m4a",
-            containerQuality = lossyQuality(options.quality),
-            embedsCoverArt = true,
-        )
-
-        AudioFormat.MP3 -> AudioPlan(
-            formatSelector = ANY_AUDIO,
-            container = "mp3",
-            containerQuality = lossyQuality(options.quality),
-            embedsCoverArt = true,
-        )
-
-        AudioFormat.FLAC -> AudioPlan(
-            formatSelector = ANY_AUDIO,
-            // Lossless has no bitrate to ask for: the quality choice does not apply.
-            container = "flac",
-            containerQuality = "0",
-            embedsCoverArt = true,
+            containerQuality = qualityFlag(options.quality),
+            embedsCoverArt = options.embedCover,
         )
     }
 
-/** A preference for one codec that still yields a file when the source does not offer it. */
-private fun nativeSelector(codec: String, ceilingKbps: Int?): String {
-    val preferred = when (ceilingKbps) {
-        null -> "bestaudio[acodec^=$codec]"
-        else -> "bestaudio[acodec^=$codec][abr<=$ceilingKbps]"
-    }
-    return "$preferred/$ANY_AUDIO"
+/**
+ * The stream the request asks for.
+ *
+ * A stream the user pinned wins, with the codec preference as its fallback: a format id can
+ * disappear between the preview and the download, and a download that cannot use the pinned
+ * stream should still produce the file instead of failing over a menu that changed.
+ */
+private fun selector(options: DownloadOptions, codec: String): String {
+    val preferred = options.sourceStreamId?.takeIf { it.isNotBlank() } ?: return "bestaudio[acodec^=$codec]/$ANY_AUDIO"
+    return "$preferred/bestaudio[acodec^=$codec]/$ANY_AUDIO"
 }
 
-private fun ceilingOf(quality: AudioQuality): Int? = when (quality) {
-    AudioQuality.BEST -> null
-    AudioQuality.HIGH -> 160
-    AudioQuality.MEDIUM -> 96
-}
-
-private fun lossyQuality(quality: AudioQuality): String = when (quality) {
-    // yt-dlp reads 0 as "the best the encoder can do".
-    AudioQuality.BEST -> "0"
-    AudioQuality.HIGH -> "160K"
-    AudioQuality.MEDIUM -> "96K"
+/**
+ * The value handed to `--audio-quality`.
+ *
+ * `0` means "copy whatever the source sent", which is the honest answer for every profile at or
+ * above the source ceiling. A lower profile asks the encoder for a real, smaller bitrate.
+ */
+private fun qualityFlag(quality: AudioQuality): String = when (quality) {
+    AudioQuality.AUTO, AudioQuality.Q160, AudioQuality.Q192 -> "0"
+    AudioQuality.Q96 -> "96K"
+    AudioQuality.Q128 -> "128K"
 }
 
 private const val ANY_AUDIO = "bestaudio/best"

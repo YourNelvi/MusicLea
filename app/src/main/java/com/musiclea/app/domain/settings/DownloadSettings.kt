@@ -12,7 +12,14 @@ interface DownloadSettings {
     /** The choices in force right now, for work that is about to start. */
     fun current(): DownloadOptions
 
-    fun setFormat(format: AudioFormat)
+    /** Replaces the whole set of choices in one write. */
+    fun update(transform: (DownloadOptions) -> DownloadOptions)
 
-    fun setQuality(quality: AudioQuality)
+    fun setFormat(format: AudioFormat) {
+        update { it.copy(format = format) }
+    }
+
+    fun setQuality(quality: AudioQuality) {
+        update { it.copy(quality = quality) }
+    }
 }

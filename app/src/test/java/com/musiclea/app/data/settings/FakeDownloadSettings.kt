@@ -1,7 +1,5 @@
 package com.musiclea.app.data.settings
 
-import com.musiclea.app.domain.engine.AudioFormat
-import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.settings.DownloadSettings
 import kotlinx.coroutines.flow.Flow
@@ -19,11 +17,7 @@ class FakeDownloadSettings(
 
     override fun current(): DownloadOptions = state.value
 
-    override fun setFormat(format: AudioFormat) {
-        state.value = state.value.copy(format = format)
-    }
-
-    override fun setQuality(quality: AudioQuality) {
-        state.value = state.value.copy(quality = quality)
+    override fun update(transform: (DownloadOptions) -> DownloadOptions) {
+        state.value = transform(state.value)
     }
 }

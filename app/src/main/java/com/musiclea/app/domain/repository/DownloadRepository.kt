@@ -33,10 +33,12 @@ interface DownloadRepository {
     /**
      * Starts a download.
      *
+     * @param sourceStreamId the source stream the user pinned in the preview, or null to let the
+     *   engine choose the best one the format accepts.
      * @return [StartDownload.Started] when the attempt was accepted, [StartDownload.Rejected]
      *   with the reason when it was not.
      */
-    suspend fun start(url: String): StartDownload
+    suspend fun start(url: String, sourceStreamId: String? = null): StartDownload
 
     /** Stops the attempt running under [id]. */
     fun cancel(id: String)
