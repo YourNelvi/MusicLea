@@ -5,15 +5,20 @@ import com.musiclea.app.data.local.DownloadEntity
 import com.musiclea.app.di.ApplicationScope
 import com.musiclea.app.di.DownloadRoot
 import com.musiclea.app.domain.engine.DownloadEngine
+import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.publish.MediaPublisher
 import com.musiclea.app.domain.publish.PublishMetadata
 import com.musiclea.app.domain.repository.DownloadRepository
+import com.musiclea.app.domain.repository.DuplicateDecision
+import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.domain.repository.StartDownload
 import com.musiclea.app.domain.settings.DownloadSettings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +48,10 @@ class OfflineDownloadRepository(
 
     private val progress = MutableStateFlow<Map<String, Float>>(emptyMap())
     private val jobs = ConcurrentHashMap<String, Job>()
+
+    /** The questions waiting for an answer, and the signal each attempt is held on. */
+    private val decisions = MutableStateFlow<List<DuplicateDecision>>(emptyList())
+    private val decisionSignals = ConcurrentHashMap<String, CompletableDeferred<DuplicateResolution>>()
 
     override fun observeDownloads(): Flow<List<Download>> =
         downloadDao.observeAll().map { entities -> entities.map(DownloadEntity::toDomain) }
@@ -107,6 +116,12 @@ class OfflineDownloadRepository(
         }
     }
 
+    override fun observeDecisions(): Flow<List<DuplicateDecision>> = decisions
+
+    override fun resolveDuplicate(id: String, resolution: DuplicateResolution) {
+        decisionSignals.remove(id)?.complete(resolution)
+    }
+
     override suspend fun recoverInterrupted(): Int =
         downloadDao.failAllInStates(
             fromStates = ACTIVE_STATES,
@@ -117,6 +132,12 @@ class OfflineDownloadRepository(
     private suspend fun run(id: String, url: String, sourceStreamId: String?) {
         try {
             val resolved = engine.resolve(url)
+            // The choices are read when the attempt starts, so changing them later applies to
+            // the next download instead of rewriting one already in flight. The stream the
+            // preview pinned belongs to this attempt alone, so it rides along instead of
+            // being stored.
+            val options = settings.current().copy(sourceStreamId = sourceStreamId)
+            if (!settleDuplicate(id, resolved, options)) return
             val queued = downloadDao.findById(id) ?: return
             downloadDao.upsert(
                 queued.copy(
@@ -132,11 +153,6 @@ class OfflineDownloadRepository(
             val directory = File(downloadRoot.directory, id)
             var keepStaging = false
             try {
-                // The choices are read when the attempt starts, so changing them later applies to
-                // the next download instead of rewriting one already in flight. The stream the
-                // preview pinned belongs to this attempt alone, so it rides along instead of
-                // being stored.
-                val options = settings.current().copy(sourceStreamId = sourceStreamId)
                 val downloaded = engine.download(url, directory, options, id) { fraction ->
                     progress.update { it + (id to fraction) }
                 }
@@ -189,6 +205,85 @@ class OfflineDownloadRepository(
             progress.update { it + (id to 0f) }
         }
     }
+
+    /**
+     * Holds the attempt until the copy already in the collection is accounted for.
+     *
+     * The song is identified after the link is read, because that is the first moment the source
+     * says what it is: two links that look different can point at the same song.
+     *
+     * @return true when the attempt may download, false when the answer stops it.
+     */
+    private suspend fun settleDuplicate(
+        id: String,
+        resolved: ResolvedSource,
+        options: DownloadOptions,
+    ): Boolean {
+        val existing = downloadDao.completedMatching(
+            sourceId = resolved.sourceId,
+            title = resolved.title,
+            artist = resolved.artist,
+            state = DownloadState.COMPLETED,
+        )
+        if (existing.isEmpty()) return true
+
+        val choice = when (options.duplicatePolicy) {
+            DuplicatePolicy.ASK -> awaitDecision(id, resolved)
+            DuplicatePolicy.SKIP -> DuplicateResolution.SKIP
+            DuplicatePolicy.REPLACE -> DuplicateResolution.REPLACE
+            DuplicatePolicy.KEEP_BOTH -> DuplicateResolution.KEEP_BOTH
+        }
+        return when (choice) {
+            DuplicateResolution.KEEP_BOTH -> true
+
+            DuplicateResolution.REPLACE -> {
+                // The old copy goes before the new one is written, so the collection never holds
+                // two files with the same name waiting to be merged by a scan.
+                withContext(NonCancellable) {
+                    existing.forEach { row ->
+                        row.destinationUri?.let(publisher::delete)
+                        downloadDao.delete(row.id)
+                    }
+                }
+                true
+            }
+
+            DuplicateResolution.CANCEL -> {
+                stopDuplicate(id, CANCELLED_MESSAGE)
+                false
+            }
+
+            DuplicateResolution.SKIP -> {
+                stopDuplicate(id, DUPLICATE_MESSAGE)
+                false
+            }
+        }
+    }
+
+    /**
+     * Publishes the question and waits for the answer.
+     *
+     * The wait belongs to the attempt's own coroutine, so cancelling the download releases it
+     * without a second message: the cancellation path already closes the row.
+     */
+    private suspend fun awaitDecision(id: String, resolved: ResolvedSource): DuplicateResolution {
+        val signal = CompletableDeferred<DuplicateResolution>()
+        decisionSignals[id] = signal
+        decisions.update { it + DuplicateDecision(id = id, title = resolved.title) }
+        try {
+            return signal.await()
+        } finally {
+            decisionSignals.remove(id)
+            decisions.update { current -> current.filterNot { it.id == id } }
+        }
+    }
+
+    private suspend fun stopDuplicate(id: String, message: String) {
+        withContext(NonCancellable) {
+            downloadDao.updateFailed(id, DownloadState.FAILED, message)
+        }
+        progress.update { it - id }
+    }
 }
 
 /**
@@ -218,4 +313,5 @@ private fun DownloadEntity.toDomain(): Download = Download(
 private const val ALBUM = "MusicLea"
 private val ACTIVE_STATES = listOf(DownloadState.QUEUED, DownloadState.RUNNING)
 private const val CANCELLED_MESSAGE = "Cancelled"
+private const val DUPLICATE_MESSAGE = "That song is already in your collection"
 private const val INTERRUPTED_MESSAGE = "The app closed before the download finished"

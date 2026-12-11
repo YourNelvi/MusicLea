@@ -21,6 +21,28 @@ abstract class DownloadDao {
     @Query("SELECT COUNT(*) FROM downloads WHERE sourceUrl = :url AND state IN (:states)")
     abstract suspend fun countActiveForUrl(url: String, states: List<DownloadState>): Int
 
+    /**
+     * The finished downloads of the same song.
+     *
+     * Two attempts are the same song when the source gave them the same id, or, when an id cannot
+     * be compared, when the title and the artist match. The artist is compared null-safely
+     * because an unknown artist is not a different artist.
+     */
+    @Query(
+        "SELECT * FROM downloads WHERE state = :state AND (" +
+            "sourceId = :sourceId OR " +
+            "(title = :title AND COALESCE(artist, '') = COALESCE(:artist, '')))",
+    )
+    abstract suspend fun completedMatching(
+        sourceId: String?,
+        title: String,
+        artist: String?,
+        state: DownloadState,
+    ): List<DownloadEntity>
+
+    @Query("DELETE FROM downloads WHERE id = :id")
+    abstract suspend fun delete(id: String)
+
     @Upsert
     abstract suspend fun upsert(download: DownloadEntity)
 

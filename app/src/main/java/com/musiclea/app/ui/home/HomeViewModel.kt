@@ -8,6 +8,8 @@ import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.repository.DownloadRepository
+import com.musiclea.app.domain.repository.DuplicateDecision
+import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.domain.repository.StartDownload
 import com.musiclea.app.domain.settings.DownloadSettings
 import kotlinx.coroutines.CancellationException
@@ -30,7 +32,17 @@ data class HomeUiState(
     val previewReading: Boolean = false,
     /** The source stream the user pinned for the next download, or null for the best one. */
     val chosenStreamId: String? = null,
+    /** The duplicate the next download is waiting on, if any. */
+    val duplicate: DuplicateDecision? = null,
+    /** Which of the two questions about [duplicate] the screen is asking. */
+    val duplicateStep: DuplicateStep = DuplicateStep.CONFIRM,
 )
+
+/** The two questions a duplicate asks: download again, then what to do with the old copy. */
+enum class DuplicateStep {
+    CONFIRM,
+    CHOOSE,
+}
 
 class HomeViewModel(
     private val repository: DownloadRepository,
@@ -42,6 +54,13 @@ class HomeViewModel(
     private val preview = MutableStateFlow<ResolvedSource?>(null)
     private val previewReading = MutableStateFlow(false)
     private val chosenStreamId = MutableStateFlow<String?>(null)
+    private val duplicateStep = MutableStateFlow(DuplicateStep.CONFIRM)
+
+    /** The first question waiting for an answer, with the step the screen is on. */
+    private val duplicatePrompt =
+        combine(repository.observeDecisions(), duplicateStep) { waiting, step ->
+            Pair(waiting.firstOrNull(), step)
+        }
 
     /** The read the current link asked for, cancelled when the link changes under it. */
     private var previewJob: Job? = null
@@ -72,8 +91,20 @@ class HomeViewModel(
     }
 
     val uiState: StateFlow<HomeUiState> =
-        combine(screen, preview, previewReading, chosenStreamId) { state, source, reading, stream ->
-            state.copy(preview = source, previewReading = reading, chosenStreamId = stream)
+        combine(screen, preview, previewReading, chosenStreamId, duplicatePrompt) {
+                state,
+                source,
+                reading,
+                stream,
+                prompt,
+            ->
+            state.copy(
+                preview = source,
+                previewReading = reading,
+                chosenStreamId = stream,
+                duplicate = prompt.first,
+                duplicateStep = prompt.second,
+            )
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
@@ -134,6 +165,7 @@ class HomeViewModel(
             return
         }
         viewModelScope.launch {
+            duplicateStep.value = DuplicateStep.CONFIRM
             when (val result = repository.start(target, chosenStreamId.value)) {
                 is StartDownload.Started -> {
                     rejection.value = null
@@ -162,6 +194,23 @@ class HomeViewModel(
     /** Pins the source stream the next download must use, or null to let the engine choose. */
     fun onStreamChange(streamId: String?) {
         chosenStreamId.value = streamId
+    }
+
+    /** The user said yes to downloading a song that is already in the collection. */
+    fun onDuplicateConfirmed() {
+        if (uiState.value.duplicate == null) return
+        duplicateStep.value = DuplicateStep.CHOOSE
+    }
+
+    /** Answers the duplicate question that is on screen. */
+    fun onDuplicateAction(resolution: DuplicateResolution) {
+        uiState.value.duplicate?.let { repository.resolveDuplicate(it.id, resolution) }
+        duplicateStep.value = DuplicateStep.CONFIRM
+    }
+
+    /** The user closed the question without choosing; the attempt stops where it is. */
+    fun onDuplicateDismissed() {
+        onDuplicateAction(DuplicateResolution.CANCEL)
     }
 
     /** Stops the download the screen is following, if there is one. */

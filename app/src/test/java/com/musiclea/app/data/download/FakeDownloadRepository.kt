@@ -3,6 +3,8 @@ package com.musiclea.app.data.download
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.repository.DownloadRepository
+import com.musiclea.app.domain.repository.DuplicateDecision
+import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.domain.repository.StartDownload
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -55,6 +57,11 @@ class FakeDownloadRepository : DownloadRepository {
     /** The stream the last [start] pinned, so a test can check what the screen asked for. */
     var requestedStreamId: String? = null
 
+    private val decisions = MutableStateFlow<List<DuplicateDecision>>(emptyList())
+
+    /** The answers given to duplicate questions, in order. */
+    val resolvedDuplicates = mutableListOf<Pair<String, DuplicateResolution>>()
+
     override fun observeDownloads(): Flow<List<Download>> = downloads
 
     override fun observeProgress(): Flow<Map<String, Float>> = progress
@@ -73,6 +80,18 @@ class FakeDownloadRepository : DownloadRepository {
     override suspend fun start(url: String, sourceStreamId: String?): StartDownload {
         requestedStreamId = sourceStreamId
         return startResult
+    }
+
+    override fun observeDecisions(): Flow<List<DuplicateDecision>> = decisions
+
+    override fun resolveDuplicate(id: String, resolution: DuplicateResolution) {
+        resolvedDuplicates += id to resolution
+        decisions.value = decisions.value.filterNot { it.id == id }
+    }
+
+    /** Publishes a question, as a download held on a duplicate would. */
+    fun askAbout(id: String, title: String) {
+        decisions.value = decisions.value + DuplicateDecision(id = id, title = title)
     }
 
     override fun cancel(id: String) = Unit

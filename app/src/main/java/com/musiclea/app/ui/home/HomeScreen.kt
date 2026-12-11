@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -31,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +62,8 @@ import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
+import com.musiclea.app.domain.repository.DuplicateDecision
+import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.ui.components.DownloadArtwork
 import com.musiclea.app.ui.components.GlassContainer
 import com.musiclea.app.ui.components.GlassItemShape
@@ -80,17 +84,85 @@ fun HomeRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    HomeScreen(
-        state = state,
-        onUrlChange = viewModel::onUrlChange,
-        onPaste = { readClipboardText(context)?.let(viewModel::onUrlChange) },
-        onDownload = viewModel::onDownload,
-        onCancel = viewModel::onCancel,
-        onFormatChange = viewModel::onFormatChange,
-        onQualityChange = viewModel::onQualityChange,
-        onStreamChange = viewModel::onStreamChange,
-        onOpenSettings = onOpenSettings,
-        modifier = modifier,
+    Box {
+        HomeScreen(
+            state = state,
+            onUrlChange = viewModel::onUrlChange,
+            onPaste = { readClipboardText(context)?.let(viewModel::onUrlChange) },
+            onDownload = viewModel::onDownload,
+            onCancel = viewModel::onCancel,
+            onFormatChange = viewModel::onFormatChange,
+            onQualityChange = viewModel::onQualityChange,
+            onStreamChange = viewModel::onStreamChange,
+            onOpenSettings = onOpenSettings,
+            modifier = modifier,
+        )
+
+        state.duplicate?.let { decision ->
+            DuplicateDialog(
+                decision = decision,
+                step = state.duplicateStep,
+                onConfirm = viewModel::onDuplicateConfirmed,
+                onAction = viewModel::onDuplicateAction,
+                onDismiss = viewModel::onDuplicateDismissed,
+            )
+        }
+    }
+}
+
+/**
+ * The two questions a song already in the collection has to answer.
+ *
+ * They are asked in order because they are not the same question: the first one is about wanting
+ * a second download at all, and only then does replacing the old file become a real option.
+ */
+@Composable
+private fun DuplicateDialog(
+    decision: DuplicateDecision,
+    step: DuplicateStep,
+    onConfirm: () -> Unit,
+    onAction: (DuplicateResolution) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (step == DuplicateStep.CONFIRM) {
+                    "Already in your collection"
+                } else {
+                    "Keep the file?"
+                },
+            )
+        },
+        text = {
+            Text(
+                text = if (step == DuplicateStep.CONFIRM) {
+                    "\"${decision.title}\" is already downloaded. Download it again?"
+                } else {
+                    "Replace the copy that is there, or keep both files?"
+                },
+            )
+        },
+        confirmButton = {
+            if (step == DuplicateStep.CONFIRM) {
+                TextButton(onClick = onConfirm) { Text("Download again") }
+            } else {
+                TextButton(onClick = { onAction(DuplicateResolution.REPLACE) }) { Text("Replace") }
+            }
+        },
+        dismissButton = {
+            if (step == DuplicateStep.CHOOSE) {
+                Row {
+                    TextButton(onClick = { onAction(DuplicateResolution.KEEP_BOTH) }) {
+                        Text("Keep both")
+                    }
+                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                }
+            } else {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
     )
 }
 

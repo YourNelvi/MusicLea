@@ -66,6 +66,12 @@ class MediaStorePublisher(
 
         return uri.toString()
     }
+
+    override fun delete(uri: String) {
+        // A row the collection already lost is not an error: replacing a download must not fail
+        // because someone removed the old file from their player first.
+        runCatching { resolver.delete(Uri.parse(uri), null, null) }
+    }
 }
 
 /**

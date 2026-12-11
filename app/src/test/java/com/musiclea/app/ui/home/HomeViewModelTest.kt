@@ -4,6 +4,7 @@ import com.musiclea.app.data.download.FakeDownloadRepository
 import com.musiclea.app.data.settings.FakeDownloadSettings
 import com.musiclea.app.domain.engine.AudioStream
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.domain.repository.StartDownload
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -239,6 +240,49 @@ class HomeViewModelTest {
         viewModel.onUrlChange(LINK_TWO)
 
         assertNull(viewModel.uiState.value.chosenStreamId)
+    }
+
+    @Test
+    fun `a duplicate question walks through both steps and is answered once`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+
+        repository.askAbout("download-1", "Song")
+        advanceUntilIdle()
+
+        assertEquals("Song", viewModel.uiState.value.duplicate?.title)
+        assertEquals(DuplicateStep.CONFIRM, viewModel.uiState.value.duplicateStep)
+
+        viewModel.onDuplicateConfirmed()
+        assertEquals(DuplicateStep.CHOOSE, viewModel.uiState.value.duplicateStep)
+
+        viewModel.onDuplicateAction(DuplicateResolution.REPLACE)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("download-1" to DuplicateResolution.REPLACE),
+            repository.resolvedDuplicates,
+        )
+        assertNull(viewModel.uiState.value.duplicate)
+        assertEquals(DuplicateStep.CONFIRM, viewModel.uiState.value.duplicateStep)
+    }
+
+    @Test
+    fun `closing the duplicate question stops the attempt`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+        repository.askAbout("download-1", "Song")
+        advanceUntilIdle()
+
+        viewModel.onDuplicateDismissed()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("download-1" to DuplicateResolution.CANCEL),
+            repository.resolvedDuplicates,
+        )
     }
 
     /** The state only flows while something watches it, so reading it once is not enough. */

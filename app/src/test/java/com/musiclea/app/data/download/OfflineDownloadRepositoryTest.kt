@@ -8,6 +8,7 @@ import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.model.DownloadState
+import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.domain.repository.StartDownload
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -335,6 +336,136 @@ class OfflineDownloadRepositoryTest {
         // outcome whose staging copy is not garbage.
         assertEquals(DownloadState.FAILED, dao.snapshot().single().state)
         assertTrue("S7 keeps the finished file", File(staging, "file.m4a").exists())
+    }
+
+    @Test
+    fun `a song already in the collection asks before downloading it again`() = runTest {
+        dao.upsert(
+            row("old", DownloadState.COMPLETED).copy(
+                sourceId = "source-1",
+                title = "Song",
+                artist = "Artist",
+                destinationUri = "content://media/external/audio/media/7",
+            ),
+        )
+        val repository = repository()
+
+        val started = repository.start("https://example.com/song") as StartDownload.Started
+        advanceUntilIdle()
+
+        val question = repository.observeDecisions().first { it.isNotEmpty() }.single()
+        assertEquals(started.id, question.id)
+        assertEquals("Song", question.title)
+        assertNull("nothing was downloaded before the answer", engine.requestedOptions)
+    }
+
+    @Test
+    fun `a different id with the same title and artist is the same song`() = runTest {
+        dao.upsert(
+            row("old", DownloadState.COMPLETED).copy(
+                sourceId = "another-id",
+                title = "Song",
+                artist = "Artist",
+            ),
+        )
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        assertTrue(repository.observeDecisions().first { it.isNotEmpty() }.isNotEmpty())
+    }
+
+    @Test
+    fun `a different song is not a duplicate`() = runTest {
+        dao.upsert(
+            row("old", DownloadState.COMPLETED).copy(
+                sourceId = "another-id",
+                title = "Another song",
+                artist = "Artist",
+            ),
+        )
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        assertEquals(DownloadState.COMPLETED, dao.snapshot().first { it.id != "old" }.state)
+        assertNotNull(engine.requestedOptions)
+    }
+
+    @Test
+    fun `the skip policy records why it did not download`() = runTest {
+        dao.upsert(row("old", DownloadState.COMPLETED).copy(sourceId = "source-1", title = "Song"))
+        settings.update { it.copy(duplicatePolicy = com.musiclea.app.domain.engine.DuplicatePolicy.SKIP) }
+        val repository = repository()
+
+        val started = repository.start("https://example.com/song") as StartDownload.Started
+        advanceUntilIdle()
+
+        val attempt = dao.snapshot().first { it.id == started.id }
+        assertEquals(DownloadState.FAILED, attempt.state)
+        assertEquals("That song is already in your collection", attempt.errorMessage)
+        assertNull(engine.requestedOptions)
+        assertTrue(repository.observeDecisions().first().isEmpty())
+    }
+
+    @Test
+    fun `replacing removes the old file and its row before downloading`() = runTest {
+        val oldUri = "content://media/external/audio/media/7"
+        dao.upsert(
+            row("old", DownloadState.COMPLETED).copy(
+                sourceId = "source-1",
+                title = "Song",
+                destinationUri = oldUri,
+            ),
+        )
+        val repository = repository()
+
+        val started = repository.start("https://example.com/song") as StartDownload.Started
+        advanceUntilIdle()
+        repository.resolveDuplicate(started.id, DuplicateResolution.REPLACE)
+        advanceUntilIdle()
+
+        assertEquals(listOf(oldUri), publisher.deletedUris)
+        assertTrue(dao.snapshot().none { it.id == "old" })
+        assertEquals(DownloadState.COMPLETED, dao.snapshot().single { it.id == started.id }.state)
+    }
+
+    @Test
+    fun `keeping both downloads without touching the old copy`() = runTest {
+        dao.upsert(
+            row("old", DownloadState.COMPLETED).copy(
+                sourceId = "source-1",
+                title = "Song",
+                destinationUri = "content://media/external/audio/media/7",
+            ),
+        )
+        val repository = repository()
+
+        val started = repository.start("https://example.com/song") as StartDownload.Started
+        advanceUntilIdle()
+        repository.resolveDuplicate(started.id, DuplicateResolution.KEEP_BOTH)
+        advanceUntilIdle()
+
+        assertTrue(publisher.deletedUris.isEmpty())
+        assertEquals(2, dao.snapshot().count { it.state == DownloadState.COMPLETED })
+    }
+
+    @Test
+    fun `backing out of the question stops the attempt`() = runTest {
+        dao.upsert(row("old", DownloadState.COMPLETED).copy(sourceId = "source-1", title = "Song"))
+        val repository = repository()
+
+        val started = repository.start("https://example.com/song") as StartDownload.Started
+        advanceUntilIdle()
+        repository.resolveDuplicate(started.id, DuplicateResolution.CANCEL)
+        advanceUntilIdle()
+
+        val attempt = dao.snapshot().first { it.id == started.id }
+        assertEquals(DownloadState.FAILED, attempt.state)
+        assertEquals("Cancelled", attempt.errorMessage)
+        assertNull(engine.requestedOptions)
     }
 
     private fun row(

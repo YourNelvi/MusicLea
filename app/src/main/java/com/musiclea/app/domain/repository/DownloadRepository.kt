@@ -44,6 +44,17 @@ interface DownloadRepository {
     fun cancel(id: String)
 
     /**
+     * The attempts waiting for an answer about a duplicate, newest last.
+     *
+     * An attempt appears here only while the download is held before its first byte, and only
+     * when the configured policy is to ask.
+     */
+    fun observeDecisions(): Flow<List<DuplicateDecision>>
+
+    /** Answers the question held for [id], which lets the attempt continue or stops it. */
+    fun resolveDuplicate(id: String, resolution: DuplicateResolution)
+
+    /**
      * Marks the attempts a previous process left queued or running as failed.
      *
      * A download cannot survive the process that owns it, so any row still active when the app

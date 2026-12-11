@@ -28,6 +28,22 @@ class FakeDownloadDao : DownloadDao() {
     override suspend fun countActiveForUrl(url: String, states: List<DownloadState>): Int =
         rows.values.count { it.sourceUrl == url && it.state in states }
 
+    override suspend fun completedMatching(
+        sourceId: String?,
+        title: String,
+        artist: String?,
+        state: DownloadState,
+    ): List<DownloadEntity> = rows.values.filter { row ->
+        row.state == state &&
+            (row.sourceId == sourceId ||
+                (row.title == title && row.artist.orEmpty() == artist.orEmpty()))
+    }
+
+    override suspend fun delete(id: String) {
+        rows.remove(id)
+        publish()
+    }
+
     override suspend fun upsert(download: DownloadEntity) {
         rows[download.id] = download
         publish()

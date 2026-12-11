@@ -13,6 +13,14 @@ interface MediaPublisher {
      * @throws MediaPublishException when the music collection refuses the file.
      */
     fun publish(file: DownloadedFile, metadata: PublishMetadata): String
+
+    /**
+     * Removes a file that a previous attempt published.
+     *
+     * Only the collection knows where a file landed, so replacing a download starts here instead
+     * of from the path the publish reported.
+     */
+    fun delete(uri: String)
 }
 
 /**

@@ -13,10 +13,17 @@ class FakeMediaPublisher : MediaPublisher {
     var publishedMetadata: PublishMetadata? = null
     var error: Exception? = null
 
+    /** The collection entries [delete] was asked to remove, in order. */
+    val deletedUris = mutableListOf<String>()
+
     override fun publish(file: DownloadedFile, metadata: PublishMetadata): String {
         error?.let { throw it }
         publishedFile = file
         publishedMetadata = metadata
         return "content://media/external/audio/media/1"
+    }
+
+    override fun delete(uri: String) {
+        deletedUris += uri
     }
 }
