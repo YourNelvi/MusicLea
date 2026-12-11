@@ -47,10 +47,24 @@ class RealDownloadDeviceTest {
     private fun cookieStore(): FileCookieStore =
         FileCookieStore(File(context.cacheDir, "device-test-cookies"))
 
+    /**
+     * The link this run downloads.
+     *
+     * Defaults to the first video ever uploaded, so a plain suite run is deterministic. Passing
+     * `realDownloadUrl` in the instrumentation arguments points the same checks at any other
+     * track without editing the test.
+     */
+    private val url: String
+        get() = InstrumentationRegistry.getArguments()
+            .getString(URL_ARGUMENT)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: DEFAULT_URL
+
     @Test
     fun downloadsOneRealTrackAndPublishesIt() = runBlocking {
         val engine = YtDlpDownloadEngine(context, cookieStore())
-        val resolved = refusingAtSourceIsSkip { engine.resolve(URL) }
+        val resolved = refusingAtSourceIsSkip { engine.resolve(url) }
 
         assertTrue("the source reported no title", resolved.title.isNotBlank())
 
@@ -58,7 +72,7 @@ class RealDownloadDeviceTest {
         val progress = mutableListOf<Float>()
         val downloaded = refusingAtSourceIsSkip {
             engine.download(
-                url = URL,
+                url = url,
                 destination = directory,
                 options = DownloadOptions(format = AudioFormat.OPUS, quality = AudioQuality.BEST),
                 processId = "real-download-test",
@@ -124,12 +138,12 @@ class RealDownloadDeviceTest {
     @Test
     fun downloadsOneRealTrackAsM4aAndPublishesIt() = runBlocking {
         val engine = YtDlpDownloadEngine(context, cookieStore())
-        val resolved = refusingAtSourceIsSkip { engine.resolve(URL) }
+        val resolved = refusingAtSourceIsSkip { engine.resolve(url) }
 
         val directory = File(context.cacheDir, "real-download-m4a").apply { deleteRecursively() }
         val downloaded = refusingAtSourceIsSkip {
             engine.download(
-                url = URL,
+                url = url,
                 destination = directory,
                 options = DownloadOptions(format = AudioFormat.M4A, quality = AudioQuality.BEST),
                 processId = "real-download-m4a-test",
@@ -190,7 +204,10 @@ class RealDownloadDeviceTest {
 
     private companion object {
         /** A short, long lived video: the first one ever uploaded to the source. */
-        const val URL = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+        const val DEFAULT_URL = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+
+        /** Instrumentation argument that points the run at another link. */
+        const val URL_ARGUMENT = "realDownloadUrl"
 
         /**
          * Answers the source gives to a network it will not serve without a signed-in session.

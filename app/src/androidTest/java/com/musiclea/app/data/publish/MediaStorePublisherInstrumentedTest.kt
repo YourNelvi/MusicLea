@@ -46,7 +46,7 @@ class MediaStorePublisherInstrumentedTest {
             )
             context.contentResolver.query(uri, projection, null, null, null).use { cursor ->
                 assertTrue(cursor!!.moveToFirst())
-                assertEquals("Publisher Test.m4a", cursor.getString(0))
+                assertEquals(EXPECTED_NAME, cursor.getString(0))
                 assertEquals("Music/MusicLea/", cursor.getString(1))
                 // The media provider owns the metadata columns for audio and rederives them from
                 // the file itself, discarding what the app writes. This fixture is 64 bytes of
@@ -62,11 +62,11 @@ class MediaStorePublisherInstrumentedTest {
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                 arrayOf(MediaStore.Audio.Media.DISPLAY_NAME),
                 "${MediaStore.Audio.Media.DISPLAY_NAME} = ?",
-                arrayOf("Publisher Test.m4a"),
+                arrayOf(EXPECTED_NAME),
                 null,
             ).use { cursor ->
                 assertTrue(cursor!!.moveToFirst())
-                assertEquals("Publisher Test.m4a", cursor.getString(0))
+                assertEquals(EXPECTED_NAME, cursor.getString(0))
             }
 
             // Type, title, album, duration and the music flag are not asserted here on purpose:
@@ -102,5 +102,13 @@ class MediaStorePublisherInstrumentedTest {
         } finally {
             context.contentResolver.delete(uri, null, null)
         }
+    }
+
+    private companion object {
+        /**
+         * The name S13 promises: the artist travels in the file name, not only in the tags, so a
+         * copy that leaves the app keeps the credit.
+         */
+        const val EXPECTED_NAME = "Publisher Test - MusicLea.m4a"
     }
 }
