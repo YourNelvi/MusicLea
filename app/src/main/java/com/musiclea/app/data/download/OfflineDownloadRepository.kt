@@ -9,6 +9,7 @@ import com.musiclea.app.di.DownloadRoot
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.DownloadedFile
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.PlaylistEntry
 import com.musiclea.app.domain.engine.ResolvedLink
@@ -250,9 +251,12 @@ class OfflineDownloadRepository(
             val directory = File(downloadRoot.directory, id)
             var keepStaging = false
             try {
-                val downloaded = engine.download(url, directory, options, id) { fraction ->
-                    progress.update { it + (id to fraction) }
-                }
+                val downloaded = downloadWithRetry(
+                    url = url,
+                    directory = directory,
+                    options = options,
+                    processId = id,
+                )
 
                 // The cover is embedded by the engine, so the only honest check is the produced
                 // file. It is inspected before publishing: the collection takes the bytes and the
@@ -358,6 +362,39 @@ class OfflineDownloadRepository(
             )
             if (changed > 0) progress.update { it - id }
         }
+    }
+
+    /**
+     * Runs the download, and once more when the first attempt fails.
+     *
+     * The source drops a connection often enough that the user's own script tries again; a second
+     * attempt costs nothing after a failure, and the failed attempt left nothing usable behind, so
+     * the retry starts in the same folder. A cancellation is the user's own answer, not a failure,
+     * and is never retried. When the second attempt fails too, its error is the one the user sees:
+     * the staging copy is deleted on the way out, so nothing of the attempt stays behind.
+     */
+    private suspend fun downloadWithRetry(
+        url: String,
+        directory: File,
+        options: DownloadOptions,
+        processId: String,
+    ): DownloadedFile {
+        var lastError: Exception? = null
+        repeat(MAX_DOWNLOAD_ATTEMPTS) {
+            try {
+                return engine.download(url, directory, options, processId) { fraction ->
+                    progress.update { current -> current + (processId to fraction) }
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                lastError = error
+                // The next attempt needs the folder empty: a half-written file next to the new
+                // one would be picked as the produced file, or read as a finished download.
+                directory.deleteRecursively()
+            }
+        }
+        throw lastError ?: DownloadEngineException("The download failed")
     }
 
     /**
@@ -502,3 +539,6 @@ private val ACTIVE_STATES = listOf(DownloadState.QUEUED, DownloadState.RUNNING)
 private const val CANCELLED_MESSAGE = "Cancelled"
 private const val DUPLICATE_MESSAGE = "That song is already in your collection"
 private const val INTERRUPTED_MESSAGE = "The app closed before the download finished"
+
+/** One try, plus the one retry S14 asks for. */
+private const val MAX_DOWNLOAD_ATTEMPTS = 2

@@ -1,7 +1,7 @@
 # MusicLea — Download configuration (yt2 parity)
 
 Objective: bring the download pipeline to parity with the user's `yt2.bat` decisions, add the app-update system, and expose every control in Settings.
-Branch: `feat/download-options` (HEAD `10b47c9`, 17 ahead of origin) · Delivery: GitHub Releases only · Test runner: `.\gradlew.bat :app:testDebugUnitTest` · Build: `.\gradlew.bat :app:assembleDebug` · Instrumented: `.\gradlew.bat :app:connectedDebugAndroidTest`
+Branch: `feat/download-options` (HEAD `6468928`, 21 ahead of origin) · Delivery: GitHub Releases only · Test runner: `.\gradlew.bat :app:testDebugUnitTest` · Build: `.\gradlew.bat :app:assembleDebug` · Instrumented: `.\gradlew.bat :app:connectedDebugAndroidTest`
 
 ## Specs
 
@@ -49,8 +49,8 @@ Branch: `feat/download-options` (HEAD `10b47c9`, 17 ahead of origin) · Delivery
 | T4 | S9, S10, S11 - metadata cleanup and title cleaning flags | inline | done (`737c3ca`) |
 | T5 | S8 - cover verification after download | inline | done (`5ca683e`) |
 | T6 | S12, S13, S6 - folder layout, name pattern and track number | inline | done (`c7fac8a`) |
-| T7 | S7 - playlist downloads | inline | done (pending commit) |
-| T8 | S14 - retry once | inline | pending |
+| T7 | S7 - playlist downloads | inline | done (`6468928`) |
+| T8 | S14 - retry once | inline | done (pending commit) |
 | T9 | S16 - app self-update | inline | pending |
 | T10 | S15 - Settings screen sections | inline | pending |
 | T11 | S1-S15 - device verification (announce before starting) | delegated | pending |
@@ -92,3 +92,9 @@ Branch: `feat/download-options` (HEAD `10b47c9`, 17 ahead of origin) · Delivery
 - Embedded `track` tag: written with the metadata postprocessor (`-metadata track=N`) inside the same `--ppa` value the junk-tag cleanup already uses, so both changes travel in one ffmpeg call (`--parse-metadata` was the earlier plan; the postprocessor keeps a single write).
 - Correction: the previous turn left `FakeDownloadEngine` with a broken primary constructor and one test engine still returning `ResolvedSource`; both were repaired.
 - Verification: `:app:testDebugUnitTest` — 22 suites, 224 tests, 0 failures (new: `PlaylistReadingTest` 13, `OfflineDownloadRepositoryTest` 6 playlist cases); `:app:compileDebugAndroidTestKotlin` builds. Device test not run yet.
+
+**L6 - 2026-12-14** - T8 delivered (retry once).
+
+- Route: `downloadWithRetry` wraps the single `engine.download` call: one retry, same process id (the wrapper removes a finished process from its registry, so the id is free again and `cancel` still reaches the live process), same staging folder. A `CancellationException` is rethrown untouched, so the user's own cancel is never retried. The failed attempt's folder is deleted before the retry, so a half-written file cannot be mistaken for the produced one.
+- When the retry also fails, its message is the one recorded on the row and the staging copy is already gone through the existing `finally`.
+- Verified RED first: the two retry tests failed on the previous code (one attempt, row failed). GREEN after the wrapper: 22 suites, 228 tests, 0 failures.

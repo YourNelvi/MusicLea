@@ -52,6 +52,12 @@ class FakeDownloadEngine : DownloadEngine {
     /** Failures for specific URLs, so one entry of a list can break while the others finish. */
     val downloadErrors = mutableMapOf<String, Exception>()
 
+    /** Every download the engine was asked to run, so a retry can be counted. */
+    var downloadCount = 0
+
+    /** Failures the source reports before it answers, consumed one per attempt. */
+    val downloadFailures = ArrayDeque<Exception>()
+
     private val progressSteps = mutableListOf<Float>()
 
     override suspend fun resolve(url: String): ResolvedLink {
@@ -71,6 +77,11 @@ class FakeDownloadEngine : DownloadEngine {
         // The real engine writes the staging file as it goes, so a failure still leaves one
         // behind; the fake does the same so the cleanup can be observed.
         destination.mkdirs()
+        downloadCount++
+        downloadFailures.removeFirstOrNull()?.let {
+            File(destination, "file.m4a.part").writeText("partial")
+            throw it
+        }
         downloadGate?.await()
         downloadErrors[url]?.let {
             File(destination, "file.m4a.part").writeText("partial")

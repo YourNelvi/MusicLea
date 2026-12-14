@@ -209,6 +209,59 @@ class OfflineDownloadRepositoryTest {
     }
 
     @Test
+    fun `a download that fails once is tried again and finishes`() = runTest {
+        engine.downloadFailures.add(IllegalStateException("The connection dropped"))
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        assertEquals(DownloadState.COMPLETED, dao.snapshot().single().state)
+        assertEquals(2, engine.downloadCount)
+    }
+
+    @Test
+    fun `a download that fails twice is not tried a third time`() = runTest {
+        engine.downloadFailures.add(IllegalStateException("The connection dropped"))
+        engine.downloadFailures.add(IllegalStateException("The source is not available"))
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        val attempt = dao.snapshot().single()
+        assertEquals(DownloadState.FAILED, attempt.state)
+        assertEquals("The source is not available", attempt.errorMessage)
+        assertEquals(2, engine.downloadCount)
+        assertNull(publisher.publishedFile)
+    }
+
+    @Test
+    fun `a cancelled download is not tried again`() = runTest {
+        engine.downloadGate = CompletableDeferred()
+        val repository = repository()
+        val started = repository.start("https://example.com/song") as StartDownload.Started
+
+        advanceUntilIdle()
+        repository.cancel(started.id)
+        advanceUntilIdle()
+
+        assertEquals(1, engine.downloadCount)
+        assertEquals(DownloadState.FAILED, dao.snapshot().single().state)
+    }
+
+    @Test
+    fun `a retried download leaves no staging copy behind`() = runTest {
+        engine.downloadFailures.add(IllegalStateException("The connection dropped"))
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        assertTrue(root.listFiles().orEmpty().none { it.isDirectory })
+    }
+
+    @Test
     fun `a source that cannot be read is recorded as a failure`() = runTest {
         engine.resolveError = IllegalStateException("Unsupported link")
         val repository = repository()
