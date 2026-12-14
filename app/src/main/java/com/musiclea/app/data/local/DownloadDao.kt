@@ -51,13 +51,15 @@ abstract class DownloadDao {
 
     @Query(
         "UPDATE downloads SET state = :state, destinationUri = :destinationUri, " +
-            "bytesWritten = :bytesWritten, errorMessage = NULL WHERE id = :id",
+            "bytesWritten = :bytesWritten, errorMessage = NULL, warning = :warning " +
+            "WHERE id = :id",
     )
     abstract suspend fun updateCompleted(
         id: String,
         state: DownloadState,
         destinationUri: String,
         bytesWritten: Long,
+        warning: String?,
     )
 
     @Query("UPDATE downloads SET state = :state, errorMessage = :errorMessage WHERE id = :id")

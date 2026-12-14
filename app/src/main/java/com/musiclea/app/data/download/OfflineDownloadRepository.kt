@@ -10,6 +10,7 @@ import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.media.CoverInspector
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.publish.MediaPublisher
@@ -43,6 +44,7 @@ class OfflineDownloadRepository(
     private val downloadDao: DownloadDao,
     private val engine: DownloadEngine,
     private val publisher: MediaPublisher,
+    private val coverInspector: CoverInspector,
     private val settings: DownloadSettings,
     private val applicationScope: ApplicationScope,
     private val downloadRoot: DownloadRoot,
@@ -93,6 +95,7 @@ class OfflineDownloadRepository(
                 bytesWritten = 0,
                 destinationUri = null,
                 errorMessage = null,
+                warning = null,
                 createdAt = System.currentTimeMillis(),
             ),
         )
@@ -159,6 +162,12 @@ class OfflineDownloadRepository(
                     progress.update { it + (id to fraction) }
                 }
 
+                // The cover is embedded by the engine, so the only honest check is the produced
+                // file. It is inspected before publishing: the collection takes the bytes and the
+                // staging copy is deleted right after.
+                val coverMissing = options.embedCover && !coverInspector.hasEmbeddedCover(downloaded.file)
+                val warning = if (coverMissing) NO_COVER_WARNING else null
+
                 try {
                     // The file name is the one thing the user asked to keep untouched by default,
                     // so the readable name only replaces the source title when they opted in.
@@ -184,7 +193,13 @@ class OfflineDownloadRepository(
                     // file no attempt points at, while the list shows a cancelled download that
                     // left nothing.
                     withContext(NonCancellable) {
-                        downloadDao.updateCompleted(id, DownloadState.COMPLETED, uri, downloaded.bytes)
+                        downloadDao.updateCompleted(
+                            id = id,
+                            state = DownloadState.COMPLETED,
+                            destinationUri = uri,
+                            bytesWritten = downloaded.bytes,
+                            warning = warning,
+                        )
                     }
                     progress.update { it + (id to 1f) }
                 } catch (failure: Exception) {
@@ -319,10 +334,12 @@ private fun DownloadEntity.toDomain(): Download = Download(
     bytesWritten = bytesWritten,
     destinationUri = destinationUri,
     errorMessage = errorMessage,
+    warning = warning,
     createdAt = createdAt,
 )
 
 private const val ALBUM = "MusicLea"
+private const val NO_COVER_WARNING = "Saved without the cover art"
 private val ACTIVE_STATES = listOf(DownloadState.QUEUED, DownloadState.RUNNING)
 private const val CANCELLED_MESSAGE = "Cancelled"
 private const val DUPLICATE_MESSAGE = "That song is already in your collection"

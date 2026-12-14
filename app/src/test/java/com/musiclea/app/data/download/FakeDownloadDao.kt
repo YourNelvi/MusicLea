@@ -63,6 +63,7 @@ class FakeDownloadDao : DownloadDao() {
         state: DownloadState,
         destinationUri: String,
         bytesWritten: Long,
+        warning: String?,
     ) {
         completeGate?.await()
         val row = rows[id] ?: return
@@ -71,6 +72,7 @@ class FakeDownloadDao : DownloadDao() {
             destinationUri = destinationUri,
             bytesWritten = bytesWritten,
             errorMessage = null,
+            warning = warning,
         )
         publish()
     }

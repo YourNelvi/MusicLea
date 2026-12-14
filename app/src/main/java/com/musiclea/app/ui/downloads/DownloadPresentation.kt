@@ -43,7 +43,7 @@ fun downloadRow(download: Download, progress: Float? = null): DownloadRow {
             DownloadState.QUEUED -> "Waiting to start"
             // The ring over the artwork carries the fraction; the line stays a word.
             DownloadState.RUNNING -> "Downloading"
-            DownloadState.COMPLETED -> download.completedDetail()
+            DownloadState.COMPLETED -> download.finishedDetail()
             DownloadState.FAILED -> download.errorMessage
                 ?.takeIf { it.isNotBlank() }
                 ?: "The download failed"
@@ -62,15 +62,17 @@ fun downloadRow(download: Download, progress: Float? = null): DownloadRow {
 }
 
 /**
- * Everything a finished download can tell: who made it, how long it is and how much it weighs.
+ * Everything a finished download can tell: who made it, how long it is and how much it weighs,
+ * plus anything the app could not verify about the file.
  *
  * Any part the source did not report is left out instead of shown as a hole.
  */
-private fun Download.completedDetail(): String {
+private fun Download.finishedDetail(): String {
     val parts = listOfNotNull(
         artist?.takeIf { it.isNotBlank() },
         durationMs?.takeIf { it > 0 }?.let(::formatDuration),
         bytesWritten.takeIf { it > 0 }?.let(::formatBytes),
+        warning?.takeIf { it.isNotBlank() },
     )
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "In your music collection"
 }

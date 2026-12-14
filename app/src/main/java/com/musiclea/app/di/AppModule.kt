@@ -10,11 +10,14 @@ import com.musiclea.app.data.library.MediaStoreLibraryScanner
 import com.musiclea.app.data.library.OfflineLibraryRepository
 import com.musiclea.app.data.local.MIGRATION_1_2
 import com.musiclea.app.data.local.MIGRATION_2_3
+import com.musiclea.app.data.local.MIGRATION_3_4
 import com.musiclea.app.data.local.MusicLeaDatabase
+import com.musiclea.app.data.media.MediaMetadataCoverInspector
 import com.musiclea.app.data.publish.MediaStorePublisher
 import com.musiclea.app.data.settings.SharedPreferencesDownloadSettings
 import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.DownloadEngine
+import com.musiclea.app.domain.media.CoverInspector
 import com.musiclea.app.domain.publish.MediaPublisher
 import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.LibraryRepository
@@ -36,7 +39,7 @@ val appModule = module {
             MusicLeaDatabase::class.java,
             "musiclea.db",
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
     }
 
@@ -68,7 +71,11 @@ val appModule = module {
 
     single<MediaPublisher> { MediaStorePublisher(androidContext()) }
 
-    single<DownloadRepository> { OfflineDownloadRepository(get(), get(), get(), get(), get(), get()) }
+    single<CoverInspector> { MediaMetadataCoverInspector() }
+
+    single<DownloadRepository> {
+        OfflineDownloadRepository(get(), get(), get(), get(), get(), get(), get())
+    }
 
     viewModelOf(::AppViewModel)
     viewModelOf(::LibraryViewModel)

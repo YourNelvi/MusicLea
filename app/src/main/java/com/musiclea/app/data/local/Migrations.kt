@@ -41,3 +41,13 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         db.execSQL("ALTER TABLE `tracks` ADD COLUMN `albumId` INTEGER")
     }
 }
+
+/**
+ * Version 4 records what the app could not verify about a finished file. The column starts empty:
+ * every attempt made before this version either had its cover, or the app never looked.
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `downloads` ADD COLUMN `warning` TEXT")
+    }
+}

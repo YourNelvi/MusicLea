@@ -36,6 +36,7 @@ class OfflineDownloadRepositoryTest {
     private val dao = FakeDownloadDao()
     private val engine = FakeDownloadEngine()
     private val publisher = FakeMediaPublisher()
+    private val cover = FakeCoverInspector()
     private val settings = FakeDownloadSettings()
     private val root = File(System.getProperty("java.io.tmpdir"), "musiclea-downloads")
 
@@ -508,6 +509,45 @@ class OfflineDownloadRepositoryTest {
         assertEquals("Artist", metadata.artist)
     }
 
+    @Test
+    fun `a finished file without the requested cover is saved with a warning`() = runTest {
+        cover.hasCover = false
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        val attempt = dao.snapshot().single()
+        assertEquals(DownloadState.COMPLETED, attempt.state)
+        assertEquals("Saved without the cover art", attempt.warning)
+        assertEquals(1, cover.inspected.size)
+        assertEquals(attempt.warning, repository.observeDownloads().first().single().warning)
+    }
+
+    @Test
+    fun `a finished file that carries the cover has nothing to warn about`() = runTest {
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        assertNull(dao.snapshot().single().warning)
+        assertEquals(1, cover.inspected.size)
+    }
+
+    @Test
+    fun `turning the cover off skips the check`() = runTest {
+        settings.update { it.copy(embedCover = false) }
+        cover.hasCover = false
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        assertTrue(cover.inspected.isEmpty())
+        assertNull(dao.snapshot().single().warning)
+    }
+
     private fun row(
         id: String,
         state: DownloadState,
@@ -524,6 +564,7 @@ class OfflineDownloadRepositoryTest {
         bytesWritten = 0,
         destinationUri = null,
         errorMessage = null,
+        warning = null,
         createdAt = 0L,
     )
 
@@ -536,6 +577,7 @@ class OfflineDownloadRepositoryTest {
             downloadDao = dao,
             engine = engine,
             publisher = publisher,
+            coverInspector = cover,
             settings = settings,
             applicationScope = applicationScope,
             downloadRoot = DownloadRoot(root),

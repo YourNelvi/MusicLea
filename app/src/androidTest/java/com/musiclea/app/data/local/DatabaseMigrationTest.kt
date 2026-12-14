@@ -81,6 +81,25 @@ class DatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `an installed version three gains the warning column empty`() {
+        writeVersionThreeDatabase(WARNING_DATABASE)
+
+        val database = openLatest(WARNING_DATABASE)
+        try {
+            database.openHelper.writableDatabase
+                .query("SELECT warning FROM downloads WHERE id = 'download-1'")
+                .use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    // Nothing was verified before this version, so the column starts empty.
+                    assertTrue(cursor.isNull(0))
+                }
+            assertEquals(CURRENT_VERSION, readVersion(database))
+        } finally {
+            database.close()
+        }
+    }
+
     private fun readVersion(database: MusicLeaDatabase): Int =
         database.openHelper.writableDatabase
             .query("PRAGMA user_version")
@@ -126,10 +145,32 @@ class DatabaseMigrationTest {
         }
     }
 
+    /** Leaves a database in the shape version 3 shipped, with one scanned track and one download. */
+    private fun writeVersionThreeDatabase(name: String) {
+        val file = context.getDatabasePath(name)
+        file.parentFile?.mkdirs()
+        context.deleteDatabase(name)
+
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { database ->
+            database.execSQL(VERSION_THREE_TRACKS)
+            database.execSQL(VERSION_TWO_DOWNLOADS)
+            database.execSQL(
+                "INSERT INTO tracks (id, title, artist, album, durationMs, uri) " +
+                    "VALUES (7, 'Song', 'Artist', 'Album', 1000, 'content://track/7')",
+            )
+            database.execSQL(
+                "INSERT INTO downloads " +
+                    "(id, sourceUrl, title, state, bytesWritten, createdAt) " +
+                    "VALUES ('download-1', 'https://example.com/song', 'Song', 'COMPLETED', 5, 0)",
+            )
+            database.version = 3
+        }
+    }
+
     /** Opens the file the way the app does on launch, with every migration registered. */
     private fun openLatest(name: String): MusicLeaDatabase =
         Room.databaseBuilder(context, MusicLeaDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
 
@@ -137,7 +178,8 @@ class DatabaseMigrationTest {
         const val KEEPS_DATABASE = "migration-keeps-test"
         const val ADDS_DATABASE = "migration-adds-test"
         const val ALBUM_DATABASE = "migration-album-test"
-        const val CURRENT_VERSION = 3
+        const val WARNING_DATABASE = "migration-warning-test"
+        const val CURRENT_VERSION = 4
 
         /** The version 1 schema exactly as Room created it. */
         const val VERSION_ONE_TRACKS =
@@ -155,6 +197,13 @@ class DatabaseMigrationTest {
                 "`destinationUri` TEXT, `errorMessage` TEXT, `createdAt` INTEGER NOT NULL, " +
                 "PRIMARY KEY(`id`))"
 
+        /** The version 3 tracks table, which gained `albumId` at the end. */
+        const val VERSION_THREE_TRACKS =
+            "CREATE TABLE IF NOT EXISTS `tracks` (" +
+                "`id` INTEGER NOT NULL, `title` TEXT NOT NULL, `artist` TEXT NOT NULL, " +
+                "`album` TEXT, `durationMs` INTEGER NOT NULL, `uri` TEXT NOT NULL, " +
+                "`albumId` INTEGER, PRIMARY KEY(`id`))"
+
         val EXPECTED_DOWNLOAD_COLUMNS = listOf(
             "id",
             "sourceUrl",
@@ -167,6 +216,7 @@ class DatabaseMigrationTest {
             "bytesWritten",
             "destinationUri",
             "errorMessage",
+            "warning",
             "createdAt",
         )
     }

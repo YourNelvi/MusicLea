@@ -280,6 +280,7 @@ class DownloadRecoveryAndCancelTest {
             downloadDao = dao,
             engine = engine,
             publisher = publisher,
+            coverInspector = FakeCoverInspector(),
             settings = settings,
             applicationScope = applicationScope,
             downloadRoot = DownloadRoot(root),

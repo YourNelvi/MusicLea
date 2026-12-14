@@ -17,5 +17,7 @@ data class DownloadEntity(
     val bytesWritten: Long,
     val destinationUri: String?,
     val errorMessage: String?,
+    /** What the app could not verify about a finished file, when something was missing. */
+    val warning: String? = null,
     val createdAt: Long,
 )

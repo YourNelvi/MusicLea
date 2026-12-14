@@ -14,6 +14,8 @@ package com.musiclea.app.domain.model
  * @property bytesWritten bytes downloaded so far.
  * @property destinationUri location of the published file, once the attempt completed.
  * @property errorMessage why the attempt failed, when it did.
+ * @property warning what the app could not verify about a finished file, when something is
+ *   missing from it. A finished download with a warning is still in the collection.
  * @property createdAt wall clock time the attempt was created, in epoch milliseconds.
  */
 data class Download(
@@ -28,5 +30,6 @@ data class Download(
     val bytesWritten: Long,
     val destinationUri: String?,
     val errorMessage: String?,
+    val warning: String? = null,
     val createdAt: Long,
 )

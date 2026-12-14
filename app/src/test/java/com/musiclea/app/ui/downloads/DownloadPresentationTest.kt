@@ -77,6 +77,15 @@ class DownloadPresentationTest {
     }
 
     @Test
+    fun `a finished download missing its cover says so instead of hiding it`() {
+        val row = downloadRow(
+            download(state = DownloadState.COMPLETED, warning = "Saved without the cover art"),
+        )
+
+        assertEquals("jawed · 0:19 · 247.7 kB · Saved without the cover art", row.detail)
+    }
+
+    @Test
     fun `a failed download shows the reason the engine gave`() {
         val row = downloadRow(download(state = DownloadState.FAILED, errorMessage = "HTTP Error 403"))
 
@@ -144,6 +153,7 @@ private fun download(
     thumbnailUrl: String? = null,
     bytesWritten: Long = 247_745,
     errorMessage: String? = null,
+    warning: String? = null,
 ): Download = Download(
     id = "id",
     sourceUrl = sourceUrl,
@@ -156,5 +166,6 @@ private fun download(
     bytesWritten = bytesWritten,
     destinationUri = null,
     errorMessage = errorMessage,
+    warning = warning,
     createdAt = 0L,
 )
