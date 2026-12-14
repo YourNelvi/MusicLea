@@ -47,8 +47,8 @@ Branch: `feat/download-options` (HEAD `10b47c9`, 17 ahead of origin) · Delivery
 | T2 | S3 - preview exposes available audio streams and the picker | inline | done (`65e4b7e`) |
 | T3 | S5 - duplicate detection and the two-step prompt | inline | done (`a26008e`) |
 | T4 | S9, S10, S11 - metadata cleanup and title cleaning flags | inline | done (`737c3ca`) |
-| T5 | S8 - cover verification after download | inline | pending |
-| T6 | S12, S13, S6 - folder layout, name pattern and track number | inline | pending |
+| T5 | S8 - cover verification after download | inline | done (`5ca683e`) |
+| T6 | S12, S13, S6 - folder layout, name pattern and track number | inline | done (`c7fac8a`) |
 | T7 | S7 - playlist downloads | delegated | pending |
 | T8 | S14 - retry once | inline | pending |
 | T9 | S16 - app self-update | inline | pending |
@@ -74,3 +74,11 @@ Branch: `feat/download-options` (HEAD `10b47c9`, 17 ahead of origin) · Delivery
 - T3 route: the attempt is held before its first byte, after `resolve`, so the question carries the real title and no staging file exists yet. `DownloadDao.completedMatching` is the duplicate query (id, or title plus null-safe artist); replace deletes the collection entry and the old row before writing the new one.
 - T4 route: `--replace-in-metadata [WHEN:]FIELDS REGEX REPLACE` is what `yt-dlp --help` reports on 2026.10.26, and the real parser accepted the 4-token groups (a probe reached URL resolution with no nargs error). The noise list is the user's own `clean_title` regexes; bracket variants for `[Lyrics]`/`[Letra]` were added because `[Lyrics]` is common and the script only had parentheses. Artist decoration is applied to `artist`, `creator` and `uploader`, since which one reaches the tag depends on the source.
 - T4 decision: `cleanTitle` (tag, default on) and `cleanFileName` (also the published name, default off) describe the form's b) and c); asking for the name implies the tag. The published name is cleaned in the repository, so the row keeps the source title and duplicate matching stays stable.
+
+**L4 - 2026-12-14** - T5 and T6 delivered.
+
+- T5 route (`5ca683e`): the engine embeds the picture itself, so the check opens the produced file with `MediaMetadataRetriever` before publishing. A missing picture is recorded as `warning` on the row (schema v4, `MIGRATION_3_4`) and shown in the finished line; the file still enters the collection. Verified: 20 suites, 193 tests.
+- T6 route (`c7fac8a`): `PublishMetadata` now carries `fileName`, `folder` and `trackNumber`, so the provider writes what it is handed. `deliveryName`/`deliveryFolder` live in `domain/publish/Delivery.kt` and are tested without a device: three patterns, the padded index, the four layouts, missing levels collapsing to flat, and dot-only levels refused so a path cannot climb out of the collection.
+- T6/S6 split: a single video reports no position, so the repository passes `trackNumber = null`; the publisher already writes `MediaStore.Audio.Media.TRACK` and the index pattern uses the number. T7 supplies it from the playlist entry, together with the embedded `track` tag through `--parse-metadata`.
+- T6 decision: artist/album uses the app's own album value, because the source reports no album to the mapper. When `album` is missing the level collapses instead of naming a folder `Unknown`.
+- T5/T6 verification: `:app:testDebugUnitTest` - 21 suites, 204 tests, 0 failures; `:app:compileDebugAndroidTestKotlin` builds. The instrumented publisher test gained a nested-folder case (not run on a device yet).
