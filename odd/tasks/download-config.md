@@ -43,10 +43,10 @@ Branch: `feat/download-options` (HEAD `10b47c9`, 17 ahead of origin) · Delivery
 
 | ID | Spec | Route | Status |
 | --- | --- | --- | --- |
-| T1 | S1, S2, S15 - settings model, quality ladder and format list | inline | pending |
-| T2 | S3 - preview exposes available audio streams and the picker | inline | pending |
-| T3 | S5 - duplicate detection and the two-step prompt | inline | pending |
-| T4 | S9, S10, S11 - metadata cleanup and title cleaning flags | inline | pending |
+| T1 | S1, S2, S15 - settings model, quality ladder and format list | inline | done (`65e4b7e`) |
+| T2 | S3 - preview exposes available audio streams and the picker | inline | done (`65e4b7e`) |
+| T3 | S5 - duplicate detection and the two-step prompt | inline | done (`a26008e`) |
+| T4 | S9, S10, S11 - metadata cleanup and title cleaning flags | inline | done (`737c3ca`) |
 | T5 | S8 - cover verification after download | inline | pending |
 | T6 | S12, S13, S6 - folder layout, name pattern and track number | inline | pending |
 | T7 | S7 - playlist downloads | delegated | pending |
@@ -67,3 +67,10 @@ Branch: `feat/download-options` (HEAD `10b47c9`, 17 ahead of origin) · Delivery
 - Dolita's updater: `UpdateChecker` (GitHub latest release, semver), `UpdatePreferences` (daily/weekly/manual), `ApkDownloader` (streaming SHA-256 verify, delete on mismatch), `ApkInstaller` (`FileProvider` + `canRequestPackageInstalls`), `UpdateDialog` (notes, size, progress), manifest `REQUEST_INSTALL_PACKAGES` and a `files-path updates/` provider. MusicLea already has OkHttp 5.5.1 in the catalog and `versionName = "1.0"`.
 - Assumption recorded: 92 in 4.1 read as 96.
 - Working tree: `documentacion_yt2.md`, `formulario_configuracion.md`, the session dump and the generated image stay untracked.
+
+**L3 - 2026-12-14** - T1-T4 delivered, in four work-unit commits: `65e4b7e` (T1+T2: formats, quality ladder, preview stream picker), `a26008e` (T3: duplicate prompt), `737c3ca` (T4: tag cleanup). Verification: `:app:testDebugUnitTest` — 20 suites, 189 tests, 0 failures; `:app:compileDebugAndroidTestKotlin` builds.
+
+- T2 route: the preview already called `getInfo`, so it reduces `info.formats` to audio-only `AudioStream` values; the pinned id rides on `DownloadOptions.sourceStreamId` for one attempt and is never persisted.
+- T3 route: the attempt is held before its first byte, after `resolve`, so the question carries the real title and no staging file exists yet. `DownloadDao.completedMatching` is the duplicate query (id, or title plus null-safe artist); replace deletes the collection entry and the old row before writing the new one.
+- T4 route: `--replace-in-metadata [WHEN:]FIELDS REGEX REPLACE` is what `yt-dlp --help` reports on 2026.10.26, and the real parser accepted the 4-token groups (a probe reached URL resolution with no nargs error). The noise list is the user's own `clean_title` regexes; bracket variants for `[Lyrics]`/`[Letra]` were added because `[Lyrics]` is common and the script only had parentheses. Artist decoration is applied to `artist`, `creator` and `uploader`, since which one reaches the tag depends on the source.
+- T4 decision: `cleanTitle` (tag, default on) and `cleanFileName` (also the published name, default off) describe the form's b) and c); asking for the name implies the tag. The published name is cleaned in the repository, so the row keeps the source title and duplicate matching stays stable.
