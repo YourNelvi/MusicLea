@@ -1,5 +1,7 @@
 package com.musiclea.app.data.download
 
+import com.musiclea.app.data.engine.cleanArtist
+import com.musiclea.app.data.engine.cleanTitle
 import com.musiclea.app.data.local.DownloadDao
 import com.musiclea.app.data.local.DownloadEntity
 import com.musiclea.app.di.ApplicationScope
@@ -158,11 +160,21 @@ class OfflineDownloadRepository(
                 }
 
                 try {
+                    // The file name is the one thing the user asked to keep untouched by default,
+                    // so the readable name only replaces the source title when they opted in.
+                    val publishedTitle = if (options.cleanFileName) {
+                        cleanTitle(resolved.title).ifBlank { resolved.title }
+                    } else {
+                        resolved.title
+                    }
+                    val publishedArtist = resolved.artist?.let { artist ->
+                        if (options.cleanFileName) cleanArtist(artist).ifBlank { artist } else artist
+                    }
                     val uri = publisher.publish(
                         downloaded,
                         PublishMetadata(
-                            title = resolved.title,
-                            artist = resolved.artist,
+                            title = publishedTitle,
+                            artist = publishedArtist,
                             album = ALBUM,
                             durationMs = resolved.durationMs,
                         ),

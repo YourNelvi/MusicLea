@@ -82,7 +82,8 @@ class YtDlpDownloadEngine(
         val plan = audioPlan(options)
         return withContext(Dispatchers.IO) {
             val request = YoutubeDLRequest(url)
-                .applyArguments(downloadArguments(plan, destination, cookies.file()))
+                .applyArguments(downloadArguments(plan, options, destination, cookies.file()))
+                .addCommands(titleCleanupCommands(options))
             val response = try {
                 YoutubeDL.execute(request, processId) { percent, _, _ ->
                     if (percent >= 0f) onProgress((percent / PERCENT).coerceIn(0f, 1f))
@@ -214,6 +215,7 @@ private fun commonArguments(cookies: File?): List<Pair<String, String?>> = build
  */
 internal fun downloadArguments(
     plan: AudioPlan,
+    options: DownloadOptions,
     destination: File,
     cookies: File?,
 ): List<Pair<String, String?>> = buildList {
@@ -229,6 +231,10 @@ internal fun downloadArguments(
     // The shared collection reads the artist from the file itself, so the tags travel inside the
     // file instead of being left to the scan that follows.
     add("--embed-metadata" to null)
+    // The source writes its own catalog vocabulary into the file (genre=Music, a page
+    // description, a purl). A player shows those as if the user had chosen them, so they are
+    // dropped after the metadata postprocessor writes the tags.
+    if (options.cleanJunkTags) add("--ppa" to JUNK_TAG_CLEANUP)
     if (plan.embedsCoverArt) {
         add("--embed-thumbnail" to null)
         // A source cover is usually a wide frame with the art in the middle; cropping it keeps
@@ -386,3 +392,13 @@ private const val ERROR_PREFIX = "ERROR:"
  * collection grid draws a square, and a wide cover is letterboxed inside it.
  */
 private const val THUMBNAIL_CROP = "ThumbnailsConvertor+ffmpeg_o:-vf crop=ih:ih"
+
+/**
+ * Clears the tags YouTube writes about its own page instead of about the song.
+ *
+ * The metadata postprocessor has already written them by this point, so the arguments reach the
+ * ffmpeg command that carries the tags over; an empty value removes the tag instead of setting
+ * it to nothing.
+ */
+private const val JUNK_TAG_CLEANUP =
+    "Metadata+ffmpeg_o:-metadata genre= -metadata synopsis= -metadata purl= -metadata comment="

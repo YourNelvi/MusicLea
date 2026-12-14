@@ -135,14 +135,14 @@ class YtDlpDownloadEngineTest {
     fun `the imported cookies are handed to the engine`() {
         val jar = File(System.getProperty("java.io.tmpdir"), "musiclea-jar-cookies.txt")
 
-        val arguments = downloadArguments(audioPlan(DownloadOptions()), createTempDirectory(), jar)
+        val arguments = downloadArguments(audioPlan(DownloadOptions()), DownloadOptions(), createTempDirectory(), jar)
 
         assertEquals("--cookies" to jar.absolutePath, arguments.first { it.first == "--cookies" })
     }
 
     @Test
     fun `a request without cookies stays anonymous`() {
-        val arguments = downloadArguments(audioPlan(DownloadOptions()), createTempDirectory(), null)
+        val arguments = downloadArguments(audioPlan(DownloadOptions()), DownloadOptions(), createTempDirectory(), null)
 
         assertFalse(arguments.any { it.first == "--cookies" })
     }
@@ -163,19 +163,58 @@ class YtDlpDownloadEngineTest {
 
     @Test
     fun `the cover is cropped to a square when it is embedded`() {
-        val arguments = downloadArguments(audioPlan(DownloadOptions()), createTempDirectory(), null)
+        val arguments = downloadArguments(audioPlan(DownloadOptions()), DownloadOptions(), createTempDirectory(), null)
 
-        assertEquals(
-            "ThumbnailsConvertor+ffmpeg_o:-vf crop=ih:ih",
-            arguments.first { it.first == "--ppa" }.second,
+        assertTrue(
+            arguments.any {
+                it.first == "--ppa" && it.second == "ThumbnailsConvertor+ffmpeg_o:-vf crop=ih:ih"
+            },
         )
+    }
+
+    @Test
+    fun `the tags the source adds about its own page are cleared`() {
+        val options = DownloadOptions()
+
+        val ppas = downloadArguments(audioPlan(options), options, createTempDirectory(), null)
+            .filter { it.first == "--ppa" }
+            .mapNotNull { it.second }
+
+        val cleanup = ppas.first { it.startsWith("Metadata+ffmpeg_o:") }
+        assertTrue(cleanup.contains("-metadata genre="))
+        assertTrue(cleanup.contains("-metadata synopsis="))
+        assertTrue(cleanup.contains("-metadata purl="))
+        assertTrue(cleanup.contains("-metadata comment="))
+    }
+
+    @Test
+    fun `the junk tags are kept when the setting is off`() {
+        val options = DownloadOptions(cleanJunkTags = false)
+
+        val ppas = downloadArguments(audioPlan(options), options, createTempDirectory(), null)
+            .filter { it.first == "--ppa" }
+            .mapNotNull { it.second }
+
+        assertFalse(ppas.any { it.startsWith("Metadata") })
+    }
+
+    @Test
+    fun `the album and the date the source provides are never cleared`() {
+        val options = DownloadOptions()
+
+        val cleared = downloadArguments(audioPlan(options), options, createTempDirectory(), null)
+            .mapNotNull { it.second }
+            .filter { it.contains("-metadata ") }
+
+        // S11: a player groups by album and year, and the source already sends both.
+        assertFalse(cleared.any { it.contains("album=") || it.contains("date=") })
     }
 
     @Test
     fun `the finished file keeps the source id as its name`() {
         val destination = createTempDirectory()
 
-        val output = downloadArguments(audioPlan(DownloadOptions()), destination, null)
+        val output = downloadArguments(audioPlan(DownloadOptions()), DownloadOptions(), destination, null)
             .first { it.first == "--output" }
             .second
             .orEmpty()

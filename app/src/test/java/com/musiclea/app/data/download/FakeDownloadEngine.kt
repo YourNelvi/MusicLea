@@ -12,7 +12,7 @@ import java.io.File
  * An engine that writes a file instead of calling yt-dlp.
  */
 class FakeDownloadEngine(
-    private val resolved: ResolvedSource = ResolvedSource(
+    var resolved: ResolvedSource = ResolvedSource(
         sourceId = "source-1",
         title = "Song",
         artist = "Artist",

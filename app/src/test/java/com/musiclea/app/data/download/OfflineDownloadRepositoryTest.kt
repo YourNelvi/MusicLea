@@ -7,6 +7,7 @@ import com.musiclea.app.di.DownloadRoot
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.domain.repository.StartDownload
@@ -466,6 +467,45 @@ class OfflineDownloadRepositoryTest {
         assertEquals(DownloadState.FAILED, attempt.state)
         assertEquals("Cancelled", attempt.errorMessage)
         assertNull(engine.requestedOptions)
+    }
+
+    @Test
+    fun `the file name keeps what the source wrote unless cleaning was asked for`() = runTest {
+        engine.resolved = ResolvedSource(
+            sourceId = "source-1",
+            title = "Song (Official Video)",
+            artist = "Artist - Topic",
+            durationMs = 1_000L,
+            thumbnailUrl = null,
+        )
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        val metadata = publisher.publishedMetadata!!
+        assertEquals("Song (Official Video)", metadata.title)
+        assertEquals("Artist - Topic", metadata.artist)
+    }
+
+    @Test
+    fun `cleaning the file name publishes the readable title and artist`() = runTest {
+        engine.resolved = ResolvedSource(
+            sourceId = "source-1",
+            title = "Song (Official Video)",
+            artist = "Artist - Topic",
+            durationMs = 1_000L,
+            thumbnailUrl = null,
+        )
+        settings.update { it.copy(cleanFileName = true) }
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        val metadata = publisher.publishedMetadata!!
+        assertEquals("Song", metadata.title)
+        assertEquals("Artist", metadata.artist)
     }
 
     private fun row(
