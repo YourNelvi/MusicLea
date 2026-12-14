@@ -23,7 +23,7 @@ Active development.
 - Retries a failed download once, then cleans up and says what went wrong.
 - Publishes every finished download to `Music/MusicLea`, tagged with title, artist, album and duration.
 - Lists every download with its state, and opens the published file in your own player.
-- Checks GitHub Releases for a newer build and offers it inside the app, installing it only after the published SHA-256 matches the downloaded bytes.
+- Can check a public GitHub Releases repository for a newer build and offer it inside the app, installing it only after the published SHA-256 matches the downloaded bytes. The check is off until you turn it on in Settings.
 
 ## Build
 

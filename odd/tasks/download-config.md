@@ -1,7 +1,7 @@
 # MusicLea — Download configuration (yt2 parity)
 
 Objective: bring the download pipeline to parity with the user's `yt2.bat` decisions, add the app-update system, and expose every control in Settings.
-Branch: `feat/download-options` (last code commit `497f1de`; 32 ahead of origin) · Delivery: GitHub Releases only · Test runner: `.\gradlew.bat :app:testDebugUnitTest` · Build: `.\gradlew.bat :app:assembleDebug` · Instrumented: `.\gradlew.bat :app:connectedDebugAndroidTest`
+Branch: `feat/download-options` (last code commit `608418d`; 34 ahead of origin) · Delivery: GitHub Releases only · Test runner: `.\gradlew.bat :app:testDebugUnitTest` · Build: `.\gradlew.bat :app:assembleDebug` · Instrumented: `.\gradlew.bat :app:connectedDebugAndroidTest`
 
 ## Specs
 
@@ -51,7 +51,7 @@ Branch: `feat/download-options` (last code commit `497f1de`; 32 ahead of origin)
 | T6 | S12, S13, S6 - folder layout, name pattern and track number | inline | done (`c7fac8a`) |
 | T7 | S7 - playlist downloads | inline | done (`6468928`) |
 | T8 | S14 - retry once | inline | done (`0ddf818`) |
-| T9 | S16 - app self-update | inline | done (`061e6f5`, `bf8c024`, `497f1de`) |
+| T9 | S16 - app self-update | inline | done (`061e6f5`, `bf8c024`, `497f1de`, `608418d`) - the check is off until the releases live somewhere public |
 | T10 | S15 - Settings screen sections | inline | done (`8baf9c5`) |
 | T11 | S1-S15 - device verification (announce before starting) | delegated | pending |
 
@@ -121,3 +121,12 @@ Branch: `feat/download-options` (last code commit `497f1de`; 32 ahead of origin)
 **L9 - 2026-12-14** - The independent verifier ran over the T9 range (`0ddf818..bf8c024`) and returned one blocker: the version comparison dropped the prerelease identifiers, so `1.2.0-beta.2` was not newer than `1.2.0-beta.1` and S16's "compare with semver" was not met. Fixed in `497f1de` with the full SemVer precedence (a release sits above the prerelease that leads to it, a numeric identifier compares as a number and below a word, the longer identifier list wins), and the verifier's probe is now a committed test (`SemverPrereleaseTest`, 3 cases). Verified: 26 suites, 264 tests, 0 failures.
 
 The same verifier could not confirm the GitHub path: `YourNelvi/MusicLea` is private, so the anonymous calls answer 404. The updater sends no credentials, so it can only read a public repository - `YourNelvi/Dolita`, the app this one was copied from, is public, which is why the same code works there. With the private repository the check would always answer "There are no published releases yet." Where the published releases live is the user's decision, so the updater stays as it is until then.
+
+**L10 - 2026-12-14** - The update check has a switch now, and it is off until the user turns it on (`608418d`).
+
+- Why: the user chose to keep the feature and test the rest first. The check reads GitHub without a token, so it can only see a public repository, and this one is private. The URL constants stay where they are until the releases live somewhere the app can read; the switch is what keeps a check that could only fail out of the way.
+- The rule is in the data layer (`shouldCheckForUpdate` takes the switch as its first word), so a disabled app asks nothing: not on launch, not by hand. The view model refuses the same way, so the screen does not even show the spinner.
+- Turning the switch on looks for a release right away. Turning it off takes the notice away without recording a dismissal: the user did not send the release away, they turned the whole thing off.
+- Settings shows the switch in the "App updates" section; the interval and the "Check now" button are greyed out while it is off.
+- Verified RED first: the tests did not compile against the old code (the rule had no switch, the view model had no `onEnabledChange`). GREEN after the change: 26 suites, 268 tests, 0 failures (new: `a disabled update check never reaches the network`, `a disabled update check does not reach the network`, `turning the update check on looks for a release right away`, `turning the update check off hides the notice and remembers nothing`). `:app:compileDebugAndroidTestKotlin` and `:app:assembleDebug` build.
+- Risk: none. The switch lives in the app's own preferences and is read by the app's own screens.
