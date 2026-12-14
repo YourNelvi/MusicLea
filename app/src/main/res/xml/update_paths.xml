@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!--
+      The downloaded update lives in files, not cache: the person confirms the install in the
+      system installer, and the system reclaiming cache mid-way would leave the installer
+      reading a file that no longer exists.
+    -->
+    <files-path name="updates" path="updates/" />
+</paths>
