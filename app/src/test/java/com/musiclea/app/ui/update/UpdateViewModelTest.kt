@@ -186,6 +186,60 @@ class UpdateViewModelTest {
     }
 
     @Test
+    fun `a disabled update check does not reach the network`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        checker.setEnabled(false)
+        checker.result = UpdateCheckResult.Available(release("1.1.0"))
+        val viewModel = UpdateViewModel(checker, downloader, installer)
+        val states = observe(viewModel)
+
+        advanceUntilIdle()
+        viewModel.check(force = true)
+        advanceUntilIdle()
+
+        assertEquals("nothing was asked", 0, checker.checkCount)
+        assertFalse(states.last().enabled)
+        assertNull("no notice", states.last().available)
+    }
+
+    @Test
+    fun `turning the update check on looks for a release right away`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        checker.setEnabled(false)
+        checker.result = UpdateCheckResult.Available(release("1.1.0"))
+        val viewModel = UpdateViewModel(checker, downloader, installer)
+        val states = observe(viewModel)
+
+        advanceUntilIdle()
+        viewModel.onEnabledChange(true)
+        advanceUntilIdle()
+
+        assertTrue(checker.enabled)
+        assertTrue(states.last().enabled)
+        assertEquals(1, checker.checkCount)
+        assertEquals("1.1.0", states.last().available?.versionName)
+    }
+
+    @Test
+    fun `turning the update check off hides the notice and remembers nothing`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        checker.result = UpdateCheckResult.Available(release("1.1.0"))
+        val viewModel = UpdateViewModel(checker, downloader, installer)
+        val states = observe(viewModel)
+
+        advanceUntilIdle()
+        assertTrue("the notice is open", states.last().available != null)
+
+        viewModel.onEnabledChange(false)
+        advanceUntilIdle()
+
+        assertFalse(checker.enabled)
+        assertFalse(states.last().enabled)
+        assertNull("the notice is gone", states.last().available)
+        assertTrue("turning it off is not a dismissal", checker.dismissed.isEmpty())
+    }
+
+    @Test
     fun `a check that fails says why`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         checker.result = UpdateCheckResult.Failed("No connection")

@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -89,6 +90,7 @@ fun SettingsRoute(
         onImportCookies = viewModel::onImportCookies,
         onClearCookies = viewModel::onClearCookies,
         updateState = updateState,
+        onEnabledChange = updateViewModel::onEnabledChange,
         onIntervalChange = updateViewModel::onIntervalChange,
         onCheckNow = { updateViewModel.check(force = true) },
         onBack = onBack,
@@ -111,6 +113,7 @@ fun SettingsScreen(
     onImportCookies: (String?) -> Unit,
     onClearCookies: () -> Unit,
     updateState: UpdateUiState = UpdateUiState(),
+    onEnabledChange: (Boolean) -> Unit = {},
     onIntervalChange: (UpdateCheckInterval) -> Unit = {},
     onCheckNow: () -> Unit = {},
     onBack: () -> Unit,
@@ -294,7 +297,23 @@ fun SettingsScreen(
             TonalSection(title = "App updates") {
                 ListItem(
                     headlineContent = { Text("Check for updates") },
-                    supportingContent = { Text(updateIntervalDescription(updateState.interval)) },
+                    supportingContent = {
+                        Text(
+                            if (updateState.enabled) {
+                                updateIntervalDescription(updateState.interval)
+                            } else {
+                                "Off. The check reads a public GitHub repository, so it stays " +
+                                    "off until the releases are published where the app can " +
+                                    "read them."
+                            }
+                        )
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = updateState.enabled,
+                            onCheckedChange = onEnabledChange,
+                        )
+                    },
                     colors = sectionItemColors(),
                 )
                 SingleChoiceSegmentedButtonRow(
@@ -306,6 +325,7 @@ fun SettingsScreen(
                         SegmentedButton(
                             selected = interval == updateState.interval,
                             onClick = { onIntervalChange(interval) },
+                            enabled = updateState.enabled,
                             shape = SegmentedButtonDefaults.itemShape(
                                 index = index,
                                 count = UpdateCheckInterval.entries.size,
@@ -327,14 +347,16 @@ fun SettingsScreen(
                             strokeWidth = 2.dp,
                         )
                     }
-                    TextButton(onClick = onCheckNow, enabled = !updateState.checking) {
+                    TextButton(
+                        onClick = onCheckNow,
+                        enabled = updateState.enabled && !updateState.checking,
+                    ) {
                         Text(if (updateState.checking) "Checking" else "Check now")
                     }
                 }
                 Text(
-                    text = "MusicLea is published on GitHub Releases. The app checks for a new " +
-                        "version on its own, and the notice offers the APK only when the " +
-                        "release publishes a SHA-256 this app can verify.",
+                    text = "The check reads a public GitHub repository. The notice offers the " +
+                        "APK only when the release publishes a SHA-256 this app can verify.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),

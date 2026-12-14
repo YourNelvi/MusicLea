@@ -35,8 +35,15 @@ class UpdateChecker(
     override val dismissedVersion: String?
         get() = preferences.dismissedVersion
 
+    override val enabled: Boolean
+        get() = preferences.enabled
+
     override fun setInterval(interval: UpdateCheckInterval) {
         preferences.interval = interval
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        preferences.enabled = enabled
     }
 
     override fun dismiss(version: String) {
@@ -46,6 +53,7 @@ class UpdateChecker(
     override suspend fun check(force: Boolean): UpdateCheckResult {
         val now = clock()
         val due = shouldCheckForUpdate(
+            enabled = enabled,
             lastCheckEpochMs = preferences.lastSuccessfulCheckEpochMs,
             nowEpochMs = now,
             force = force,
@@ -152,11 +160,14 @@ class UpdateChecker(
  * one.
  */
 internal fun shouldCheckForUpdate(
+    enabled: Boolean,
     lastCheckEpochMs: Long,
     nowEpochMs: Long,
     force: Boolean,
     interval: UpdateCheckInterval,
 ): Boolean {
+    // A disabled app asks nothing: not on launch, not by hand.
+    if (!enabled) return false
     if (force) return true
     val intervalMs = interval.intervalMs ?: return false
     if (lastCheckEpochMs <= 0L) return true

@@ -98,6 +98,14 @@ interface AppUpdateChecker {
     /** The interval in force right now. */
     val interval: UpdateCheckInterval
 
+    /**
+     * Whether the app is allowed to check for a new release at all.
+     *
+     * It is off until the user turns it on: the check reads a public GitHub repository, and a
+     * private one cannot be read without a token.
+     */
+    val enabled: Boolean
+
     /** The version the device is running, which every published version is compared against. */
     val currentVersion: String
 
@@ -106,6 +114,9 @@ interface AppUpdateChecker {
 
     /** Changes how often the app checks on its own. */
     fun setInterval(interval: UpdateCheckInterval)
+
+    /** Turns the update check on or off. */
+    fun setEnabled(enabled: Boolean)
 
     /**
      * Asks GitHub what the newest published release is.

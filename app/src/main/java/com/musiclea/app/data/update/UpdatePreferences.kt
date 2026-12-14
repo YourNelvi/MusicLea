@@ -22,6 +22,18 @@ class UpdatePreferences(context: Context) {
         }
 
     /**
+     * Whether the app is allowed to check for a new release.
+     *
+     * It is off until the user turns it on: the check reads a public GitHub repository, and this
+     * one is private, so a check would only ever answer "there are no releases".
+     */
+    var enabled: Boolean
+        get() = preferences.getBoolean(KEY_ENABLED, false)
+        set(value) {
+            preferences.edit().putBoolean(KEY_ENABLED, value).apply()
+        }
+
+    /**
      * When the last check answered something.
      *
      * Only a successful check is recorded: a network failure must not make the app wait a whole
@@ -48,6 +60,7 @@ class UpdatePreferences(context: Context) {
 
     private companion object {
         const val PREFS_NAME = "update_check_prefs"
+        const val KEY_ENABLED = "enabled"
         const val KEY_LAST_CHECK = "last_successful_check_epoch_ms"
         const val KEY_INTERVAL = "check_interval"
         const val KEY_DISMISSED_VERSION = "dismissed_version"

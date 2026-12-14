@@ -12,6 +12,7 @@ import com.musiclea.app.domain.update.AvailableUpdate
 import com.musiclea.app.domain.update.UpdateCheckInterval
 import com.musiclea.app.domain.update.UpdateCheckResult
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +43,7 @@ data class UpdateUiState(
     val downloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     val installedVersion: String = "",
     val interval: UpdateCheckInterval = UpdateCheckInterval.DAILY,
+    val enabled: Boolean = false,
     val checking: Boolean = false,
     val message: String? = null,
     val needsInstallPermission: Boolean = false,
@@ -72,33 +74,38 @@ class UpdateViewModel(
     private val available = MutableStateFlow<AvailableUpdate?>(null)
     private val downloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
     private val interval = MutableStateFlow(checker.interval)
+    private val enabled = MutableStateFlow(checker.enabled)
     private val checking = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
     private val needsInstallPermission = MutableStateFlow(false)
     private var downloadJob: Job? = null
 
-    val uiState: StateFlow<UpdateUiState> =
+    private val coreState: Flow<CoreUpdateState> =
         combine(available, downloadState, interval, checking, message) {
                 update, download, interval, checking, message ->
             CoreUpdateState(update, download, interval, checking, message)
         }
-            .combine(needsInstallPermission) { core, needsPermission ->
-                UpdateUiState(
-                    available = core.available,
-                    downloadState = core.downloadState,
-                    installedVersion = checker.currentVersion,
-                    interval = core.interval,
-                    checking = core.checking,
-                    message = core.message,
-                    needsInstallPermission = needsPermission,
-                )
-            }
+
+    val uiState: StateFlow<UpdateUiState> =
+        combine(coreState, needsInstallPermission, enabled) { core, needsPermission, isEnabled ->
+            UpdateUiState(
+                available = core.available,
+                downloadState = core.downloadState,
+                installedVersion = checker.currentVersion,
+                interval = core.interval,
+                enabled = isEnabled,
+                checking = core.checking,
+                message = core.message,
+                needsInstallPermission = needsPermission,
+            )
+        }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
                 initialValue = UpdateUiState(
                     installedVersion = checker.currentVersion,
                     interval = checker.interval,
+                    enabled = checker.enabled,
                 ),
             )
 
@@ -114,6 +121,8 @@ class UpdateViewModel(
      * @param force runs the check even when the interval has not elapsed yet.
      */
     fun check(force: Boolean) {
+        // A disabled app asks nothing: the switch in Settings is the first word.
+        if (!enabled.value) return
         // The flag is raised before the coroutine starts, so a second tap while the check is
         // still queued cannot start a second one.
         if (checking.value) return
@@ -152,6 +161,26 @@ class UpdateViewModel(
     fun onIntervalChange(interval: UpdateCheckInterval) {
         checker.setInterval(interval)
         this.interval.value = interval
+    }
+
+    /**
+     * Turns the update check on or off.
+     *
+     * Turning it on looks for a release right away: the user just asked for it. Turning it off
+     * takes the notice away without recording a dismissal, because the user did not send the
+     * release away - they turned the whole thing off.
+     */
+    fun onEnabledChange(enabled: Boolean) {
+        checker.setEnabled(enabled)
+        this.enabled.value = enabled
+        if (enabled) {
+            check(force = true)
+        } else {
+            available.value = null
+            downloadState.value = UpdateDownloadState.Idle
+            needsInstallPermission.value = false
+            message.value = null
+        }
     }
 
     /** Downloads the published APK and, once it is proved, opens the installer. */

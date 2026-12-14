@@ -14,10 +14,17 @@ import java.io.File
 class FakeAppUpdateChecker(
     override val currentVersion: String = "1.0.0",
     initialInterval: UpdateCheckInterval = UpdateCheckInterval.DAILY,
+    initiallyEnabled: Boolean = true,
 ) : AppUpdateChecker {
 
     override var interval: UpdateCheckInterval = initialInterval
         private set
+
+    var updatesEnabled: Boolean = initiallyEnabled
+        private set
+
+    override val enabled: Boolean
+        get() = updatesEnabled
 
     var result: UpdateCheckResult = UpdateCheckResult.UpToDate
     var checkCount = 0
@@ -29,6 +36,10 @@ class FakeAppUpdateChecker(
 
     override fun setInterval(interval: UpdateCheckInterval) {
         this.interval = interval
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        updatesEnabled = enabled
     }
 
     override suspend fun check(force: Boolean): UpdateCheckResult {

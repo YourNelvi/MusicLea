@@ -107,32 +107,44 @@ class UpdateCheckerTest {
 
         assertTrue(
             "the first launch always checks",
-            shouldCheckForUpdate(0L, 1_000L, force = false, interval = UpdateCheckInterval.DAILY),
+            shouldCheckForUpdate(true, 0L, 1_000L, force = false, interval = UpdateCheckInterval.DAILY),
         )
         assertFalse(
             "a check that just happened is not due yet",
-            shouldCheckForUpdate(1_000L, 1_000L + day - 1, force = false, UpdateCheckInterval.DAILY),
+            shouldCheckForUpdate(true, 1_000L, 1_000L + day - 1, force = false, UpdateCheckInterval.DAILY),
         )
         assertTrue(
             "the interval elapsed",
-            shouldCheckForUpdate(1_000L, 1_000L + day, force = false, UpdateCheckInterval.DAILY),
+            shouldCheckForUpdate(true, 1_000L, 1_000L + day, force = false, UpdateCheckInterval.DAILY),
         )
     }
 
     @Test
     fun `a manual check always runs and a manual interval never does`() {
         assertTrue(
-            shouldCheckForUpdate(1_000L, 1_000L, force = true, interval = UpdateCheckInterval.MANUAL),
+            shouldCheckForUpdate(true, 1_000L, 1_000L, force = true, interval = UpdateCheckInterval.MANUAL),
         )
         assertFalse(
-            shouldCheckForUpdate(0L, 1_000L, force = false, interval = UpdateCheckInterval.MANUAL),
+            shouldCheckForUpdate(true, 0L, 1_000L, force = false, interval = UpdateCheckInterval.MANUAL),
         )
     }
 
     @Test
     fun `a clock that moved backwards lets the check run again`() {
         assertTrue(
-            shouldCheckForUpdate(10_000L, 5_000L, force = false, interval = UpdateCheckInterval.DAILY),
+            shouldCheckForUpdate(true, 10_000L, 5_000L, force = false, interval = UpdateCheckInterval.DAILY),
+        )
+    }
+
+    @Test
+    fun `a disabled update check never reaches the network`() {
+        assertFalse(
+            "the launch check does not run",
+            shouldCheckForUpdate(false, 0L, 1_000L, force = false, interval = UpdateCheckInterval.DAILY),
+        )
+        assertFalse(
+            "not even a manual check gets through",
+            shouldCheckForUpdate(false, 0L, 1_000L, force = true, interval = UpdateCheckInterval.MANUAL),
         )
     }
 
