@@ -2,35 +2,61 @@ package com.musiclea.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.DuplicatePolicy
+import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.NamePattern
 
 /**
- * The two choices that decide what a finished file is.
+ * The changes the download settings section can make.
  *
- * The format comes first because it decides the container the cover and the tags travel in. The
- * quality comes second because it decides how much of the source survives. These controls never
- * sit on a screen on their own; they live in a sheet that is opened on demand.
+ * They travel together because they are one decision: what a finished file is. Passing them as
+ * one object keeps the screen's signature readable, and every control has to say what it changes.
+ */
+data class DownloadSettingsActions(
+    val onFormatChange: (AudioFormat) -> Unit = {},
+    val onQualityChange: (AudioQuality) -> Unit = {},
+    val onAskQualityChange: (Boolean) -> Unit = {},
+    val onEmbedCoverChange: (Boolean) -> Unit = {},
+    val onCropCoverChange: (Boolean) -> Unit = {},
+    val onCleanJunkTagsChange: (Boolean) -> Unit = {},
+    val onCleanTitleChange: (Boolean) -> Unit = {},
+    val onCleanFileNameChange: (Boolean) -> Unit = {},
+    val onDuplicatePolicyChange: (DuplicatePolicy) -> Unit = {},
+    val onFolderLayoutChange: (FolderLayout) -> Unit = {},
+    val onNamePatternChange: (NamePattern) -> Unit = {},
+)
+
+/**
+ * Every choice that decides what a finished file is.
+ *
+ * The format comes first because it decides the container the cover and the tags travel in, and
+ * the quality comes second because it decides how much of the source survives. The rest is what
+ * the file carries and where it lands, and each one says what it does: a switch with an
+ * unexplained label is a guess the user has to make.
  */
 @Composable
-fun DownloadOptionsChooser(
+fun DownloadSettingsPanel(
     options: DownloadOptions,
-    onFormatChange: (AudioFormat) -> Unit,
-    onQualityChange: (AudioQuality) -> Unit,
+    actions: DownloadSettingsActions,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(
             text = "Format",
             style = MaterialTheme.typography.titleSmall,
@@ -44,7 +70,7 @@ fun DownloadOptionsChooser(
             AudioFormat.entries.forEachIndexed { index, format ->
                 SegmentedButton(
                     selected = format == options.format,
-                    onClick = { onFormatChange(format) },
+                    onClick = { actions.onFormatChange(format) },
                     shape = SegmentedButtonDefaults.itemShape(
                         index = index,
                         count = AudioFormat.entries.size,
@@ -57,7 +83,6 @@ fun DownloadOptionsChooser(
         Text(
             text = "Quality",
             style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(top = 8.dp),
         )
         Text(
             text = options.qualityExplanation(),
@@ -68,12 +93,156 @@ fun DownloadOptionsChooser(
             AudioQuality.entries.forEachIndexed { index, quality ->
                 SegmentedButton(
                     selected = quality == options.quality,
-                    onClick = { onQualityChange(quality) },
+                    onClick = { actions.onQualityChange(quality) },
                     shape = SegmentedButtonDefaults.itemShape(
                         index = index,
                         count = AudioQuality.entries.size,
                     ),
                     label = { Text(quality.label()) },
+                )
+            }
+        }
+
+        SwitchRow(
+            title = "Ask which stream to use",
+            description = "After the link is read, the app lists the audio streams the source " +
+                "offers and waits for your choice before it starts.",
+            checked = options.askQualityOnPaste,
+            onCheckedChange = actions.onAskQualityChange,
+        )
+
+        SwitchRow(
+            title = "Embed the cover",
+            description = "The picture travels inside the file, so it is there even when the file " +
+                "is moved to another device.",
+            checked = options.embedCover,
+            onCheckedChange = actions.onEmbedCoverChange,
+        )
+
+        SwitchRow(
+            title = "Crop the cover",
+            description = "Cuts the picture to a square, centered, before it is embedded.",
+            checked = options.cropCover,
+            // Cropping is part of embedding: with the cover off there is nothing to crop.
+            enabled = options.embedCover,
+            onCheckedChange = actions.onCropCoverChange,
+        )
+
+        SwitchRow(
+            title = "Remove the catalog tags",
+            description = "Drops the tags the source adds for its own catalog: genre, synopsis, " +
+                "purl and comment.",
+            checked = options.cleanJunkTags,
+            onCheckedChange = actions.onCleanJunkTagsChange,
+        )
+
+        SwitchRow(
+            title = "Clean the title tag",
+            description = "Removes the decoration around the title, like (Official Video) or " +
+                "- Topic.",
+            checked = options.cleanTitle,
+            onCheckedChange = actions.onCleanTitleChange,
+        )
+
+        SwitchRow(
+            title = "Clean the file name",
+            description = "Applies the same cleanup to the name of the published file.",
+            checked = options.cleanFileName,
+            onCheckedChange = actions.onCleanFileNameChange,
+        )
+
+        ChoiceRow(
+            title = "When the song is already in the collection",
+            description = options.duplicatePolicy.explanation(),
+            choices = DuplicatePolicy.entries,
+            selected = options.duplicatePolicy,
+            label = { it.label() },
+            onSelect = actions.onDuplicatePolicyChange,
+        )
+
+        ChoiceRow(
+            title = "Where the file goes",
+            description = options.folderLayout.explanation(),
+            choices = FolderLayout.entries,
+            selected = options.folderLayout,
+            label = { it.label() },
+            onSelect = actions.onFolderLayoutChange,
+        )
+
+        ChoiceRow(
+            title = "How the file is named",
+            description = options.namePattern.explanation(),
+            choices = NamePattern.entries,
+            selected = options.namePattern,
+            label = { it.label() },
+            onSelect = actions.onNamePatternChange,
+        )
+    }
+}
+
+/** One switch, with the sentence that says what turning it on does. */
+@Composable
+private fun SwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+        )
+    }
+}
+
+/** One choice between a few values, with the sentence that says what each one means. */
+@Composable
+private fun <T> ChoiceRow(
+    title: String,
+    description: String,
+    choices: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            choices.forEachIndexed { index, choice ->
+                SegmentedButton(
+                    selected = choice == selected,
+                    onClick = { onSelect(choice) },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = choices.size,
+                    ),
+                    label = { Text(label(choice)) },
                 )
             }
         }
@@ -93,6 +262,29 @@ fun AudioQuality.label(): String = when (this) {
     AudioQuality.Q128 -> "128"
     AudioQuality.Q160 -> "160"
     AudioQuality.Q192 -> "192"
+}
+
+/** The duplicate policy as a short label: what the app does, in one word. */
+fun DuplicatePolicy.label(): String = when (this) {
+    DuplicatePolicy.ASK -> "Ask"
+    DuplicatePolicy.SKIP -> "Skip"
+    DuplicatePolicy.REPLACE -> "Replace"
+    DuplicatePolicy.KEEP_BOTH -> "Both"
+}
+
+/** The folder layout as a short label: the level that is added to the collection. */
+fun FolderLayout.label(): String = when (this) {
+    FolderLayout.FLAT -> "Flat"
+    FolderLayout.ARTIST -> "Artist"
+    FolderLayout.ARTIST_ALBUM -> "Album"
+    FolderLayout.PLAYLIST -> "Playlist"
+}
+
+/** The name pattern as a short label: the shape of the name, without the extension. */
+fun NamePattern.label(): String = when (this) {
+    NamePattern.TITLE_ARTIST -> "Title - Artist"
+    NamePattern.INDEX_TITLE -> "01 - Title"
+    NamePattern.TITLE -> "Title"
 }
 
 /**
@@ -122,4 +314,46 @@ private fun DownloadOptions.qualityExplanation(): String = when (quality) {
 
     AudioQuality.Q192 ->
         "The maximum. On YouTube the source never reaches it, so the file is kept as the source sent it."
+}
+
+/** What the app does when the song is already in the collection. */
+private fun DuplicatePolicy.explanation(): String = when (this) {
+    DuplicatePolicy.ASK ->
+        "Asks before downloading a song that is already there, and then offers to replace it or to keep both."
+
+    DuplicatePolicy.SKIP ->
+        "Keeps the file that is already there and does not download the song again."
+
+    DuplicatePolicy.REPLACE ->
+        "Downloads the song again and replaces the file that is already there."
+
+    DuplicatePolicy.KEEP_BOTH ->
+        "Downloads the song again and keeps both files."
+}
+
+/** Where the published file lands under the collection. */
+private fun FolderLayout.explanation(): String = when (this) {
+    FolderLayout.FLAT ->
+        "Every file goes straight to Music/MusicLea/."
+
+    FolderLayout.ARTIST ->
+        "Every file goes to Music/MusicLea/<artist>/."
+
+    FolderLayout.ARTIST_ALBUM ->
+        "Every file goes to Music/MusicLea/<artist>/<album>/."
+
+    FolderLayout.PLAYLIST ->
+        "Every file goes to Music/MusicLea/<playlist>/."
+}
+
+/** How the published file is named. */
+private fun NamePattern.explanation(): String = when (this) {
+    NamePattern.TITLE_ARTIST ->
+        "Title - Artist.ext, the name most players read best."
+
+    NamePattern.INDEX_TITLE ->
+        "01 - Title.ext, with the track number when the source has one."
+
+    NamePattern.TITLE ->
+        "Title.ext, with nothing else in the name."
 }

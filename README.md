@@ -9,14 +9,20 @@ MusicLea fetches audio with an embedded yt-dlp runtime, publishes each finished 
 Active development.
 
 - **Done** — device library: MusicLea reads the tracks already on the device through MediaStore, keeps them in a local database, and survives restarts.
-- **In progress** — download engine: resolve a URL, download one audio file, publish it to the shared music collection, and record the result.
+- **Done** — download engine: resolve a URL, download one audio file or every entry of a playlist, publish it to the shared music collection, and record the result.
+- **In progress** — settings surface: every download choice exposed in one place, and the device verification pass.
 
 ## Features
 
 - Scans the device media library through MediaStore and keeps it in sync.
-- Downloads a single audio stream from a URL through an embedded yt-dlp runtime.
+- Downloads a single audio stream, or every entry of a playlist, from a URL through an embedded yt-dlp runtime.
+- Picks the container (Opus or M4A) and the quality ceiling, and can list the streams a source offers before the download starts.
+- Embeds the cover, crops it to a square, and cleans the title and the catalog tags the source adds.
+- Asks before downloading a song that is already in the collection, and then offers to replace it or to keep both.
+- Retries a failed download once, then cleans up and says what went wrong.
 - Publishes every finished download to `Music/MusicLea`, tagged with title, artist, album and duration.
 - Lists every download with its state, and opens the published file in your own player.
+- Checks GitHub Releases for a newer build and offers it inside the app, installing it only after the published SHA-256 matches the downloaded bytes.
 
 ## Build
 

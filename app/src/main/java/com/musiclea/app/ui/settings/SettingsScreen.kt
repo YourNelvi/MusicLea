@@ -49,7 +49,8 @@ import com.musiclea.app.R
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.update.UpdateCheckInterval
-import com.musiclea.app.ui.components.DownloadOptionsChooser
+import com.musiclea.app.ui.components.DownloadSettingsActions
+import com.musiclea.app.ui.components.DownloadSettingsPanel
 import com.musiclea.app.ui.components.TonalSection
 import com.musiclea.app.ui.theme.MusicLeaTheme
 import com.musiclea.app.ui.update.UpdateUiState
@@ -71,8 +72,19 @@ fun SettingsRoute(
 
     SettingsScreen(
         state = state,
-        onFormatChange = viewModel::onFormatChange,
-        onQualityChange = viewModel::onQualityChange,
+        downloadActions = DownloadSettingsActions(
+            onFormatChange = viewModel::onFormatChange,
+            onQualityChange = viewModel::onQualityChange,
+            onAskQualityChange = viewModel::onAskQualityChange,
+            onEmbedCoverChange = viewModel::onEmbedCoverChange,
+            onCropCoverChange = viewModel::onCropCoverChange,
+            onCleanJunkTagsChange = viewModel::onCleanJunkTagsChange,
+            onCleanTitleChange = viewModel::onCleanTitleChange,
+            onCleanFileNameChange = viewModel::onCleanFileNameChange,
+            onDuplicatePolicyChange = viewModel::onDuplicatePolicyChange,
+            onFolderLayoutChange = viewModel::onFolderLayoutChange,
+            onNamePatternChange = viewModel::onNamePatternChange,
+        ),
         onUpdateEngine = viewModel::onUpdateEngine,
         onImportCookies = viewModel::onImportCookies,
         onClearCookies = viewModel::onClearCookies,
@@ -94,8 +106,7 @@ fun SettingsRoute(
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
-    onFormatChange: (AudioFormat) -> Unit,
-    onQualityChange: (AudioQuality) -> Unit,
+    downloadActions: DownloadSettingsActions = DownloadSettingsActions(),
     onUpdateEngine: () -> Unit,
     onImportCookies: (String?) -> Unit,
     onClearCookies: () -> Unit,
@@ -157,10 +168,9 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             TonalSection(title = "Downloads") {
-                DownloadOptionsChooser(
+                DownloadSettingsPanel(
                     options = state.downloadOptions,
-                    onFormatChange = onFormatChange,
-                    onQualityChange = onQualityChange,
+                    actions = downloadActions,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
@@ -446,8 +456,6 @@ private fun SettingsScreenPreview() {
     MusicLeaTheme {
         SettingsScreen(
             state = SettingsUiState(engineVersion = "2026.11.17"),
-            onFormatChange = {},
-            onQualityChange = {},
             onUpdateEngine = {},
             onImportCookies = {},
             onClearCookies = {},

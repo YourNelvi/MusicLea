@@ -3,6 +3,9 @@ package com.musiclea.app.domain.settings
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.DuplicatePolicy
+import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.NamePattern
 import kotlinx.coroutines.flow.Flow
 
 /** The download choices the user made, kept across launches. */
@@ -21,5 +24,50 @@ interface DownloadSettings {
 
     fun setQuality(quality: AudioQuality) {
         update { it.copy(quality = quality) }
+    }
+
+    /** Whether the app asks which stream to use once the link is read. */
+    fun setAskQualityOnPaste(ask: Boolean) {
+        update { it.copy(askQualityOnPaste = ask) }
+    }
+
+    /** Whether the cover travels inside the file. */
+    fun setEmbedCover(embed: Boolean) {
+        update { it.copy(embedCover = embed) }
+    }
+
+    /** Whether the cover is cropped to a square before it is embedded. */
+    fun setCropCover(crop: Boolean) {
+        update { it.copy(cropCover = crop) }
+    }
+
+    /** Whether the tags the source adds for its own catalog are removed. */
+    fun setCleanJunkTags(clean: Boolean) {
+        update { it.copy(cleanJunkTags = clean) }
+    }
+
+    /** Whether the title tag is cleaned. */
+    fun setCleanTitle(clean: Boolean) {
+        update { it.copy(cleanTitle = clean) }
+    }
+
+    /** Whether the published file name is cleaned too. */
+    fun setCleanFileName(clean: Boolean) {
+        update { it.copy(cleanFileName = clean) }
+    }
+
+    /** What happens when the song is already in the collection. */
+    fun setDuplicatePolicy(policy: DuplicatePolicy) {
+        update { it.copy(duplicatePolicy = policy) }
+    }
+
+    /** Where the published file is placed under the collection. */
+    fun setFolderLayout(layout: FolderLayout) {
+        update { it.copy(folderLayout = layout) }
+    }
+
+    /** How the published file is named. */
+    fun setNamePattern(pattern: NamePattern) {
+        update { it.copy(namePattern = pattern) }
     }
 }

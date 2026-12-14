@@ -5,7 +5,10 @@ import com.musiclea.app.data.engine.FakeCookieStore
 import com.musiclea.app.data.settings.FakeDownloadSettings
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.CookieImport
+import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.EngineUpdate
+import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.NamePattern
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -18,7 +21,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -118,8 +123,43 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `an imported jar reports how many cookies it holds`() = runTest {
+    fun `every download choice is stored and shown`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = SettingsViewModel(engine, settings, cookies)
+        val states = observe(viewModel)
+
+        viewModel.onAskQualityChange(false)
+        viewModel.onEmbedCoverChange(false)
+        viewModel.onCropCoverChange(false)
+        viewModel.onCleanJunkTagsChange(false)
+        viewModel.onCleanTitleChange(false)
+        viewModel.onCleanFileNameChange(true)
+        viewModel.onDuplicatePolicyChange(DuplicatePolicy.KEEP_BOTH)
+        viewModel.onFolderLayoutChange(FolderLayout.ARTIST_ALBUM)
+        viewModel.onNamePatternChange(NamePattern.INDEX_TITLE)
+        advanceUntilIdle()
+
+        val stored = settings.current()
+        assertFalse(stored.askQualityOnPaste)
+        assertFalse(stored.embedCover)
+        assertFalse(stored.cropCover)
+        assertFalse(stored.cleanJunkTags)
+        assertFalse(stored.cleanTitle)
+        assertTrue(stored.cleanFileName)
+        assertEquals(DuplicatePolicy.KEEP_BOTH, stored.duplicatePolicy)
+        assertEquals(FolderLayout.ARTIST_ALBUM, stored.folderLayout)
+        assertEquals(NamePattern.INDEX_TITLE, stored.namePattern)
+
+        val shown = states.last().downloadOptions
+        assertEquals(DuplicatePolicy.KEEP_BOTH, shown.duplicatePolicy)
+        assertEquals(FolderLayout.ARTIST_ALBUM, shown.folderLayout)
+        assertEquals(NamePattern.INDEX_TITLE, shown.namePattern)
+        assertFalse(shown.askQualityOnPaste)
+        assertTrue(shown.cleanFileName)
+    }
+
+    @Test
+    fun `an imported jar reports how many cookies it holds`() = runTest {        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         cookies.importResult = CookieImport.Imported(42)
         val viewModel = SettingsViewModel(engine, settings, cookies)
         val states = observe(viewModel)

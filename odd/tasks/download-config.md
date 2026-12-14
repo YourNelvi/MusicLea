@@ -1,7 +1,7 @@
 # MusicLea — Download configuration (yt2 parity)
 
 Objective: bring the download pipeline to parity with the user's `yt2.bat` decisions, add the app-update system, and expose every control in Settings.
-Branch: `feat/download-options` (HEAD `6468928`, 21 ahead of origin) · Delivery: GitHub Releases only · Test runner: `.\gradlew.bat :app:testDebugUnitTest` · Build: `.\gradlew.bat :app:assembleDebug` · Instrumented: `.\gradlew.bat :app:connectedDebugAndroidTest`
+Branch: `feat/download-options` (HEAD `bf8c024`, 28 ahead of origin) · Delivery: GitHub Releases only · Test runner: `.\gradlew.bat :app:testDebugUnitTest` · Build: `.\gradlew.bat :app:assembleDebug` · Instrumented: `.\gradlew.bat :app:connectedDebugAndroidTest`
 
 ## Specs
 
@@ -50,9 +50,9 @@ Branch: `feat/download-options` (HEAD `6468928`, 21 ahead of origin) · Delivery
 | T5 | S8 - cover verification after download | inline | done (`5ca683e`) |
 | T6 | S12, S13, S6 - folder layout, name pattern and track number | inline | done (`c7fac8a`) |
 | T7 | S7 - playlist downloads | inline | done (`6468928`) |
-| T8 | S14 - retry once | inline | done (pending commit) |
-| T9 | S16 - app self-update | inline | pending |
-| T10 | S15 - Settings screen sections | inline | pending |
+| T8 | S14 - retry once | inline | done (`0ddf818`) |
+| T9 | S16 - app self-update | inline | done (`061e6f5`, `bf8c024`) |
+| T10 | S15 - Settings screen sections | inline | done (pending commit) |
 | T11 | S1-S15 - device verification (announce before starting) | delegated | pending |
 
 ## Log
@@ -98,3 +98,21 @@ Branch: `feat/download-options` (HEAD `6468928`, 21 ahead of origin) · Delivery
 - Route: `downloadWithRetry` wraps the single `engine.download` call: one retry, same process id (the wrapper removes a finished process from its registry, so the id is free again and `cancel` still reaches the live process), same staging folder. A `CancellationException` is rethrown untouched, so the user's own cancel is never retried. The failed attempt's folder is deleted before the retry, so a half-written file cannot be mistaken for the produced one.
 - When the retry also fails, its message is the one recorded on the row and the staging copy is already gone through the existing `finally`.
 - Verified RED first: the two retry tests failed on the previous code (one attempt, row failed). GREEN after the wrapper: 22 suites, 228 tests, 0 failures.
+
+**L7 - 2026-12-14** - T8 and T9 delivered.
+
+- T8 (`0ddf818`): one retry, as described in L6. The commit holds the wrapper, the two retry tests and the fake engine's failure queue.
+- T9 (`061e6f5` data, `bf8c024` UI) - app self-update, ported from the user's Dolita repo (`YourNelvi/Dolita`, local copy at `d52a51b`).
+- Route: the port keeps Dolita's shape and changes what had to change. The release check is two steps: the releases page answers "which version is published?" with a redirect (no API quota), and only when that version is newer than the installed one is the API asked for the notes, the APK and the digest. The notice lives in the shell (`MusicLeaApp`), so it arrives wherever the user is; Settings owns the interval (daily, weekly, manual) and the manual check. A release the user sent away with "Later" is remembered for that version only.
+- No dependency was added: MusicLea has no direct OkHttp dependency (Coil brings 4.12.0 transitively while the catalog pins 5.5.1), so the port uses `HttpURLConnection` and changes nothing in the APK. The JSON reader is Android's own `org.json`, and the digest is normalized to its hex payload before it leaves the parser, so a digest in another format can never enable a download.
+- Risk: item 2 (security: the app installs a downloaded APK, so the SHA-256 verification is the guard against unverified code). The download hashes the bytes it writes, deletes the file on a mismatch, and only then hands it to the installer through a `FileProvider` URI (`REQUEST_INSTALL_PACKAGES` + `res/xml/update_paths.xml`).
+- Verification: `:app:testDebugUnitTest` - 25 suites, 260 tests, 0 failures (new: `UpdateCheckerTest` 13, `ApkDownloaderTest` 8, `UpdateViewModelTest` 9); `:app:compileDebugAndroidTestKotlin` and `:app:assembleDebug` build. The release payload parser is tested by `ReleaseParsingTest`, an instrumented test: `org.json` is a stub on the JVM, so that one case waits for the device phase.
+- Native assessment of `0ddf818..bf8c024`: `risk: high` (escalated item 2), `review_due: true`. An independent verifier runs over the same range before the review.
+
+**L8 - 2026-12-14** - T10 delivered (every download choice in Settings).
+
+- Route: `DownloadSettingsPanel` replaces the old two-control chooser in the Settings "Downloads" section. It shows format, quality, ask-on-paste, cover on/off, cover crop, the catalog tag cleanup, the title cleanup, the file-name cleanup, the duplicate policy, the folder layout and the name pattern — every control S15 names, each with the sentence that says what it does.
+- The eleven callbacks travel as one `DownloadSettingsActions` object, so the screen keeps a readable signature and every control has to say what it changes. The port (`DownloadSettings`) grew one setter per choice, and the ViewModel one `on*` method per setter, so the stored value and the shown value can never disagree.
+- The crop switch is disabled while the cover is off: cropping is part of embedding, so with the cover off there is nothing to crop.
+- Verified RED first: the new test failed to compile against the old view model (the nine `on*` methods did not exist). GREEN after the change: 25 suites, 261 tests, 0 failures (the new `every download choice is stored and shown` case in `SettingsViewModelTest`).
+- Risk: none. The change adds no contract others consume: the options were already stored and read, and only the surface that edits them grew.

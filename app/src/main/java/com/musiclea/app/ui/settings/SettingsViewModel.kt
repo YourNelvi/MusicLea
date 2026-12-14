@@ -8,7 +8,10 @@ import com.musiclea.app.domain.engine.CookieImport
 import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.EngineUpdate
+import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.NamePattern
 import com.musiclea.app.domain.settings.DownloadSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -72,6 +75,42 @@ class SettingsViewModel(
 
     fun onQualityChange(quality: AudioQuality) {
         settings.setQuality(quality)
+    }
+
+    fun onAskQualityChange(ask: Boolean) {
+        settings.setAskQualityOnPaste(ask)
+    }
+
+    fun onEmbedCoverChange(embed: Boolean) {
+        settings.setEmbedCover(embed)
+    }
+
+    fun onCropCoverChange(crop: Boolean) {
+        settings.setCropCover(crop)
+    }
+
+    fun onCleanJunkTagsChange(clean: Boolean) {
+        settings.setCleanJunkTags(clean)
+    }
+
+    fun onCleanTitleChange(clean: Boolean) {
+        settings.setCleanTitle(clean)
+    }
+
+    fun onCleanFileNameChange(clean: Boolean) {
+        settings.setCleanFileName(clean)
+    }
+
+    fun onDuplicatePolicyChange(policy: DuplicatePolicy) {
+        settings.setDuplicatePolicy(policy)
+    }
+
+    fun onFolderLayoutChange(layout: FolderLayout) {
+        settings.setFolderLayout(layout)
+    }
+
+    fun onNamePatternChange(pattern: NamePattern) {
+        settings.setNamePattern(pattern)
     }
 
     /**
