@@ -13,6 +13,9 @@ class FakeMediaPublisher : MediaPublisher {
     var publishedMetadata: PublishMetadata? = null
     var error: Exception? = null
 
+    /** Every publish, in order, for the flows that put more than one file in the collection. */
+    val published = mutableListOf<PublishMetadata>()
+
     /** The collection entries [delete] was asked to remove, in order. */
     val deletedUris = mutableListOf<String>()
 
@@ -20,6 +23,7 @@ class FakeMediaPublisher : MediaPublisher {
         error?.let { throw it }
         publishedFile = file
         publishedMetadata = metadata
+        published += metadata
         return "content://media/external/audio/media/1"
     }
 

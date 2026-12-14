@@ -9,6 +9,9 @@ import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.FolderLayout
 import com.musiclea.app.domain.engine.NamePattern
+import com.musiclea.app.domain.engine.PlaylistEntry
+import com.musiclea.app.domain.engine.ResolvedLink
+import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.repository.DuplicateResolution
@@ -270,6 +273,117 @@ class OfflineDownloadRepositoryTest {
         val repository = repository()
 
         assertNull(repository.preview("example.com"))
+    }
+
+    @Test
+    fun `a preview of a playlist lists it without writing a row`() = runTest {
+        engine.playlist = ResolvedPlaylist(
+            title = "Mixtape",
+            entries = listOf(entry(1, "aaa", "First"), entry(2, "bbb", "Second")),
+        )
+        val repository = repository()
+
+        val preview = repository.preview("https://www.youtube.com/playlist?list=PL123")
+
+        assertEquals("Mixtape", preview?.title)
+        assertEquals(2, (preview as ResolvedLink.Playlist).playlist.entries.size)
+        assertTrue(dao.snapshot().isEmpty())
+    }
+
+    @Test
+    fun `a playlist link becomes one row per entry and publishes every song`() = runTest {
+        engine.playlist = ResolvedPlaylist(
+            title = "Mixtape",
+            entries = listOf(entry(1, "aaa", "First"), entry(2, "bbb", "Second")),
+        )
+        val repository = repository()
+
+        repository.start("https://www.youtube.com/playlist?list=PL123")
+        advanceUntilIdle()
+
+        val rows = dao.snapshot()
+        assertEquals(listOf("First", "Second"), rows.map { it.title })
+        assertTrue(rows.all { it.state == DownloadState.COMPLETED })
+        assertEquals(listOf(1, 2), publisher.published.map { it.trackNumber })
+    }
+
+    @Test
+    fun `a playlist entry keeps its position in the file name`() = runTest {
+        engine.playlist = ResolvedPlaylist(
+            title = "Mixtape",
+            entries = listOf(entry(1, "aaa", "First"), entry(2, "bbb", "Second")),
+        )
+        settings.update { it.copy(namePattern = NamePattern.INDEX_TITLE) }
+        val repository = repository()
+
+        repository.start("https://www.youtube.com/playlist?list=PL123")
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("01 - First.m4a", "02 - Second.m4a"),
+            publisher.published.map { it.fileName },
+        )
+    }
+
+    @Test
+    fun `a playlist layout files the entries under the playlist name`() = runTest {
+        engine.playlist = ResolvedPlaylist(
+            title = "Mixtape",
+            entries = listOf(entry(1, "aaa", "First")),
+        )
+        settings.update { it.copy(folderLayout = FolderLayout.PLAYLIST) }
+        val repository = repository()
+
+        repository.start("https://www.youtube.com/playlist?list=PL123")
+        advanceUntilIdle()
+
+        assertEquals("Music/MusicLea/Mixtape/", publisher.published.single().folder)
+    }
+
+    @Test
+    fun `a stream pinned in the preview is not forced on every playlist entry`() = runTest {
+        engine.playlist = ResolvedPlaylist(
+            title = "Mixtape",
+            entries = listOf(entry(1, "aaa", "First")),
+        )
+        val repository = repository()
+
+        repository.start("https://www.youtube.com/playlist?list=PL123", sourceStreamId = "251")
+        advanceUntilIdle()
+
+        assertNull(engine.requestedOptions?.sourceStreamId)
+        assertEquals(1, publisher.published.single().trackNumber)
+    }
+
+    @Test
+    fun `an entry that fails does not stop the rest of the playlist`() = runTest {
+        engine.playlist = ResolvedPlaylist(
+            title = "Mixtape",
+            entries = listOf(entry(1, "aaa", "First"), entry(2, "bbb", "Second")),
+        )
+        engine.downloadErrors["https://www.youtube.com/watch?v=bbb"] =
+            IllegalStateException("The source refused this one")
+        val repository = repository()
+
+        repository.start("https://www.youtube.com/playlist?list=PL123")
+        advanceUntilIdle()
+
+        val rows = dao.snapshot()
+        assertEquals(DownloadState.COMPLETED, rows.first { it.title == "First" }.state)
+        assertEquals(DownloadState.FAILED, rows.first { it.title == "Second" }.state)
+    }
+
+    @Test
+    fun `a playlist with nothing in it fails the waiting row`() = runTest {
+        engine.playlist = ResolvedPlaylist(title = null, entries = emptyList())
+        val repository = repository()
+
+        repository.start("https://www.youtube.com/playlist?list=PL123")
+        advanceUntilIdle()
+
+        val row = dao.snapshot().single()
+        assertEquals(DownloadState.FAILED, row.state)
+        assertTrue(row.errorMessage.orEmpty().contains("nothing to download"))
     }
 
     @Test
@@ -593,6 +707,15 @@ class OfflineDownloadRepositoryTest {
         errorMessage = null,
         warning = null,
         createdAt = 0L,
+    )
+
+    private fun entry(index: Int, id: String, title: String) = PlaylistEntry(
+        index = index,
+        sourceId = id,
+        url = "https://www.youtube.com/watch?v=$id",
+        title = title,
+        artist = "Artist",
+        durationMs = 60_000L,
     )
 
     private fun TestScope.repository(): OfflineDownloadRepository {

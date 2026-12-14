@@ -7,8 +7,12 @@ import com.musiclea.app.data.local.DownloadEntity
 import com.musiclea.app.di.ApplicationScope
 import com.musiclea.app.di.DownloadRoot
 import com.musiclea.app.domain.engine.DownloadEngine
+import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
+import com.musiclea.app.domain.engine.PlaylistEntry
+import com.musiclea.app.domain.engine.ResolvedLink
+import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.media.CoverInspector
 import com.musiclea.app.domain.model.Download
@@ -31,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
@@ -64,7 +69,7 @@ class OfflineDownloadRepository(
 
     override fun observeProgress(): Flow<Map<String, Float>> = progress
 
-    override suspend fun preview(url: String): ResolvedSource? {
+    override suspend fun preview(url: String): ResolvedLink? {
         val target = url.trim()
         if (!isSupportedUrl(target)) return null
         return engine.resolve(target)
@@ -136,14 +141,99 @@ class OfflineDownloadRepository(
             errorMessage = INTERRUPTED_MESSAGE,
         )
 
+    /**
+     * Reads the link, then downloads what it points at.
+     *
+     * The row already exists when this runs, so every outcome has somewhere to be recorded: a
+     * single song keeps it, and a playlist replaces it with one row per entry.
+     */
     private suspend fun run(id: String, url: String, sourceStreamId: String?) {
+        val link = try {
+            engine.resolve(url)
+        } catch (cancellation: CancellationException) {
+            markCancelled(id)
+            throw cancellation
+        } catch (error: Exception) {
+            markFailed(id, error)
+            return
+        }
+        when (link) {
+            is ResolvedLink.Track ->
+                attempt(
+                    id = id,
+                    url = url,
+                    sourceStreamId = sourceStreamId,
+                    resolved = link.source,
+                    trackNumber = null,
+                    playlistTitle = null,
+                )
+
+            is ResolvedLink.Playlist -> downloadPlaylist(id, link.playlist)
+        }
+    }
+
+    /**
+     * Turns the row that held the playlist link into one row per entry, then downloads them in
+     * play order.
+     *
+     * The rows are written before the first byte is asked for, so the list shows the whole
+     * playlist at once instead of growing while the source answers. Entries run one at a time:
+     * each one starts a process, and the engine is not asked to carry several at once.
+     */
+    private suspend fun downloadPlaylist(placeholderId: String, playlist: ResolvedPlaylist) {
+        if (playlist.entries.isEmpty()) {
+            markFailed(placeholderId, DownloadEngineException("That playlist has nothing to download"))
+            return
+        }
+        // The list appears atomically: a cancellation that lands while the rows are written must
+        // not leave half a playlist behind.
+        val rows = withContext(NonCancellable) {
+            downloadDao.delete(placeholderId)
+            val now = System.currentTimeMillis()
+            playlist.entries.map { entry ->
+                entry.toEntity(createdAt = now - entry.index).also { downloadDao.upsert(it) }
+            }
+        }
+        supervisorScope {
+            rows.zip(playlist.entries).forEach { (row, entry) ->
+                // An entry the user cancelled while it waited is already failed; the rest of the
+                // playlist still runs.
+                if (downloadDao.findById(row.id)?.state != DownloadState.QUEUED) return@forEach
+                val child = launch {
+                    attempt(
+                        id = row.id,
+                        url = entry.url,
+                        sourceStreamId = null,
+                        resolved = entry.toResolvedSource(),
+                        trackNumber = entry.index,
+                        playlistTitle = playlist.title,
+                    )
+                }
+                jobs[row.id] = child
+                child.invokeOnCompletion { jobs.remove(row.id) }
+                child.join()
+            }
+        }
+    }
+
+    private suspend fun attempt(
+        id: String,
+        url: String,
+        sourceStreamId: String?,
+        resolved: ResolvedSource,
+        trackNumber: Int?,
+        playlistTitle: String?,
+    ) {
         try {
-            val resolved = engine.resolve(url)
             // The choices are read when the attempt starts, so changing them later applies to
             // the next download instead of rewriting one already in flight. The stream the
-            // preview pinned belongs to this attempt alone, so it rides along instead of
-            // being stored.
-            val options = settings.current().copy(sourceStreamId = sourceStreamId)
+            // preview pinned and the entry's place in its playlist belong to this attempt alone,
+            // so they ride along instead of being stored.
+            val options = settings.current().copy(
+                sourceStreamId = sourceStreamId,
+                trackNumber = trackNumber,
+                playlistTitle = playlistTitle,
+            )
             if (!settleDuplicate(id, resolved, options)) return
             val queued = downloadDao.findById(id) ?: return
             downloadDao.upsert(
@@ -192,17 +282,18 @@ class OfflineDownloadRepository(
                                 pattern = options.namePattern,
                                 title = publishedTitle,
                                 artist = publishedArtist,
-                                // A single video carries no position of its own. Playlist entries
-                                // arrive with theirs, and only then is one written.
-                                trackNumber = null,
+                                // A single video has no position of its own; a playlist entry
+                                // carries the one the source listed it under.
+                                trackNumber = options.trackNumber,
                                 extension = downloaded.extension,
                             ),
                             folder = deliveryFolder(
                                 layout = options.folderLayout,
                                 artist = publishedArtist,
                                 album = ALBUM,
-                                playlist = null,
+                                playlist = options.playlistTitle,
                             ),
+                            trackNumber = options.trackNumber,
                         ),
                     )
                     // The file is already in the user's collection at this point. Recording it has
@@ -247,6 +338,25 @@ class OfflineDownloadRepository(
         } catch (error: Exception) {
             downloadDao.updateFailed(id, DownloadState.FAILED, error.message ?: "The download failed")
             progress.update { it + (id to 0f) }
+        }
+    }
+
+    /** Records that the link could not be read, on the row that was waiting for it. */
+    private suspend fun markFailed(id: String, error: Exception) {
+        downloadDao.updateFailed(id, DownloadState.FAILED, error.message ?: "The download failed")
+        progress.update { it + (id to 0f) }
+    }
+
+    /** Closes a row whose read was cancelled before anything was downloaded. */
+    private suspend fun markCancelled(id: String) {
+        withContext(NonCancellable) {
+            val changed = downloadDao.failInStates(
+                id = id,
+                fromStates = ACTIVE_STATES,
+                state = DownloadState.FAILED,
+                errorMessage = CANCELLED_MESSAGE,
+            )
+            if (changed > 0) progress.update { it - id }
         }
     }
 
@@ -338,6 +448,37 @@ class OfflineDownloadRepository(
  */
 internal fun isSupportedUrl(url: String): Boolean =
     url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
+
+/** The row a playlist entry starts life as, before its first byte is asked for. */
+private fun PlaylistEntry.toEntity(createdAt: Long): DownloadEntity = DownloadEntity(
+    id = UUID.randomUUID().toString(),
+    sourceUrl = url,
+    sourceId = sourceId,
+    title = title,
+    artist = artist,
+    durationMs = durationMs,
+    thumbnailUrl = null,
+    state = DownloadState.QUEUED,
+    bytesWritten = 0,
+    destinationUri = null,
+    errorMessage = null,
+    warning = null,
+    createdAt = createdAt,
+)
+
+/**
+ * What the listing already told the app, in the shape the download flow reads.
+ *
+ * The entry is not resolved a second time: the playlist listing is the source's own answer, and
+ * asking again would only add a request per song.
+ */
+private fun PlaylistEntry.toResolvedSource(): ResolvedSource = ResolvedSource(
+    sourceId = sourceId,
+    title = title,
+    artist = artist,
+    durationMs = durationMs,
+    thumbnailUrl = null,
+)
 
 private fun DownloadEntity.toDomain(): Download = Download(
     id = id,

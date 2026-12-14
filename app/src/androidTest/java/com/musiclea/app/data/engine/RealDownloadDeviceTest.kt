@@ -10,6 +10,8 @@ import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.NamePattern
+import com.musiclea.app.domain.engine.ResolvedLink
+import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.publish.COLLECTION_ROOT
 import com.musiclea.app.domain.publish.PublishMetadata
 import com.musiclea.app.domain.publish.deliveryName
@@ -66,7 +68,7 @@ class RealDownloadDeviceTest {
     @Test
     fun downloadsOneRealTrackAndPublishesIt() = runBlocking {
         val engine = YtDlpDownloadEngine(context, cookieStore())
-        val resolved = refusingAtSourceIsSkip { engine.resolve(url) }
+        val resolved = refusingAtSourceIsSkip { engine.resolve(url) }.singleTrackOrFail()
 
         assertTrue("the source reported no title", resolved.title.isNotBlank())
 
@@ -147,7 +149,7 @@ class RealDownloadDeviceTest {
     @Test
     fun downloadsOneRealTrackAsM4aAndPublishesIt() = runBlocking {
         val engine = YtDlpDownloadEngine(context, cookieStore())
-        val resolved = refusingAtSourceIsSkip { engine.resolve(url) }
+        val resolved = refusingAtSourceIsSkip { engine.resolve(url) }.singleTrackOrFail()
 
         val directory = File(context.cacheDir, "real-download-m4a").apply { deleteRecursively() }
         val downloaded = refusingAtSourceIsSkip {
@@ -200,6 +202,11 @@ class RealDownloadDeviceTest {
             context.contentResolver.delete(uri, null, null)
         }
     }
+
+    /** The single song the link names, or a failed assumption when it is not one. */
+    private fun ResolvedLink.singleTrackOrFail(): ResolvedSource =
+        (this as? ResolvedLink.Track)?.source
+            ?: throw AssertionError("the link is not a single song")
 
     /**
      * Runs a step that depends on the source.

@@ -8,6 +8,8 @@ import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DownloadedFile
 import com.musiclea.app.domain.engine.EngineUpdate
+import com.musiclea.app.domain.engine.ResolvedLink
+import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
@@ -44,28 +46,49 @@ class YtDlpDownloadEngine(
     @Volatile
     private var currencyChecked = false
 
-    override suspend fun resolve(url: String): ResolvedSource {
+    override suspend fun resolve(url: String): ResolvedLink {
         ensureReady()
         return withContext(Dispatchers.IO) {
-            val request = YoutubeDLRequest(url)
-                .applyArguments(resolveArguments(cookies.file()))
-            val info = try {
-                YoutubeDL.getInfo(request)
-            } catch (error: Exception) {
-                throw DownloadEngineException(describe(error), error)
+            // A playlist page and a song page are read differently: the wrapper's mapper only
+            // describes one video, so the playlist is listed line by line instead.
+            if (isPlaylistLink(url)) {
+                ResolvedLink.Playlist(readPlaylist(url))
+            } else {
+                ResolvedLink.Track(readTrack(url))
             }
-            buildResolvedSource(
-                id = info.id,
-                displayId = info.displayId,
-                title = info.title,
-                fullTitle = info.fulltitle,
-                uploader = info.uploader,
-                durationSeconds = info.duration,
-                thumbnail = info.thumbnail,
-                formats = info.formats.toRawFormats(),
-                fallbackUrl = url,
-            )
         }
+    }
+
+    private fun readTrack(url: String): ResolvedSource {
+        val request = YoutubeDLRequest(url)
+            .applyArguments(resolveArguments(cookies.file()))
+        val info = try {
+            YoutubeDL.getInfo(request)
+        } catch (error: Exception) {
+            throw DownloadEngineException(describe(error), error)
+        }
+        return buildResolvedSource(
+            id = info.id,
+            displayId = info.displayId,
+            title = info.title,
+            fullTitle = info.fulltitle,
+            uploader = info.uploader,
+            durationSeconds = info.duration,
+            thumbnail = info.thumbnail,
+            formats = info.formats.toRawFormats(),
+            fallbackUrl = url,
+        )
+    }
+
+    private fun readPlaylist(url: String): ResolvedPlaylist {
+        val request = YoutubeDLRequest(url)
+            .applyArguments(playlistArguments(cookies.file()))
+        val response = try {
+            YoutubeDL.execute(request)
+        } catch (error: Exception) {
+            throw DownloadEngineException(describe(error), error)
+        }
+        return buildResolvedPlaylist(response.out)
     }
 
     override suspend fun download(
@@ -233,8 +256,9 @@ internal fun downloadArguments(
     add("--embed-metadata" to null)
     // The source writes its own catalog vocabulary into the file (genre=Music, a page
     // description, a purl). A player shows those as if the user had chosen them, so they are
-    // dropped after the metadata postprocessor writes the tags.
-    if (options.cleanJunkTags) add("--ppa" to JUNK_TAG_CLEANUP)
+    // dropped after the metadata postprocessor writes the tags. The playlist position rides in
+    // the same call when the source reported one.
+    metadataArguments(options)?.let { add("--ppa" to it) }
     if (plan.embedsCoverArt) {
         add("--embed-thumbnail" to null)
         // A source cover is usually a wide frame with the art in the middle; cropping it keeps
@@ -394,11 +418,30 @@ private const val ERROR_PREFIX = "ERROR:"
 private const val THUMBNAIL_CROP = "ThumbnailsConvertor+ffmpeg_o:-vf crop=ih:ih"
 
 /**
+ * The arguments the download hands the metadata postprocessor, or null when it has nothing to
+ * change.
+ *
+ * The junk tags and the playlist position travel together, because they are written by the same
+ * ffmpeg invocation: asking for two `--ppa` values for the same processor would replace one with
+ * the other.
+ */
+internal fun metadataArguments(options: DownloadOptions): String? = buildList {
+    if (options.cleanJunkTags) addAll(JUNK_TAG_ARGUMENTS)
+    // The playlist position is a fact about this download, so it is stamped here instead of being
+    // guessed from a file name that only carries the number.
+    options.trackNumber?.takeIf { it > 0 }?.let { add("-metadata track=$it") }
+}.takeIf { it.isNotEmpty() }?.let(::metadataPostprocessor)
+
+private fun metadataPostprocessor(arguments: List<String>): String =
+    METADATA_PROCESSOR + arguments.joinToString(" ")
+
+/**
  * Clears the tags YouTube writes about its own page instead of about the song.
  *
  * The metadata postprocessor has already written them by this point, so the arguments reach the
  * ffmpeg command that carries the tags over; an empty value removes the tag instead of setting
  * it to nothing.
  */
-private const val JUNK_TAG_CLEANUP =
-    "Metadata+ffmpeg_o:-metadata genre= -metadata synopsis= -metadata purl= -metadata comment="
+internal val JUNK_TAG_ARGUMENTS: List<String> =
+    listOf("-metadata genre=", "-metadata synopsis=", "-metadata purl=", "-metadata comment=")
+private const val METADATA_PROCESSOR = "Metadata+ffmpeg_o:"

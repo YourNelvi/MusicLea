@@ -13,9 +13,12 @@ interface DownloadEngine {
     /**
      * Reads what a URL points at, without downloading anything.
      *
+     * A link that names a playlist answers with the whole list, because the caller has to decide
+     * whether it wants every entry before a process is started.
+     *
      * @throws DownloadEngineException when the source cannot be read.
      */
-    suspend fun resolve(url: String): ResolvedSource
+    suspend fun resolve(url: String): ResolvedLink
 
     /**
      * Downloads one audio file into [destination], which must be an empty directory reserved for

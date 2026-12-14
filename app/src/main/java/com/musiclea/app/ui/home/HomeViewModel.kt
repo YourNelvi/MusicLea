@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
-import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.DuplicateDecision
@@ -28,7 +28,7 @@ data class HomeUiState(
     val progress: Float = 0f,
     val rejection: String? = null,
     val options: DownloadOptions = DownloadOptions(),
-    val preview: ResolvedSource? = null,
+    val preview: ResolvedLink? = null,
     val previewReading: Boolean = false,
     /** The source stream the user pinned for the next download, or null for the best one. */
     val chosenStreamId: String? = null,
@@ -51,7 +51,7 @@ class HomeViewModel(
 
     private val url = MutableStateFlow("")
     private val rejection = MutableStateFlow<String?>(null)
-    private val preview = MutableStateFlow<ResolvedSource?>(null)
+    private val preview = MutableStateFlow<ResolvedLink?>(null)
     private val previewReading = MutableStateFlow(false)
     private val chosenStreamId = MutableStateFlow<String?>(null)
     private val duplicateStep = MutableStateFlow(DuplicateStep.CONFIRM)

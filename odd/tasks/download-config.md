@@ -49,7 +49,7 @@ Branch: `feat/download-options` (HEAD `10b47c9`, 17 ahead of origin) · Delivery
 | T4 | S9, S10, S11 - metadata cleanup and title cleaning flags | inline | done (`737c3ca`) |
 | T5 | S8 - cover verification after download | inline | done (`5ca683e`) |
 | T6 | S12, S13, S6 - folder layout, name pattern and track number | inline | done (`c7fac8a`) |
-| T7 | S7 - playlist downloads | delegated | pending |
+| T7 | S7 - playlist downloads | inline | done (pending commit) |
 | T8 | S14 - retry once | inline | pending |
 | T9 | S16 - app self-update | inline | pending |
 | T10 | S15 - Settings screen sections | inline | pending |
@@ -82,3 +82,13 @@ Branch: `feat/download-options` (HEAD `10b47c9`, 17 ahead of origin) · Delivery
 - T6/S6 split: a single video reports no position, so the repository passes `trackNumber = null`; the publisher already writes `MediaStore.Audio.Media.TRACK` and the index pattern uses the number. T7 supplies it from the playlist entry, together with the embedded `track` tag through `--parse-metadata`.
 - T6 decision: artist/album uses the app's own album value, because the source reports no album to the mapper. When `album` is missing the level collapses instead of naming a folder `Unknown`.
 - T5/T6 verification: `:app:testDebugUnitTest` - 21 suites, 204 tests, 0 failures; `:app:compileDebugAndroidTestKotlin` builds. The instrumented publisher test gained a nested-folder case (not run on a device yet).
+
+**L5 - 2026-12-14** - T7 delivered (playlist downloads).
+
+- Route: `DownloadEngine.resolve` now answers `ResolvedLink` (`Track` or `Playlist`), so a caller learns what the link holds before any process starts. `preview` returns the same type and the Home preview card shows the playlist name and entry count; the per-stream picker is hidden for a playlist, because each entry has its own format list.
+- Playlist reading: the wrapper's `VideoInfo` mapper has no `entries`/`playlist_index`/`track`, so a playlist page is listed with `--flat-playlist --print` and parsed line by line (`PlaylistReading.kt`). Fields are joined with `0x1F`, a character a title cannot hold; `NA` is read as unknown. An entry without an id is dropped (it could not be downloaded), one without a URL is rebuilt from its id, and a missing index falls back to its place in the list.
+- Download flow: the row that held the playlist link is replaced — atomically, under `NonCancellable` — by one row per entry before the first byte is fetched, so the list shows the whole playlist at once. Entries then run one at a time in play order; an entry the user cancelled while it waited is skipped, an entry that fails is recorded as failed without stopping the rest. The pinned preview stream is not carried into entries (`sourceStreamId = null`).
+- Delivery: each entry passes its `playlist_index` as `DownloadOptions.trackNumber` and the playlist name as `playlistTitle`, which reach the name pattern, the playlist folder layout and `MediaStore.Audio.Media.TRACK`.
+- Embedded `track` tag: written with the metadata postprocessor (`-metadata track=N`) inside the same `--ppa` value the junk-tag cleanup already uses, so both changes travel in one ffmpeg call (`--parse-metadata` was the earlier plan; the postprocessor keeps a single write).
+- Correction: the previous turn left `FakeDownloadEngine` with a broken primary constructor and one test engine still returning `ResolvedSource`; both were repaired.
+- Verification: `:app:testDebugUnitTest` — 22 suites, 224 tests, 0 failures (new: `PlaylistReadingTest` 13, `OfflineDownloadRepositoryTest` 6 playlist cases); `:app:compileDebugAndroidTestKotlin` builds. Device test not run yet.

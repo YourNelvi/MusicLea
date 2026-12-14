@@ -8,6 +8,7 @@ import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DownloadedFile
 import com.musiclea.app.domain.engine.EngineUpdate
+import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.repository.StartDownload
@@ -317,16 +318,18 @@ private class GatedDownloadEngine : DownloadEngine {
     var progress: List<Float> = emptyList()
     val cancelled = mutableListOf<String>()
 
-    override suspend fun resolve(url: String): ResolvedSource {
+    override suspend fun resolve(url: String): ResolvedLink {
         resolveCalls++
         resolveError?.let { throw it }
         resolveGate?.await()
-        return ResolvedSource(
-            sourceId = "source-1",
-            title = "Song",
-            artist = "Artist",
-            durationMs = 1_000L,
-            thumbnailUrl = null,
+        return ResolvedLink.Track(
+            ResolvedSource(
+                sourceId = "source-1",
+                title = "Song",
+                artist = "Artist",
+                durationMs = 1_000L,
+                thumbnailUrl = null,
+            ),
         )
     }
 

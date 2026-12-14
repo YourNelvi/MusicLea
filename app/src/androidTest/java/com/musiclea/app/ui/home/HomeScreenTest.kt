@@ -19,6 +19,7 @@ import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.AudioStream
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.testing.seedCoroutinesTestExceptionCollector
 import com.musiclea.app.ui.components.label
@@ -133,12 +134,14 @@ class HomeScreenTest {
         show(
             HomeUiState(
                 url = "https://www.youtube.com/watch?v=jNQXAC9IVRw",
-                preview = ResolvedSource(
-                    sourceId = "jNQXAC9IVRw",
-                    title = "Me at the zoo",
-                    artist = "jawed",
-                    durationMs = 19_000L,
-                    thumbnailUrl = null,
+                preview = ResolvedLink.Track(
+                    ResolvedSource(
+                        sourceId = "jNQXAC9IVRw",
+                        title = "Me at the zoo",
+                        artist = "jawed",
+                        durationMs = 19_000L,
+                        thumbnailUrl = null,
+                    ),
                 ),
             ),
         )
@@ -282,15 +285,17 @@ class HomeScreenTest {
         compose.onNodeWithText("OPUS · 142 kbps").assertDoesNotExist()
     }
 
-    private fun previewWithStreams() = ResolvedSource(
-        sourceId = "source-1",
-        title = "Song",
-        artist = "Artist",
-        durationMs = 222_000L,
-        thumbnailUrl = null,
-        audioStreams = listOf(
-            AudioStream("251", "opus", 142),
-            AudioStream("140", "aac", 130),
+    private fun previewWithStreams() = ResolvedLink.Track(
+        ResolvedSource(
+            sourceId = "source-1",
+            title = "Song",
+            artist = "Artist",
+            durationMs = 222_000L,
+            thumbnailUrl = null,
+            audioStreams = listOf(
+                AudioStream("251", "opus", 142),
+                AudioStream("140", "aac", 130),
+            ),
         ),
     )
 

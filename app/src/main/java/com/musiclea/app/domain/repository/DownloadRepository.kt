@@ -1,6 +1,6 @@
 package com.musiclea.app.domain.repository
 
-import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.model.Download
 import kotlinx.coroutines.flow.Flow
 
@@ -23,12 +23,13 @@ interface DownloadRepository {
      * Reads what [url] points at, without downloading anything and without writing a row.
      *
      * The same answer a download would use for its title and cover, asked ahead of time. A caller
-     * that only wants to show the track must not create a download to find it out.
+     * that only wants to show the track must not create a download to find it out. A link that
+     * names a playlist answers with the whole list, so the screen can say how many songs it holds.
      *
      * @return what the link points at, or null when it is not a link this app can ask about.
      * @throws com.musiclea.app.domain.engine.DownloadEngineException when the source cannot be read.
      */
-    suspend fun preview(url: String): ResolvedSource?
+    suspend fun preview(url: String): ResolvedLink?
 
     /**
      * Starts a download.

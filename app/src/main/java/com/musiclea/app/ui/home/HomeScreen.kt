@@ -59,6 +59,8 @@ import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.AudioStream
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.ResolvedLink
+import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
@@ -362,15 +364,23 @@ private fun AudioCommandCenter(
             )
         }
 
-        state.preview?.let { source ->
-            TrackPreviewCard(source = source)
-            if (state.options.askQualityOnPaste && source.audioStreams.isNotEmpty()) {
-                SourceQualityChooser(
-                    streams = source.audioStreams,
-                    format = state.options.format,
-                    selectedId = state.chosenStreamId,
-                    onSelect = onStreamChange,
-                )
+        state.preview?.let { preview ->
+            when (preview) {
+                is ResolvedLink.Track -> {
+                    TrackPreviewCard(source = preview.source)
+                    if (state.options.askQualityOnPaste && preview.source.audioStreams.isNotEmpty()) {
+                        SourceQualityChooser(
+                            streams = preview.source.audioStreams,
+                            format = state.options.format,
+                            selectedId = state.chosenStreamId,
+                            onSelect = onStreamChange,
+                        )
+                    }
+                }
+
+                // A playlist holds one format list per song, so there is no single stream to pin
+                // here; the quality profile still applies to every entry.
+                is ResolvedLink.Playlist -> PlaylistPreviewCard(playlist = preview.playlist)
             }
         }
 
@@ -781,6 +791,39 @@ private fun TrackPreviewCard(source: ResolvedSource) {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * What a playlist link shows: how it is called and how many songs it holds.
+ *
+ * The card carries no cover, because the listing reports one per song and none for the list
+ * itself, and no single artist for the same reason.
+ */
+@Composable
+private fun PlaylistPreviewCard(playlist: ResolvedPlaylist) {
+    GlassContainer(
+        modifier = Modifier.fillMaxWidth(),
+        shape = GlassMainShape,
+        contentPadding = PaddingValues(12.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = playlist.title ?: "Playlist",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (playlist.entries.size == 1) {
+                    "1 song"
+                } else {
+                    "${playlist.entries.size} songs"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

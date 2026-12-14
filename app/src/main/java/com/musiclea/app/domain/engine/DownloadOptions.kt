@@ -106,4 +106,16 @@ data class DownloadOptions(
      * onto the choices it reads when the attempt starts.
      */
     val sourceStreamId: String? = null,
+    /**
+     * Position of the song in the playlist it came from, or null for a single link.
+     *
+     * Like [sourceStreamId] it describes one attempt, never a preference, so it is not stored.
+     */
+    val trackNumber: Int? = null,
+    /**
+     * The playlist the attempt came from, used to name the folder when that layout is chosen.
+     *
+     * It describes one attempt, so it is not stored either.
+     */
+    val playlistTitle: String? = null,
 )

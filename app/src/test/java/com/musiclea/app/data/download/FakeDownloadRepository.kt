@@ -1,5 +1,7 @@
 package com.musiclea.app.data.download
 
+import com.musiclea.app.domain.engine.ResolvedLink
+import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.repository.DownloadRepository
@@ -66,7 +68,10 @@ class FakeDownloadRepository : DownloadRepository {
 
     override fun observeProgress(): Flow<Map<String, Float>> = progress
 
-    override suspend fun preview(url: String): ResolvedSource? {
+    /** When set, [preview] answers with this playlist instead of the single song. */
+    var playlist: ResolvedPlaylist? = null
+
+    override suspend fun preview(url: String): ResolvedLink? {
         previewCount++
         previewGate?.await()
         blockingPreviewGates.removeFirstOrNull()?.let { gate ->
@@ -74,7 +79,9 @@ class FakeDownloadRepository : DownloadRepository {
         }
         previewError?.let { throw it }
         val answered = if (previewSources.isEmpty()) source else previewSources.removeFirst()
-        return url.takeIf { it.startsWith("https://", ignoreCase = true) }?.let { answered }
+        return url.takeIf { it.startsWith("https://", ignoreCase = true) }?.let {
+            playlist?.let(ResolvedLink::Playlist) ?: answered?.let(ResolvedLink::Track)
+        }
     }
 
     override suspend fun start(url: String, sourceStreamId: String?): StartDownload {
