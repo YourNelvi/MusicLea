@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -27,7 +28,12 @@ import com.musiclea.app.ui.library.LibraryRoute
 import com.musiclea.app.ui.navigation.MusicLeaDestination
 import com.musiclea.app.ui.navigation.SETTINGS_ROUTE
 import com.musiclea.app.ui.settings.SettingsRoute
+import com.musiclea.app.ui.update.InstallPermissionDialog
+import com.musiclea.app.ui.update.UpdateDialog
+import com.musiclea.app.ui.update.UpdateViewModel
 import org.koin.androidx.compose.koinViewModel
+import android.content.Intent
+import android.net.Uri
 
 /**
  * The shell: the room, three places to go, and a dock that says whether anything is still coming
@@ -42,8 +48,11 @@ import org.koin.androidx.compose.koinViewModel
 fun MusicLeaApp(
     modifier: Modifier = Modifier,
     viewModel: AppViewModel = koinViewModel(),
+    updateViewModel: UpdateViewModel = koinViewModel(),
 ) {
     val activeDownloads by viewModel.activeDownloads.collectAsStateWithLifecycle()
+    val updateState by updateViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -86,11 +95,43 @@ fun MusicLeaApp(
                     composable(MusicLeaDestination.Library.route) { LibraryRoute() }
                     composable(MusicLeaDestination.Downloads.route) { DownloadsRoute() }
                     composable(SETTINGS_ROUTE) {
-                        SettingsRoute(onBack = { navController.popBackStack() })
+                        SettingsRoute(
+                            onBack = { navController.popBackStack() },
+                            updateViewModel = updateViewModel,
+                        )
                     }
                 }
             }
         }
+    }
+
+    // The notice lives in the shell, not in a screen: it belongs to the app, and it has to be
+    // visible wherever the user happens to be when it arrives.
+    updateState.available?.let { update ->
+        UpdateDialog(
+            update = update,
+            installedVersion = updateState.installedVersion,
+            downloadState = updateState.downloadState,
+            onDownload = updateViewModel::onDownload,
+            onCancelDownload = updateViewModel::onCancelDownload,
+            onOpenRelease = { openPage(context, update.releaseUrl) },
+            onDismiss = updateViewModel::onDismiss,
+        )
+    }
+
+    if (updateState.needsInstallPermission) {
+        InstallPermissionDialog(
+            onOpenSettings = updateViewModel::onOpenInstallPermissionSettings,
+            onRetry = updateViewModel::onRetryInstall,
+            onDismiss = updateViewModel::onDismissInstallPermission,
+        )
+    }
+}
+
+/** Opens the release page, for the releases that publish no verifiable APK. */
+private fun openPage(context: android.content.Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 }
 

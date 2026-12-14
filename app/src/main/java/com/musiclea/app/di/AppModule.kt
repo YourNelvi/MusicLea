@@ -15,6 +15,10 @@ import com.musiclea.app.data.local.MusicLeaDatabase
 import com.musiclea.app.data.media.MediaMetadataCoverInspector
 import com.musiclea.app.data.publish.MediaStorePublisher
 import com.musiclea.app.data.settings.SharedPreferencesDownloadSettings
+import com.musiclea.app.data.update.PublishedApkDownloader
+import com.musiclea.app.data.update.SystemApkInstaller
+import com.musiclea.app.data.update.UpdateChecker
+import com.musiclea.app.data.update.UpdatePreferences
 import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.media.CoverInspector
@@ -22,11 +26,15 @@ import com.musiclea.app.domain.publish.MediaPublisher
 import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.LibraryRepository
 import com.musiclea.app.domain.settings.DownloadSettings
+import com.musiclea.app.domain.update.ApkDownloader
+import com.musiclea.app.domain.update.ApkInstaller
+import com.musiclea.app.domain.update.AppUpdateChecker
 import com.musiclea.app.ui.AppViewModel
 import com.musiclea.app.ui.downloads.DownloadsViewModel
 import com.musiclea.app.ui.home.HomeViewModel
 import com.musiclea.app.ui.library.LibraryViewModel
 import com.musiclea.app.ui.settings.SettingsViewModel
+import com.musiclea.app.ui.update.UpdateViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
@@ -77,9 +85,18 @@ val appModule = module {
         OfflineDownloadRepository(get(), get(), get(), get(), get(), get(), get())
     }
 
+    single { UpdatePreferences(androidContext()) }
+
+    single<AppUpdateChecker> { UpdateChecker(androidContext(), get()) }
+
+    single<ApkDownloader> { PublishedApkDownloader(androidContext()) }
+
+    single<ApkInstaller> { SystemApkInstaller(androidContext()) }
+
     viewModelOf(::AppViewModel)
     viewModelOf(::LibraryViewModel)
     viewModelOf(::HomeViewModel)
     viewModelOf(::DownloadsViewModel)
     viewModelOf(::SettingsViewModel)
+    viewModelOf(::UpdateViewModel)
 }

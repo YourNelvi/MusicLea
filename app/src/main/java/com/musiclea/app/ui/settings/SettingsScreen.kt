@@ -24,6 +24,9 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,9 +48,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.R
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.update.UpdateCheckInterval
 import com.musiclea.app.ui.components.DownloadOptionsChooser
 import com.musiclea.app.ui.components.TonalSection
 import com.musiclea.app.ui.theme.MusicLeaTheme
+import com.musiclea.app.ui.update.UpdateUiState
+import com.musiclea.app.ui.update.UpdateViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,10 +62,12 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun SettingsRoute(
     onBack: () -> Unit,
+    updateViewModel: UpdateViewModel,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by updateViewModel.uiState.collectAsStateWithLifecycle()
 
     SettingsScreen(
         state = state,
@@ -68,6 +76,9 @@ fun SettingsRoute(
         onUpdateEngine = viewModel::onUpdateEngine,
         onImportCookies = viewModel::onImportCookies,
         onClearCookies = viewModel::onClearCookies,
+        updateState = updateState,
+        onIntervalChange = updateViewModel::onIntervalChange,
+        onCheckNow = { updateViewModel.check(force = true) },
         onBack = onBack,
         modifier = modifier,
     )
@@ -88,6 +99,9 @@ fun SettingsScreen(
     onUpdateEngine: () -> Unit,
     onImportCookies: (String?) -> Unit,
     onClearCookies: () -> Unit,
+    updateState: UpdateUiState = UpdateUiState(),
+    onIntervalChange: (UpdateCheckInterval) -> Unit = {},
+    onCheckNow: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -267,6 +281,64 @@ fun SettingsScreen(
                 )
             }
 
+            TonalSection(title = "App updates") {
+                ListItem(
+                    headlineContent = { Text("Check for updates") },
+                    supportingContent = { Text(updateIntervalDescription(updateState.interval)) },
+                    colors = sectionItemColors(),
+                )
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    UpdateCheckInterval.entries.forEachIndexed { index, interval ->
+                        SegmentedButton(
+                            selected = interval == updateState.interval,
+                            onClick = { onIntervalChange(interval) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = UpdateCheckInterval.entries.size,
+                            ),
+                            label = { Text(interval.label) },
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (updateState.checking) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                    TextButton(onClick = onCheckNow, enabled = !updateState.checking) {
+                        Text(if (updateState.checking) "Checking" else "Check now")
+                    }
+                }
+                Text(
+                    text = "MusicLea is published on GitHub Releases. The app checks for a new " +
+                        "version on its own, and the notice offers the APK only when the " +
+                        "release publishes a SHA-256 this app can verify.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                updateState.message?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
             TonalSection(title = "Licenses") {
                 LICENSE_ENTRIES.forEach { entry ->
                     ListItem(
@@ -337,6 +409,13 @@ private fun LicenseDialog(
 private fun appVersion(context: android.content.Context): String {
     @Suppress("DEPRECATION")
     return context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+}
+
+/** What the chosen interval means, in one line, under the row title. */
+private fun updateIntervalDescription(interval: UpdateCheckInterval): String = when (interval) {
+    UpdateCheckInterval.DAILY -> "Checks for a new release when the app opens, once a day."
+    UpdateCheckInterval.WEEKLY -> "Checks for a new release when the app opens, once a week."
+    UpdateCheckInterval.MANUAL -> "Checks only when you ask for it."
 }
 
 private fun Modifier.clickableRow(onClick: () -> Unit): Modifier = clickable(onClick = onClick)
