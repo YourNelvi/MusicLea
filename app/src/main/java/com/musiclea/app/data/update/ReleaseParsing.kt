@@ -28,56 +28,105 @@ internal data class LatestRelease(
     val apkName: String?,
 )
 
-/** The numeric part of a version, which is the only part the app compares. */
-internal data class Semver(val major: Int, val minor: Int, val patch: Int)
+/**
+ * A version the app can reason about.
+ *
+ * The prerelease identifiers are kept because SemVer says they decide: `1.2.0-beta.2` is newer
+ * than `1.2.0-beta.1` and older than `1.2.0`.
+ */
+internal data class Semver(
+    val major: Int,
+    val minor: Int,
+    val patch: Int,
+    val prerelease: List<String> = emptyList(),
+)
 
 /**
- * Reads `major.minor.patch` from a tag or version name.
+ * Reads `major.minor.patch[-prerelease][+build]` from a tag or version name.
  *
- * A leading `v` is accepted, and a prerelease or build suffix is ignored: the app only compares
- * the numeric release line. Anything that is not a number in the first three segments is not a
+ * A leading `v` is accepted. The prerelease identifiers are kept, and the build suffix is
+ * ignored, as SemVer says. Anything that is not a number in the first three segments is not a
  * version this app can reason about.
  */
 internal fun parseSemver(value: String): Semver? {
-    val cleaned = value.trim()
+    val trimmed = value.trim()
         .removePrefix("v")
         .removePrefix("V")
-        .substringBefore('-')
-        .substringBefore('+')
         .trim()
 
-    if (cleaned.isEmpty()) return null
+    if (trimmed.isEmpty()) return null
 
-    val parts = cleaned.split('.')
+    val withoutBuild = trimmed.substringBefore('+')
+    val numeric = withoutBuild.substringBefore('-')
+
+    val parts = numeric.split('.')
     if (parts.size !in 1..3) return null
 
     val numbers = parts.map { part ->
-        val number = part.toIntOrNull() ?: return null
+        val number = part.trim().toIntOrNull() ?: return null
         if (number < 0) return null
         number
+    }
+
+    val identifiers = if (withoutBuild.contains('-')) {
+        withoutBuild.substringAfter('-').split('.').also { list ->
+            if (list.any { it.isEmpty() }) return null
+        }
+    } else {
+        emptyList()
     }
 
     return Semver(
         major = numbers.getOrElse(0) { 0 },
         minor = numbers.getOrElse(1) { 0 },
         patch = numbers.getOrElse(2) { 0 },
+        prerelease = identifiers,
     )
 }
 
-/** True only when [latest] is a strictly newer numeric version than [current]. */
+/** True only when [latest] is strictly newer than [current] by SemVer precedence. */
 internal fun isNewerVersion(latest: String, current: String): Boolean {
     val latestVersion = parseSemver(latest) ?: return false
     val currentVersion = parseSemver(current) ?: return false
 
+    return compareVersions(latestVersion, currentVersion) > 0
+}
+
+/** Orders two versions: the numeric line first, then the prerelease identifiers. */
+private fun compareVersions(left: Semver, right: Semver): Int {
+    if (left.major != right.major) return left.major.compareTo(right.major)
+    if (left.minor != right.minor) return left.minor.compareTo(right.minor)
+    if (left.patch != right.patch) return left.patch.compareTo(right.patch)
+    return comparePrerelease(left.prerelease, right.prerelease)
+}
+
+/**
+ * Orders two prerelease suffixes by the SemVer rule: field by field, a numeric field below an
+ * alphanumeric one, numeric fields compared as numbers, and the longer list wins when every
+ * shared field is equal.
+ */
+private fun comparePrerelease(left: List<String>, right: List<String>): Int {
+    // A release sits above the prerelease that leads to it.
+    if (left.isEmpty()) return if (right.isEmpty()) 0 else 1
+    if (right.isEmpty()) return -1
+
+    for (index in 0 until minOf(left.size, right.size)) {
+        val result = compareIdentifier(left[index], right[index])
+        if (result != 0) return result
+    }
+    return left.size.compareTo(right.size)
+}
+
+/** Orders two prerelease fields: numeric below alphanumeric, numbers by value, the rest by text. */
+private fun compareIdentifier(left: String, right: String): Int {
+    val leftIsNumber = left.isNotEmpty() && left.all { it.isDigit() }
+    val rightIsNumber = right.isNotEmpty() && right.all { it.isDigit() }
+
     return when {
-        latestVersion.major != currentVersion.major ->
-            latestVersion.major > currentVersion.major
-
-        latestVersion.minor != currentVersion.minor ->
-            latestVersion.minor > currentVersion.minor
-
-        else ->
-            latestVersion.patch > currentVersion.patch
+        leftIsNumber && rightIsNumber -> left.toBigInteger().compareTo(right.toBigInteger())
+        leftIsNumber -> -1
+        rightIsNumber -> 1
+        else -> left.compareTo(right)
     }
 }
 

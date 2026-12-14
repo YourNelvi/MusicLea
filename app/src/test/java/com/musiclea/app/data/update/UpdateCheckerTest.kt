@@ -28,8 +28,8 @@ class UpdateCheckerTest {
     }
 
     @Test
-    fun `a prerelease is compared by its numeric line`() {
-        assertEquals(Semver(1, 2, 3), parseSemver("1.2.3-beta.1"))
+    fun `a prerelease keeps its identifiers and the build suffix is ignored`() {
+        assertEquals(Semver(1, 2, 3, listOf("beta", "1")), parseSemver("1.2.3-beta.1"))
         assertEquals(Semver(1, 2, 3), parseSemver("1.2.3+build7"))
     }
 
