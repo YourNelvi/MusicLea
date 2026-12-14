@@ -10,7 +10,8 @@ Active development.
 
 - **Done** — device library: MusicLea reads the tracks already on the device through MediaStore, keeps them in a local database, and survives restarts.
 - **Done** — download engine: resolve a URL, download one audio file or every entry of a playlist, publish it to the shared music collection, and record the result.
-- **In progress** — settings surface: every download choice exposed in one place, and the device verification pass.
+- **Done** — settings surface: every download choice (format, quality, cover, cleanup, duplicates, folders and names) exposed in one place, with the update check next to it.
+- **In progress** — device verification pass.
 
 ## Features
 

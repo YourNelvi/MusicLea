@@ -1,7 +1,7 @@
 # MusicLea — Download configuration (yt2 parity)
 
 Objective: bring the download pipeline to parity with the user's `yt2.bat` decisions, add the app-update system, and expose every control in Settings.
-Branch: `feat/download-options` (HEAD `bf8c024`, 28 ahead of origin) · Delivery: GitHub Releases only · Test runner: `.\gradlew.bat :app:testDebugUnitTest` · Build: `.\gradlew.bat :app:assembleDebug` · Instrumented: `.\gradlew.bat :app:connectedDebugAndroidTest`
+Branch: `feat/download-options` (last code commit `8baf9c5`; 30 ahead of origin) · Delivery: GitHub Releases only · Test runner: `.\gradlew.bat :app:testDebugUnitTest` · Build: `.\gradlew.bat :app:assembleDebug` · Instrumented: `.\gradlew.bat :app:connectedDebugAndroidTest`
 
 ## Specs
 
@@ -52,7 +52,7 @@ Branch: `feat/download-options` (HEAD `bf8c024`, 28 ahead of origin) · Delivery
 | T7 | S7 - playlist downloads | inline | done (`6468928`) |
 | T8 | S14 - retry once | inline | done (`0ddf818`) |
 | T9 | S16 - app self-update | inline | done (`061e6f5`, `bf8c024`) |
-| T10 | S15 - Settings screen sections | inline | done (pending commit) |
+| T10 | S15 - Settings screen sections | inline | done (`8baf9c5`) |
 | T11 | S1-S15 - device verification (announce before starting) | delegated | pending |
 
 ## Log
@@ -107,7 +107,7 @@ Branch: `feat/download-options` (HEAD `bf8c024`, 28 ahead of origin) · Delivery
 - No dependency was added: MusicLea has no direct OkHttp dependency (Coil brings 4.12.0 transitively while the catalog pins 5.5.1), so the port uses `HttpURLConnection` and changes nothing in the APK. The JSON reader is Android's own `org.json`, and the digest is normalized to its hex payload before it leaves the parser, so a digest in another format can never enable a download.
 - Risk: item 2 (security: the app installs a downloaded APK, so the SHA-256 verification is the guard against unverified code). The download hashes the bytes it writes, deletes the file on a mismatch, and only then hands it to the installer through a `FileProvider` URI (`REQUEST_INSTALL_PACKAGES` + `res/xml/update_paths.xml`).
 - Verification: `:app:testDebugUnitTest` - 25 suites, 260 tests, 0 failures (new: `UpdateCheckerTest` 13, `ApkDownloaderTest` 8, `UpdateViewModelTest` 9); `:app:compileDebugAndroidTestKotlin` and `:app:assembleDebug` build. The release payload parser is tested by `ReleaseParsingTest`, an instrumented test: `org.json` is a stub on the JVM, so that one case waits for the device phase.
-- Native assessment of `0ddf818..bf8c024`: `risk: high` (escalated item 2), `review_due: true`. An independent verifier runs over the same range before the review.
+- Native assessment of `0ddf818..bf8c024`: `risk: high` (escalated item 2), `review_due: true`. An independent verifier runs over the same range before the review. The T10 slice alone (`bf8c024..8baf9c5`) assesses `medium` / `under_budget`, so it does not need its own review.
 
 **L8 - 2026-12-14** - T10 delivered (every download choice in Settings).
 
@@ -116,3 +116,4 @@ Branch: `feat/download-options` (HEAD `bf8c024`, 28 ahead of origin) · Delivery
 - The crop switch is disabled while the cover is off: cropping is part of embedding, so with the cover off there is nothing to crop.
 - Verified RED first: the new test failed to compile against the old view model (the nine `on*` methods did not exist). GREEN after the change: 25 suites, 261 tests, 0 failures (the new `every download choice is stored and shown` case in `SettingsViewModelTest`).
 - Risk: none. The change adds no contract others consume: the options were already stored and read, and only the surface that edits them grew.
+- The device phase (T11) waits for the phone: `adb devices -l` reports no attached device, so it runs as soon as one is connected.
