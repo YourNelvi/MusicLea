@@ -26,14 +26,20 @@ interface MediaPublisher {
 /**
  * What the shared music collection should know about a published file.
  *
- * @property title display name of the file.
+ * @property title display title of the file.
  * @property artist performer, when known.
  * @property album album the file belongs to, when known.
  * @property durationMs length of the media, when known.
+ * @property fileName the name the file gets in the collection.
+ * @property folder the folder, under the shared music collection, the file rests in.
+ * @property trackNumber position of the song in its album or playlist, when known.
  */
 data class PublishMetadata(
     val title: String,
     val artist: String?,
     val album: String?,
     val durationMs: Long?,
+    val fileName: String,
+    val folder: String,
+    val trackNumber: Int? = null,
 )

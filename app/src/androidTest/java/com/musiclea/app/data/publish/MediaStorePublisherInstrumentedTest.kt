@@ -5,7 +5,10 @@ import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.musiclea.app.domain.engine.DownloadedFile
+import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.publish.COLLECTION_ROOT
 import com.musiclea.app.domain.publish.PublishMetadata
+import com.musiclea.app.domain.publish.deliveryFolder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,6 +37,8 @@ class MediaStorePublisherInstrumentedTest {
                     artist = "MusicLea",
                     album = "MusicLea",
                     durationMs = 1_000L,
+                    fileName = EXPECTED_NAME,
+                    folder = COLLECTION_ROOT,
                 ),
             ),
         )
@@ -92,13 +97,59 @@ class MediaStorePublisherInstrumentedTest {
         val uri = Uri.parse(
             publisher.publish(
                 downloaded,
-                PublishMetadata(title = "Bytes Test", artist = null, album = null, durationMs = null),
+                PublishMetadata(
+                    title = "Bytes Test",
+                    artist = null,
+                    album = null,
+                    durationMs = null,
+                    fileName = "Bytes Test.mp3",
+                    folder = COLLECTION_ROOT,
+                ),
             ),
         )
 
         try {
             val published = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
             assertTrue(bytes.contentEquals(published))
+        } finally {
+            context.contentResolver.delete(uri, null, null)
+        }
+    }
+
+    @Test
+    fun keepsTheFolderTheLayoutAskedFor() {
+        val publisher = MediaStorePublisher(context)
+        val source = File(context.cacheDir, "publisher-folder.m4a").apply {
+            writeBytes(ByteArray(32) { it.toByte() })
+        }
+        val downloaded = DownloadedFile(source, "m4a", source.length())
+        val folder = deliveryFolder(FolderLayout.ARTIST, "Folder Artist", null, null)
+
+        val uri = Uri.parse(
+            publisher.publish(
+                downloaded,
+                PublishMetadata(
+                    title = "Folder Test",
+                    artist = "Folder Artist",
+                    album = null,
+                    durationMs = null,
+                    fileName = "Folder Test.m4a",
+                    folder = folder,
+                ),
+            ),
+        )
+
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.Audio.Media.RELATIVE_PATH),
+                null,
+                null,
+                null,
+            ).use { cursor ->
+                assertTrue(cursor!!.moveToFirst())
+                assertEquals(folder, cursor.getString(0))
+            }
         } finally {
             context.contentResolver.delete(uri, null, null)
         }

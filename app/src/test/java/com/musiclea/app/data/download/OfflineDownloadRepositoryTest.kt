@@ -7,6 +7,8 @@ import com.musiclea.app.di.DownloadRoot
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.NamePattern
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.repository.DuplicateResolution
@@ -78,6 +80,31 @@ class OfflineDownloadRepositoryTest {
         assertEquals("Artist", metadata.artist)
         assertEquals("MusicLea", metadata.album)
         assertEquals(1_000L, metadata.durationMs)
+        assertEquals("Song - Artist.m4a", metadata.fileName)
+        assertEquals("Music/MusicLea/", metadata.folder)
+        assertNull(metadata.trackNumber)
+    }
+
+    @Test
+    fun `the chosen name pattern renames the published file`() = runTest {
+        settings.update { it.copy(namePattern = NamePattern.INDEX_TITLE) }
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        assertEquals("Song.m4a", publisher.publishedMetadata!!.fileName)
+    }
+
+    @Test
+    fun `the chosen folder layout places the file below the artist`() = runTest {
+        settings.update { it.copy(folderLayout = FolderLayout.ARTIST) }
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        assertEquals("Music/MusicLea/Artist/", publisher.publishedMetadata!!.folder)
     }
 
     @Test

@@ -5,12 +5,14 @@ import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.musiclea.app.data.publish.MediaStorePublisher
-import com.musiclea.app.data.publish.displayName
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.NamePattern
+import com.musiclea.app.domain.publish.COLLECTION_ROOT
 import com.musiclea.app.domain.publish.PublishMetadata
+import com.musiclea.app.domain.publish.deliveryName
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,6 +93,13 @@ class RealDownloadDeviceTest {
         )
 
         val publisher = MediaStorePublisher(context)
+        val expectedName = deliveryName(
+            pattern = NamePattern.TITLE_ARTIST,
+            title = resolved.title,
+            artist = resolved.artist,
+            trackNumber = null,
+            extension = downloaded.extension,
+        )
         val uri = Uri.parse(
             publisher.publish(
                 downloaded,
@@ -99,11 +108,11 @@ class RealDownloadDeviceTest {
                     artist = resolved.artist,
                     album = "MusicLea",
                     durationMs = resolved.durationMs,
+                    fileName = expectedName,
+                    folder = COLLECTION_ROOT,
                 ),
             ),
         )
-
-        val expectedName = displayName(resolved.title, resolved.artist, downloaded.extension)
 
         try {
             context.contentResolver.query(
@@ -155,6 +164,13 @@ class RealDownloadDeviceTest {
         assertTrue("the file is missing", downloaded.file.isFile)
 
         val publisher = MediaStorePublisher(context)
+        val expectedName = deliveryName(
+            pattern = NamePattern.TITLE_ARTIST,
+            title = resolved.title,
+            artist = resolved.artist,
+            trackNumber = null,
+            extension = downloaded.extension,
+        )
         val uri = Uri.parse(
             publisher.publish(
                 downloaded,
@@ -163,11 +179,11 @@ class RealDownloadDeviceTest {
                     artist = resolved.artist,
                     album = "MusicLea",
                     durationMs = resolved.durationMs,
+                    fileName = expectedName,
+                    folder = COLLECTION_ROOT,
                 ),
             ),
         )
-
-        val expectedName = displayName(resolved.title, resolved.artist, downloaded.extension)
 
         try {
             context.contentResolver.query(

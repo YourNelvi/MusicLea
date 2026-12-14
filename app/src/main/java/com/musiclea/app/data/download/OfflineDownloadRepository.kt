@@ -15,6 +15,8 @@ import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.publish.MediaPublisher
 import com.musiclea.app.domain.publish.PublishMetadata
+import com.musiclea.app.domain.publish.deliveryFolder
+import com.musiclea.app.domain.publish.deliveryName
 import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.DuplicateDecision
 import com.musiclea.app.domain.repository.DuplicateResolution
@@ -186,6 +188,21 @@ class OfflineDownloadRepository(
                             artist = publishedArtist,
                             album = ALBUM,
                             durationMs = resolved.durationMs,
+                            fileName = deliveryName(
+                                pattern = options.namePattern,
+                                title = publishedTitle,
+                                artist = publishedArtist,
+                                // A single video carries no position of its own. Playlist entries
+                                // arrive with theirs, and only then is one written.
+                                trackNumber = null,
+                                extension = downloaded.extension,
+                            ),
+                            folder = deliveryFolder(
+                                layout = options.folderLayout,
+                                artist = publishedArtist,
+                                album = ALBUM,
+                                playlist = null,
+                            ),
                         ),
                     )
                     // The file is already in the user's collection at this point. Recording it has
