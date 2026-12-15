@@ -1,7 +1,7 @@
 # MusicLea — Download configuration (yt2 parity)
 
 Objective: bring the download pipeline to parity with the user's `yt2.bat` decisions, add the app-update system, and expose every control in Settings.
-Branch: `feat/download-options` (last code commit `668abed`; 37 ahead of origin) · Delivery: GitHub Releases only · Test runner: `.\gradlew.bat :app:testDebugUnitTest` · Build: `.\gradlew.bat :app:assembleDebug` · Instrumented: `.\gradlew.bat :app:connectedDebugAndroidTest`
+Branch: `feat/download-options` (last code commit `c62bff7`; pushed; release `v1.1` published) · Delivery: GitHub Releases only · Test runner: `.\gradlew.bat :app:testDebugUnitTest` · Build: `.\gradlew.bat :app:assembleDebug` · Instrumented: `.\gradlew.bat :app:connectedDebugAndroidTest`
 
 ## Specs
 
@@ -142,3 +142,11 @@ The same verifier could not confirm the GitHub path: `YourNelvi/MusicLea` is pri
 
 - Two failures showed up on the first run. `DatabaseMigrationTest` expected the `warning` column before `createdAt`, but version 3 to 4 appends it, so the upgrade path puts it last: fixed the expectation in `2cfe1f1` (test only). `GlassDockTest` failed once with `No compose hierarchies found` while the device was busy after the real downloads; it passed alone and in the full rerun.
 - Risk: none. Test expectation and device run, no source change.
+
+**L13 - 2026-12-15** - The repository is public and the updater was tested with a real release on the M2101K6G.
+
+- `chore(release): bump version to 1.1` (`c62bff7`): `versionCode` 2, `versionName` 1.1. Branch `feat/download-options` and tag `v1.1` pushed; `gh release create v1.1` published `MusicLea-1.1.apk` (debug build, 136,373,688 bytes, content type `application/vnd.android.package-archive`, asset digest `sha256:a951bcb3069e34c679289696ce0ad175936005b071bb7a5642bd9067dbc72c78`). No signing material is configured (`MUSICLEA_STORE_*` absent), so the asset is the debug APK the installed 1.0 app can install over.
+- Endpoints from the outside: `/releases/latest` answers 302 to `/releases/tag/v1.1`; the API answers `tag_name: v1.1`, body, size, digest and download URL.
+- Device flow: with the phone on a VPN (`146.70.147.99`) the API answered 403 rate limit and the app showed "GitHub is rate limiting the requests. Try again later."; with the VPN off, turning the switch on showed the "Update available" dialog (MusicLea 1.1, installed 1.0, 136,4 MB, notes, Later / View release / Download), Download showed progress, the installer opened ("Installed version: 1.0 / To be installed: 1.1") and after Actualizar the package reports `versionCode=2`, `versionName=1.1`.
+- The two-step check works as designed: redirect first (no API quota), API only when the published version is newer. Settings still carries the off-state copy that mentions the repository being private; it was left untouched.
+- Risk: none for the release test (a test release was published as the user asked); the version bump is a 2-line change.
