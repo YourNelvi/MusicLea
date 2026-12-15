@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,7 +124,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var openLicense by remember { mutableStateOf<LicenseEntry?>(null) }
-    var importTarget by remember { mutableStateOf<CookieStoreId?>(null) }
+    var importTarget by rememberSaveable { mutableStateOf<CookieStoreId?>(null) }
 
     // A jar is a few hundred kilobytes in the user's own export. The read is bounded so a file
     // picked by mistake cannot make the process hold all of it, and the whole import — read plus
