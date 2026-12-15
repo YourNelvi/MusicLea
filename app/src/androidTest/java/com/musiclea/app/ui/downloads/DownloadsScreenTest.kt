@@ -73,7 +73,7 @@ class DownloadsScreenTest {
     @Test
     fun runningDownloadOffersCancel() {
         var cancelled: Download? = null
-        show(download(state = DownloadState.RUNNING), progress = 0.42f) { cancelled = it }
+        show(download(state = DownloadState.RUNNING), progress = 0.42f, onCancel = { cancelled = it })
 
         compose.onNodeWithContentDescription("Cancel download").assertIsDisplayed()
         compose.onNodeWithContentDescription("Cancel download").performClick()
@@ -113,10 +113,33 @@ class DownloadsScreenTest {
         compose.onNodeWithText("Nothing downloaded yet").assertIsDisplayed()
     }
 
+    @Test
+    fun theQueueOffersOneChoicePerMedium() {
+        show(download(state = DownloadState.COMPLETED))
+
+        compose.onNodeWithText("All").assertIsDisplayed()
+        compose.onNodeWithText("Audio").assertIsDisplayed()
+        compose.onNodeWithText("Video").assertIsDisplayed()
+    }
+
+    @Test
+    fun pickingAVideoFilterHidesTheSongs() {
+        var filter: DownloadFilter? = null
+        show(
+            download(state = DownloadState.COMPLETED),
+            onFilterChange = { filter = it },
+        )
+
+        compose.onNodeWithText("Video").performClick()
+
+        assertEquals(DownloadFilter.VIDEO, filter)
+    }
+
     private fun show(
         download: Download?,
         progress: Float? = null,
         onCancel: (Download) -> Unit = {},
+        onFilterChange: (DownloadFilter) -> Unit = {},
     ) {
         compose.setContent {
             MusicLeaTheme {
@@ -128,6 +151,7 @@ class DownloadsScreenTest {
                     ),
                     onOpen = {},
                     onCancel = onCancel,
+                    onFilterChange = {},
                 )
             }
         }

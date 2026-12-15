@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -32,10 +33,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.ui.components.Artwork
 import com.musiclea.app.ui.components.DownloadArtwork
+import com.musiclea.app.ui.components.GlassChoice
 import com.musiclea.app.ui.components.ScreenHeader
 import com.musiclea.app.ui.components.TonalRow
 import com.musiclea.app.ui.theme.MusicLeaTheme
@@ -54,10 +57,11 @@ fun DownloadsRoute(
         state = state,
         handoffError = handoffError,
         onOpen = { download ->
-            val opened = context.openInPlayer(download.destinationUri)
+            val opened = context.openInPlayer(download.destinationUri, download.outputType)
             handoffError = if (opened) null else "No app on this device can open that file"
         },
         onCancel = { download -> viewModel.cancel(download.id) },
+        onFilterChange = viewModel::onFilterChange,
         modifier = modifier,
     )
 }
@@ -67,13 +71,22 @@ fun DownloadsScreen(
     state: DownloadsUiState,
     onOpen: (Download) -> Unit,
     onCancel: (Download) -> Unit,
+    onFilterChange: (DownloadFilter) -> Unit,
     modifier: Modifier = Modifier,
     handoffError: String? = null,
 ) {
+    val visible = state.visibleDownloads
+
     Column(modifier = modifier.fillMaxSize()) {
         ScreenHeader(
             title = "Downloads",
             subtitle = state.summary(),
+        )
+
+        DownloadFilterRow(
+            filter = state.filter,
+            onSelect = onFilterChange,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
 
         handoffError?.let { error ->
@@ -85,15 +98,15 @@ fun DownloadsScreen(
             )
         }
 
-        if (state.downloads.isEmpty()) {
-            EmptyDownloads(modifier = Modifier.fillMaxSize())
+        if (visible.isEmpty()) {
+            EmptyDownloads(filter = state.filter, modifier = Modifier.fillMaxSize())
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(items = state.downloads, key = { download -> download.id }) { download ->
+                items(items = visible, key = { download -> download.id }) { download ->
                     DownloadRowCard(
                         download = download,
                         progress = state.progress[download.id],
@@ -102,6 +115,32 @@ fun DownloadsScreen(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * The medium the queue is showing.
+ *
+ * The chips are the app's own: a queue that offers three choices has to look like the home
+ * screen that offers the same kind of choice.
+ */
+@Composable
+private fun DownloadFilterRow(
+    filter: DownloadFilter,
+    onSelect: (DownloadFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        DownloadFilter.entries.forEach { option ->
+            GlassChoice(
+                label = option.label,
+                selected = option == filter,
+                onClick = { onSelect(option) },
+            )
         }
     }
 }
@@ -184,7 +223,10 @@ private fun DownloadRowCard(
 }
 
 @Composable
-private fun EmptyDownloads(modifier: Modifier = Modifier) {
+private fun EmptyDownloads(
+    filter: DownloadFilter,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier.padding(horizontal = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -192,11 +234,22 @@ private fun EmptyDownloads(modifier: Modifier = Modifier) {
     ) {
         Artwork(url = null, size = 96.dp, corner = 28.dp)
         Text(
-            text = "Nothing downloaded yet",
+            text = when (filter) {
+                DownloadFilter.ALL -> "Nothing downloaded yet"
+                DownloadFilter.AUDIO -> "No songs yet"
+                DownloadFilter.VIDEO -> "No videos yet"
+            },
             style = MaterialTheme.typography.titleMedium,
         )
         Text(
-            text = "Tracks you download will appear here, ready to hand off to your player.",
+            text = when (filter) {
+                DownloadFilter.ALL ->
+                    "Tracks you download will appear here, ready to hand off to your player."
+                DownloadFilter.AUDIO ->
+                    "The songs you download will appear here, ready to hand off to your player."
+                DownloadFilter.VIDEO ->
+                    "The videos you download will appear here, ready to hand off to your player."
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -205,22 +258,27 @@ private fun EmptyDownloads(modifier: Modifier = Modifier) {
 }
 
 /** The count under the title, in the words that fit it. */
-private fun DownloadsUiState.summary(): String = when (downloads.size) {
-    0 -> "Nothing yet"
+private fun DownloadsUiState.summary(): String = when (visibleDownloads.size) {
+    0 -> when (filter) {
+        DownloadFilter.ALL -> "Nothing yet"
+        DownloadFilter.AUDIO -> "No songs yet"
+        DownloadFilter.VIDEO -> "No videos yet"
+    }
     1 -> "1 file"
-    else -> "${downloads.size} files"
+    else -> "${visibleDownloads.size} files"
 }
 
 /**
  * Hands the file to whichever app the user wants to listen with.
  *
- * MusicLea never plays audio itself: the file already lives in the shared music collection, and
- * this only points the user's own player at it.
+ * MusicLea never plays the file itself: it already lives in the shared collection, and this only
+ * points the user's own player at it. The kind of file decides the kind of app, so a video is
+ * offered to the gallery and the video players, not to the music ones.
  */
-private fun Context.openInPlayer(uriText: String?): Boolean {
+private fun Context.openInPlayer(uriText: String?, outputType: OutputType): Boolean {
     if (uriText == null) return false
     val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uriText.toUri(), "audio/*")
+        setDataAndType(uriText.toUri(), if (outputType == OutputType.VIDEO) "video/*" else "audio/*")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     return try {
@@ -271,6 +329,7 @@ private fun DownloadsScreenPreview() {
             ),
             onOpen = {},
             onCancel = {},
+            onFilterChange = {},
         )
     }
 }

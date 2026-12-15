@@ -69,6 +69,7 @@ import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.repository.DuplicateDecision
 import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.ui.components.DownloadArtwork
+import com.musiclea.app.ui.components.GlassChoice
 import com.musiclea.app.ui.components.GlassContainer
 import com.musiclea.app.ui.components.GlassItemShape
 import com.musiclea.app.ui.components.GlassLabelShape
@@ -553,7 +554,7 @@ private fun VideoQualityChooser(
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             qualities.forEach { quality ->
-                StreamChoice(
+                GlassChoice(
                     label = quality.label,
                     selected = quality.formatId == selected?.formatId,
                     onClick = { onSelect(quality) },
@@ -776,13 +777,13 @@ private fun SourceQualityChooser(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StreamChoice(
+            GlassChoice(
                 label = "AUTO",
                 selected = selectedId == null,
                 onClick = { onSelect(null) },
             )
             streams.forEach { stream ->
-                StreamChoice(
+                GlassChoice(
                     label = stream.label(),
                     selected = stream.formatId == selectedId,
                     onClick = { onSelect(stream.formatId) },
@@ -793,34 +794,6 @@ private fun SourceQualityChooser(
             text = streams.planNote(format, selectedId),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun StreamChoice(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    GlassContainer(
-        modifier = Modifier.selectable(
-            selected = selected,
-            role = Role.RadioButton,
-            onClick = onClick,
-        ),
-        shape = GlassLabelShape,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
-        selected = selected,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
         )
     }
 }

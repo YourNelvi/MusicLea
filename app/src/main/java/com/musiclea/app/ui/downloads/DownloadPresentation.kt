@@ -1,5 +1,6 @@
 package com.musiclea.app.ui.downloads
 
+import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import java.util.Locale
@@ -65,7 +66,8 @@ fun downloadRow(download: Download, progress: Float? = null): DownloadRow {
  * Everything a finished download can tell: who made it, how long it is and how much it weighs,
  * plus anything the app could not verify about the file.
  *
- * Any part the source did not report is left out instead of shown as a hole.
+ * Any part the source did not report is left out instead of shown as a hole. The collection the
+ * file rests in is named by the medium: a video is not in the music collection.
  */
 private fun Download.finishedDetail(): String {
     val parts = listOfNotNull(
@@ -74,7 +76,10 @@ private fun Download.finishedDetail(): String {
         bytesWritten.takeIf { it > 0 }?.let(::formatBytes),
         warning?.takeIf { it.isNotBlank() },
     )
-    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "In your music collection"
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: when (outputType) {
+        OutputType.AUDIO -> "In your music collection"
+        OutputType.VIDEO -> "In your video collection"
+    }
 }
 
 /** A length as a clock reads it: `0:19`, `3:00`, `1:02:05`. */

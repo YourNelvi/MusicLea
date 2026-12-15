@@ -1,5 +1,6 @@
 package com.musiclea.app.ui.downloads
 
+import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import org.junit.Assert.assertEquals
@@ -74,6 +75,21 @@ class DownloadPresentationTest {
         )
 
         assertEquals("In your music collection", row.detail)
+    }
+
+    @Test
+    fun `a finished video says it is in the video collection`() {
+        val row = downloadRow(
+            download(
+                state = DownloadState.COMPLETED,
+                artist = null,
+                durationMs = null,
+                bytesWritten = 0,
+                outputType = OutputType.VIDEO,
+            ),
+        )
+
+        assertEquals("In your video collection", row.detail)
     }
 
     @Test
@@ -154,6 +170,7 @@ private fun download(
     bytesWritten: Long = 247_745,
     errorMessage: String? = null,
     warning: String? = null,
+    outputType: OutputType = OutputType.AUDIO,
 ): Download = Download(
     id = "id",
     sourceUrl = sourceUrl,
@@ -167,5 +184,6 @@ private fun download(
     destinationUri = null,
     errorMessage = errorMessage,
     warning = warning,
+    outputType = outputType,
     createdAt = 0L,
 )
