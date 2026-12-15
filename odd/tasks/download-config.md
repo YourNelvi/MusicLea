@@ -51,7 +51,7 @@ Branch: `feat/download-options` (last code commit `608418d`; 34 ahead of origin)
 | T6 | S12, S13, S6 - folder layout, name pattern and track number | inline | done (`c7fac8a`) |
 | T7 | S7 - playlist downloads | inline | done (`6468928`) |
 | T8 | S14 - retry once | inline | done (`0ddf818`) |
-| T9 | S16 - app self-update | inline | done (`061e6f5`, `bf8c024`, `497f1de`, `608418d`) - the check is off until the releases live somewhere public |
+| T9 | S16 - app self-update | inline | done (`061e6f5`, `bf8c024`, `497f1de`, `608418d`, `668abed`) - the check is off until the releases live somewhere public |
 | T10 | S15 - Settings screen sections | inline | done (`8baf9c5`) |
 | T11 | S1-S15 - device verification (announce before starting) | delegated | pending |
 
@@ -130,3 +130,10 @@ The same verifier could not confirm the GitHub path: `YourNelvi/MusicLea` is pri
 - Settings shows the switch in the "App updates" section; the interval and the "Check now" button are greyed out while it is off.
 - Verified RED first: the tests did not compile against the old code (the rule had no switch, the view model had no `onEnabledChange`). GREEN after the change: 26 suites, 268 tests, 0 failures (new: `a disabled update check never reaches the network`, `a disabled update check does not reach the network`, `turning the update check on looks for a release right away`, `turning the update check off hides the notice and remembers nothing`). `:app:compileDebugAndroidTestKotlin` and `:app:assembleDebug` build.
 - Risk: none. The switch lives in the app's own preferences and is read by the app's own screens.
+
+**L11 - 2026-12-15** - Native review of the updater range (`0ddf818..HEAD`, 25 files, 3042 lines): four lenses, a refuter and one bounded correction (`668abed`, 106 of the 200 correction lines).
+
+- The refuter corroborated four severe findings: a cancelled download kept the socket open until the read timeout because the disconnect ran at job completion; turning the switch off left an in-flight check running and a late answer could reopen the notice; sending the notice away left a download running that could still open the installer; and both release endpoints point at the private repository.
+- `668abed` fixes the first three: the check job is tracked, cancelled with the switch, and a cancelled check rethrows `CancellationException` instead of reporting a failure; `onDismiss`, `onCancelDownload` and the switch call `stopDownload()`, which cancels the job and deletes a Ready file; the download success path rechecks the notice before installing; the downloader disconnects with `invokeOnCompletion(onCancelling = true, invokeImmediately = true)` (opt-in to `InternalCoroutinesApi`). RED first (new tests did not compile), GREEN: 26 suites, 270 tests, 0 failures.
+- The fourth finding (`R3-private-release-target`) is the user's decision: "lo de los repositorios lo puedes dejar para despues". The targeted validator kept the lineage stopped because that critical finding is unmet; the three corrected findings and the regression check passed. A new review transaction needs the public release source decision.
+- Risk: none. The correction only touches the update notice's own coroutines and its tests.
