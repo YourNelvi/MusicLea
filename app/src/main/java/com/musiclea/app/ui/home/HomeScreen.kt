@@ -59,9 +59,11 @@ import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.AudioStream
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.ResolutionCap
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.repository.DuplicateDecision
@@ -96,6 +98,8 @@ fun HomeRoute(
             onFormatChange = viewModel::onFormatChange,
             onQualityChange = viewModel::onQualityChange,
             onStreamChange = viewModel::onStreamChange,
+            onModeChange = viewModel::onModeChange,
+            onVideoQualityChange = viewModel::onVideoQualityChange,
             onOpenSettings = onOpenSettings,
             modifier = modifier,
         )
@@ -169,12 +173,12 @@ private fun DuplicateDialog(
 }
 
 /**
- * The command center: one link, one button, and the two choices that decide what the file is. A
- * glass switch above them picks the kind of download — audio is what works today; video opens a
- * panel that says what is next.
+ * The command center: one link, one button, and the choices that decide what the file is. A
+ * glass switch above them picks the kind of download, and each section draws its own field,
+ * its own choices and its own button.
  *
- * The format grid and the quality row sit on the screen instead of behind a sheet because they are
- * the only decisions the app has, and reading them at a glance is cheaper than opening a panel to
+ * The format grid and the quality row sit on the screen instead of behind a sheet because they
+ * are the decisions the app has, and reading them at a glance is cheaper than opening a panel to
  * find out what will be produced. The button stays the last thing before the download that is
  * already running, so the eye never has to hunt for it.
  */
@@ -188,13 +192,12 @@ fun HomeScreen(
     onFormatChange: (AudioFormat) -> Unit,
     onQualityChange: (AudioQuality) -> Unit,
     onStreamChange: (String?) -> Unit,
+    onModeChange: (HomeMode) -> Unit,
+    onVideoQualityChange: (VideoQuality) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Audio is the whole product today, so the screen opens there. The switch is local state on
-    // purpose: it decides what is drawn, not what is saved, and a fresh visit should start on the
-    // only mode that accepts input.
-    var mode by remember { mutableStateOf(HomeMode.AUDIO) }
+    val mode = state.mode
 
     Column(
         modifier = modifier
@@ -214,7 +217,10 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Paste a link and the audio lands in your music collection.",
+                    text = when (mode) {
+                        HomeMode.AUDIO -> "Paste a link and the audio lands in your music collection."
+                        HomeMode.VIDEO -> "Paste a link and the video lands in your video collection."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -228,7 +234,7 @@ fun HomeScreen(
             }
         }
 
-        ModeSwitch(selected = mode, onSelect = { mode = it })
+        ModeSwitch(selected = mode, onSelect = onModeChange)
 
         when (mode) {
             HomeMode.AUDIO -> AudioCommandCenter(
@@ -241,24 +247,19 @@ fun HomeScreen(
                 onStreamChange = onStreamChange,
             )
 
-            HomeMode.VIDEO -> VideoPlaceholder()
+            HomeMode.VIDEO -> VideoCommandCenter(
+                state = state,
+                onUrlChange = onUrlChange,
+                onPaste = onPaste,
+                onDownload = onDownload,
+                onVideoQualityChange = onVideoQualityChange,
+            )
         }
 
         state.current?.let { download ->
             DownloadStatusCard(download = download, progress = state.progress, onCancel = onCancel)
         }
     }
-}
-
-/**
- * What the screen is set up to download: audio today, video once those sources exist.
- *
- * The description is what a screen reader announces on the tab, because the label alone ("AUDIO",
- * "VIDEO") says the medium but not that one of them is not available yet.
- */
-private enum class HomeMode(val label: String, val description: String) {
-    AUDIO(label = "AUDIO", description = "Download audio"),
-    VIDEO(label = "VIDEO", description = "Video downloads, coming next"),
 }
 
 /**
@@ -433,31 +434,137 @@ private fun AudioCommandCenter(
 }
 
 /**
- * What the Video option shows until those sources exist.
+ * Everything the video download needs: the link, what the link points at, and the quality the
+ * user picks.
  *
- * It names the sources planned so the section is not an empty promise, and sends the reader back to
- * Audio for what works today. It draws no field and no button, because nothing here can act yet.
+ * It is a section of its own, not a panel on top of the audio one: a video is asked for in a
+ * different way, it carries a different choice and it lands in a different collection. The
+ * audio choices do not show here, because none of them decides what a video file is.
  */
 @Composable
-private fun VideoPlaceholder() {
-    GlassContainer(
-        modifier = Modifier.fillMaxWidth(),
-        shape = GlassMainShape,
-        contentPadding = PaddingValues(20.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun VideoCommandCenter(
+    state: HomeUiState,
+    onUrlChange: (String) -> Unit,
+    onPaste: () -> Unit,
+    onDownload: () -> Unit,
+    onVideoQualityChange: (VideoQuality) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        UrlConsole(
+            value = state.url,
+            onValueChange = onUrlChange,
+            onPaste = onPaste,
+            onGo = onDownload,
+        )
+
+        state.rejection?.let { reason ->
             Text(
-                text = "Video downloads are next",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                text = reason,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
             )
+        }
+
+        // The content asked for a session the user has not configured yet. It is not an error:
+        // the link stays in the field and the app keeps working on everything else.
+        state.sessionNotice?.let { notice ->
             Text(
-                text = "YouTube, TikTok, Instagram and Facebook videos will get their own section. " +
-                    "Switch back to AUDIO for everything that works today.",
+                text = notice,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+
+        if (state.previewReading && state.preview == null) {
+            Text(
+                text = "Reading the link…",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        state.preview?.let { preview ->
+            when (preview) {
+                is ResolvedLink.Track -> {
+                    TrackPreviewCard(source = preview.source)
+                    VideoQualityChooser(
+                        qualities = state.videoQualities,
+                        selected = state.selectedVideoQuality,
+                        cap = state.options.resolutionCap,
+                        onSelect = onVideoQualityChange,
+                    )
+                }
+
+                // A list holds no format list of its own, so there is no quality to pin: every
+                // entry takes the best one the source sends under the ceiling.
+                is ResolvedLink.Playlist -> PlaylistPreviewCard(playlist = preview.playlist)
+            }
+        }
+
+        Button(
+            onClick = onDownload,
+            enabled = state.url.isNotBlank(),
+            shape = GlassMainShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
+        ) {
+            Text(
+                text = "START DOWNLOAD",
+                style = MaterialTheme.typography.labelLarge,
+                letterSpacing = 1.sp,
+            )
+        }
+    }
+}
+
+/**
+ * The video qualities this link really has, offered before anything is downloaded.
+ *
+ * The list is what the engine reported for this link, so the app never claims a resolution it
+ * did not find. The ceiling in the settings decides the last one on offer, and the best one
+ * under it starts selected: reading the list is a choice, not a step the user has to make.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VideoQualityChooser(
+    qualities: List<VideoQuality>,
+    selected: VideoQuality?,
+    cap: ResolutionCap,
+    onSelect: (VideoQuality) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "VIDEO QUALITY",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (qualities.isEmpty()) {
+            Text(
+                text = "This link has no video track the app can read.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@Column
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            qualities.forEach { quality ->
+                StreamChoice(
+                    label = quality.label,
+                    selected = quality.formatId == selected?.formatId,
+                    onClick = { onSelect(quality) },
+                )
+            }
+        }
+        Text(
+            text = "The app offers the qualities this link really has, up to ${cap.label()}.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -933,6 +1040,8 @@ private fun HomeScreenPreview() {
             onFormatChange = {},
             onQualityChange = {},
             onStreamChange = {},
+            onModeChange = {},
+            onVideoQualityChange = {},
             onOpenSettings = {},
         )
     }

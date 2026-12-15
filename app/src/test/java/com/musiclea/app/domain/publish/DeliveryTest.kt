@@ -2,6 +2,7 @@ package com.musiclea.app.domain.publish
 
 import com.musiclea.app.domain.engine.FolderLayout
 import com.musiclea.app.domain.engine.NamePattern
+import com.musiclea.app.domain.engine.OutputType
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -126,6 +127,18 @@ class DeliveryTest {
         assertEquals(
             "Music/MusicLea/AC_DC_/",
             deliveryFolder(FolderLayout.ARTIST, "AC/DC:", null, null),
+        )
+    }
+
+    @Test
+    fun `a video rests under the movies collection, never the music one`() {
+        assertEquals(
+            "Movies/MusicLea/",
+            deliveryFolder(FolderLayout.FLAT, "Artist", "Album", "Mix", OutputType.VIDEO),
+        )
+        assertEquals(
+            "Movies/MusicLea/Artist/",
+            deliveryFolder(FolderLayout.ARTIST, "Artist", "Album", "Mix", OutputType.VIDEO),
         )
     }
 

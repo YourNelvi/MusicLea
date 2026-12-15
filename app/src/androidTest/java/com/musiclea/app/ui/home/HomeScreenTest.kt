@@ -21,6 +21,7 @@ import com.musiclea.app.domain.engine.AudioStream
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.testing.seedCoroutinesTestExceptionCollector
 import com.musiclea.app.ui.components.label
 import com.musiclea.app.ui.theme.MusicLeaTheme
@@ -160,10 +161,10 @@ class HomeScreenTest {
 
     @Test
     fun opensInAudioWithItsCommandCenter() {
-        show(HomeUiState())
+        showSwitchable(HomeUiState())
 
         compose.onNodeWithContentDescription("Download audio").assertIsSelected()
-        compose.onNodeWithContentDescription("Video downloads, coming next").assertIsNotSelected()
+        compose.onNodeWithContentDescription("Download video").assertIsNotSelected()
         // The column scrolls, so the action is reached the way a thumb reaches it: scrolled
         // into view and then required to be on screen, whatever the device height.
         compose.onNodeWithText("START DOWNLOAD").performScrollTo().assertIsDisplayed()
@@ -174,19 +175,16 @@ class HomeScreenTest {
     }
 
     @Test
-    fun videoSaysItIsNextInsteadOfOfferingAField() {
-        show(HomeUiState())
+    fun videoOffersItsOwnCommandCenter() {
+        showSwitchable(HomeUiState())
 
         compose.onNodeWithText("VIDEO").performClick()
 
-        compose.onNodeWithContentDescription("Video downloads, coming next").assertIsSelected()
+        compose.onNodeWithContentDescription("Download video").assertIsSelected()
         compose.onNodeWithContentDescription("Download audio").assertIsNotSelected()
-        compose.onNodeWithText(
-            "YouTube, TikTok, Instagram and Facebook videos will get their own section. " +
-                "Switch back to AUDIO for everything that works today.",
-        ).assertExists()
-        compose.onNodeWithText("START DOWNLOAD").assertDoesNotExist()
-        compose.onNodeWithText("Paste a link").assertDoesNotExist()
+        compose.onNodeWithText("Paste a link").assertIsDisplayed()
+        compose.onNodeWithText("START DOWNLOAD").performScrollTo().assertIsDisplayed()
+        // The audio choices decide what a song is, and none of them decides what a video is.
         compose.onNodeWithText("QUALITY").assertDoesNotExist()
         AudioFormat.entries.forEach { format ->
             compose.onNodeWithText(format.label().uppercase()).assertDoesNotExist()
@@ -194,8 +192,27 @@ class HomeScreenTest {
     }
 
     @Test
+    fun videoListsTheQualitiesTheSourceOffers() {
+        var chosen: VideoQuality? = null
+        showSwitchable(
+            HomeUiState(
+                preview = previewWithVideo(),
+                videoQualities = videoQualities(),
+                selectedVideoQuality = videoQualities().first(),
+            ),
+            onVideoQualityChange = { chosen = it },
+        )
+        compose.onNodeWithText("VIDEO").performClick()
+
+        compose.onNodeWithText("VIDEO QUALITY").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("720p").performScrollTo().performClick()
+
+        assertEquals("136", chosen?.formatId)
+    }
+
+    @Test
     fun goingBackToAudioRestoresTheLinkConsole() {
-        show(HomeUiState())
+        showSwitchable(HomeUiState())
 
         compose.onNodeWithText("VIDEO").performClick()
         compose.onNodeWithText("AUDIO").performClick()
@@ -228,21 +245,24 @@ class HomeScreenTest {
                     onFormatChange = {},
                     onQualityChange = {},
                     onStreamChange = {},
+                    onModeChange = { state.value = state.value.copy(mode = it) },
+                    onVideoQualityChange = {},
                     onOpenSettings = {},
                 )
             }
         }
 
         compose.onNodeWithText("VIDEO").performClick()
-        state.value = HomeUiState(
+        state.value = state.value.copy(
             url = "https://youtu.be/jNQXAC9IVRw",
             rejection = "That link cannot be read.",
         )
 
-        compose.onNodeWithContentDescription("Video downloads, coming next").assertIsSelected()
-        compose.onNodeWithText("Video downloads are next").assertIsDisplayed()
-        compose.onNodeWithText("That link cannot be read.").assertDoesNotExist()
-        compose.onNodeWithText("START DOWNLOAD").assertDoesNotExist()
+        // The section the user picked belongs to the screen, so a new state does not throw it
+        // away: the video field is still the one on screen.
+        compose.onNodeWithContentDescription("Download video").assertIsSelected()
+        compose.onNodeWithText("That link cannot be read.").assertIsDisplayed()
+        compose.onNodeWithText("START DOWNLOAD").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -299,12 +319,31 @@ class HomeScreenTest {
         ),
     )
 
+    /** A link that carries an image track, as the engine reported it. */
+    private fun previewWithVideo() = ResolvedLink.Track(
+        ResolvedSource(
+            sourceId = "source-1",
+            title = "Clip",
+            artist = "Artist",
+            durationMs = 222_000L,
+            thumbnailUrl = null,
+            videoQualities = videoQualities(),
+        ),
+    )
+
+    private fun videoQualities() = listOf(
+        VideoQuality("137", 1080, "mp4", hasVideo = true, hasAudio = false, sizeBytes = null),
+        VideoQuality("136", 720, "mp4", hasVideo = true, hasAudio = false, sizeBytes = null),
+        VideoQuality("135", 480, "mp4", hasVideo = true, hasAudio = false, sizeBytes = null),
+    )
+
     private fun show(
         state: HomeUiState,
         onPaste: () -> Unit = {},
         onFormatChange: (AudioFormat) -> Unit = {},
         onQualityChange: (AudioQuality) -> Unit = {},
         onStreamChange: (String?) -> Unit = {},
+        onVideoQualityChange: (VideoQuality) -> Unit = {},
     ) {
         compose.setContent {
             MusicLeaTheme(darkTheme = true) {
@@ -317,6 +356,38 @@ class HomeScreenTest {
                     onFormatChange = onFormatChange,
                     onQualityChange = onQualityChange,
                     onStreamChange = onStreamChange,
+                    onModeChange = {},
+                    onVideoQualityChange = onVideoQualityChange,
+                    onOpenSettings = {},
+                )
+            }
+        }
+    }
+
+    /**
+     * The screen with a live mode, so the switch really changes the section.
+     *
+     * The mode belongs to the state, exactly as it does in the app: the section the user picked
+     * survives the screen being rebuilt.
+     */
+    private fun showSwitchable(
+        state: HomeUiState,
+        onVideoQualityChange: (VideoQuality) -> Unit = {},
+    ) {
+        val current = mutableStateOf(state)
+        compose.setContent {
+            MusicLeaTheme(darkTheme = true) {
+                HomeScreen(
+                    state = current.value,
+                    onUrlChange = {},
+                    onPaste = {},
+                    onDownload = {},
+                    onCancel = {},
+                    onFormatChange = {},
+                    onQualityChange = {},
+                    onStreamChange = {},
+                    onModeChange = { current.value = current.value.copy(mode = it) },
+                    onVideoQualityChange = onVideoQualityChange,
                     onOpenSettings = {},
                 )
             }

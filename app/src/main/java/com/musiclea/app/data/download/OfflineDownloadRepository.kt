@@ -11,10 +11,12 @@ import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DownloadedFile
 import com.musiclea.app.domain.engine.DuplicatePolicy
+import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.engine.PlaylistEntry
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.media.CoverInspector
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
@@ -96,7 +98,12 @@ class OfflineDownloadRepository(
         return engine.resolve(target)
     }
 
-    override suspend fun start(url: String, sourceStreamId: String?): StartDownload {
+    override suspend fun start(
+        url: String,
+        sourceStreamId: String?,
+        outputType: OutputType,
+        videoQuality: VideoQuality?,
+    ): StartDownload {
         val target = url.trim()
         if (!isSupportedUrl(target)) {
             return StartDownload.Rejected("That does not look like a link")
@@ -127,7 +134,9 @@ class OfflineDownloadRepository(
                 createdAt = System.currentTimeMillis(),
             ),
         )
-        val job = applicationScope.scope.launch { run(id, target, sourceStreamId) }
+        val job = applicationScope.scope.launch {
+            run(id, target, sourceStreamId, outputType, videoQuality)
+        }
         jobs[id] = job
         job.invokeOnCompletion { jobs.remove(id) }
         return StartDownload.Started(id)
@@ -168,7 +177,13 @@ class OfflineDownloadRepository(
      * The row already exists when this runs, so every outcome has somewhere to be recorded: a
      * single song keeps it, and a playlist replaces it with one row per entry.
      */
-    private suspend fun run(id: String, url: String, sourceStreamId: String?) {
+    private suspend fun run(
+        id: String,
+        url: String,
+        sourceStreamId: String?,
+        outputType: OutputType,
+        videoQuality: VideoQuality?,
+    ) {
         val link = try {
             engine.resolve(url)
         } catch (cancellation: CancellationException) {
@@ -187,9 +202,11 @@ class OfflineDownloadRepository(
                     resolved = link.source,
                     trackNumber = null,
                     playlistTitle = null,
+                    outputType = outputType,
+                    videoQuality = videoQuality,
                 )
 
-            is ResolvedLink.Playlist -> downloadPlaylist(id, link.playlist)
+            is ResolvedLink.Playlist -> downloadPlaylist(id, link.playlist, outputType)
         }
     }
 
@@ -201,7 +218,11 @@ class OfflineDownloadRepository(
      * playlist at once instead of growing while the source answers. Entries run one at a time:
      * each one starts a process, and the engine is not asked to carry several at once.
      */
-    private suspend fun downloadPlaylist(placeholderId: String, playlist: ResolvedPlaylist) {
+    private suspend fun downloadPlaylist(
+        placeholderId: String,
+        playlist: ResolvedPlaylist,
+        outputType: OutputType,
+    ) {
         if (playlist.entries.isEmpty()) {
             markFailed(placeholderId, DownloadEngineException("That playlist has nothing to download"))
             return
@@ -228,6 +249,10 @@ class OfflineDownloadRepository(
                         resolved = entry.toResolvedSource(),
                         trackNumber = entry.index,
                         playlistTitle = playlist.title,
+                        outputType = outputType,
+                        // A list has no format list of its own, so no quality was pinned for it:
+                        // every entry takes the best one the source sends under the ceiling.
+                        videoQuality = null,
                     )
                 }
                 jobs[row.id] = child
@@ -244,6 +269,8 @@ class OfflineDownloadRepository(
         resolved: ResolvedSource,
         trackNumber: Int?,
         playlistTitle: String?,
+        outputType: OutputType,
+        videoQuality: VideoQuality?,
     ) {
         try {
             // The choices are read when the attempt starts, so changing them later applies to
@@ -254,6 +281,8 @@ class OfflineDownloadRepository(
                 sourceStreamId = sourceStreamId,
                 trackNumber = trackNumber,
                 playlistTitle = playlistTitle,
+                outputType = outputType,
+                videoQuality = videoQuality,
             )
             if (!settleDuplicate(id, resolved, options)) return
             val queued = downloadDao.findById(id) ?: return
@@ -320,8 +349,10 @@ class OfflineDownloadRepository(
                                     artist = publishedArtist,
                                     album = ALBUM,
                                     playlist = options.playlistTitle,
+                                    outputType = outputType,
                                 ),
                                 trackNumber = options.trackNumber,
+                                outputType = outputType,
                             ),
                         )
                         // The file is already in the user's collection at this point. Recording it has

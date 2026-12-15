@@ -22,4 +22,20 @@ class MediaStorePublisherTest {
 
         assertTrue(type.startsWith("audio/"))
     }
+
+    @Test
+    fun `maps the known video extensions to their media types`() {
+        assertEquals("video/mp4", videoMimeTypeOf("mp4"))
+        assertEquals("video/mp4", videoMimeTypeOf("MP4"))
+        assertEquals("video/webm", videoMimeTypeOf("webm"))
+        assertEquals("video/x-matroska", videoMimeTypeOf("mkv"))
+        assertEquals("video/quicktime", videoMimeTypeOf("mov"))
+    }
+
+    @Test
+    fun `falls back to a generic video type for an unknown extension`() {
+        val type = videoMimeTypeOf("xyz")
+
+        assertTrue(type.startsWith("video/"))
+    }
 }

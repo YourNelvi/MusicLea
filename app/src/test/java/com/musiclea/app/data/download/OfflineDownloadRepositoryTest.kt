@@ -10,10 +10,12 @@ import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.FolderLayout
 import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import com.musiclea.app.domain.engine.NamePattern
+import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.engine.PlaylistEntry
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.domain.repository.StartDownload
@@ -73,6 +75,30 @@ class OfflineDownloadRepositoryTest {
         advanceUntilIdle()
 
         assertEquals(3, engine.downloadCount)
+    }
+
+    @Test
+    fun `a video download carries the medium and the quality to the engine`() = runTest {
+        val repository = repository()
+        val quality = VideoQuality(
+            formatId = "137",
+            height = 1080,
+            container = "mp4",
+            hasVideo = true,
+            hasAudio = false,
+            sizeBytes = null,
+        )
+
+        repository.start("https://example.com/clip", null, OutputType.VIDEO, quality)
+        advanceUntilIdle()
+
+        assertEquals(OutputType.VIDEO, engine.requestedOptions?.outputType)
+        assertEquals(quality, engine.requestedOptions?.videoQuality)
+        assertEquals(OutputType.VIDEO, publisher.publishedMetadata?.outputType)
+        assertTrue(
+            "the video did not land under the movies collection",
+            publisher.publishedMetadata?.folder?.startsWith("Movies/MusicLea") == true,
+        )
     }
 
     @Test

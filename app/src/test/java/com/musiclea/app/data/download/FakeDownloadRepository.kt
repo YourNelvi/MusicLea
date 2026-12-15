@@ -1,8 +1,10 @@
 package com.musiclea.app.data.download
 
+import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.DuplicateDecision
@@ -59,6 +61,12 @@ class FakeDownloadRepository : DownloadRepository {
     /** The stream the last [start] pinned, so a test can check what the screen asked for. */
     var requestedStreamId: String? = null
 
+    /** The medium the last [start] asked for, so a test can check what the screen asked for. */
+    var requestedOutputType: OutputType? = null
+
+    /** The video quality the last [start] pinned, so a test can check what the screen asked for. */
+    var requestedVideoQuality: VideoQuality? = null
+
     private val decisions = MutableStateFlow<List<DuplicateDecision>>(emptyList())
 
     /** The answers given to duplicate questions, in order. */
@@ -89,8 +97,15 @@ class FakeDownloadRepository : DownloadRepository {
         }
     }
 
-    override suspend fun start(url: String, sourceStreamId: String?): StartDownload {
+    override suspend fun start(
+        url: String,
+        sourceStreamId: String?,
+        outputType: OutputType,
+        videoQuality: VideoQuality?,
+    ): StartDownload {
         requestedStreamId = sourceStreamId
+        requestedOutputType = outputType
+        requestedVideoQuality = videoQuality
         return startResult
     }
 

@@ -2,6 +2,7 @@ package com.musiclea.app.domain.publish
 
 import com.musiclea.app.domain.engine.FolderLayout
 import com.musiclea.app.domain.engine.NamePattern
+import com.musiclea.app.domain.engine.OutputType
 
 /**
  * The name and the folder a finished download gets in the shared collection.
@@ -10,8 +11,11 @@ import com.musiclea.app.domain.engine.NamePattern
  * can be decided and tested without a device.
  */
 
-/** The folder every delivery lives under, whatever the layout adds below it. */
+/** The folder every audio delivery lives under, whatever the layout adds below it. */
 const val COLLECTION_ROOT = "Music/MusicLea"
+
+/** The folder every video delivery lives under: the movies collection, never the music one. */
+const val VIDEO_COLLECTION_ROOT = "Movies/MusicLea"
 
 /**
  * The name of the published file.
@@ -49,12 +53,17 @@ fun deliveryName(
  * A layout only adds a level the source actually filled: an artist it never named is not a folder
  * called "Unknown", it is no folder at all. The folder always ends in a separator, which is what
  * the provider expects, and collapses to the flat one when a level is missing.
+ *
+ * The medium decides the collection: audio rests under the music folder and video under the
+ * movies one, because the provider refuses a path that does not belong to the collection it is
+ * asked to write to.
  */
 fun deliveryFolder(
     layout: FolderLayout,
     artist: String?,
     album: String?,
     playlist: String?,
+    outputType: OutputType = OutputType.AUDIO,
 ): String {
     val levels = when (layout) {
         FolderLayout.FLAT -> emptyList()
@@ -62,7 +71,11 @@ fun deliveryFolder(
         FolderLayout.ARTIST_ALBUM -> listOfNotNull(pathSegment(artist), pathSegment(album))
         FolderLayout.PLAYLIST -> listOfNotNull(pathSegment(playlist))
     }
-    return (listOf(COLLECTION_ROOT) + levels).joinToString("/") + "/"
+    val root = when (outputType) {
+        OutputType.AUDIO -> COLLECTION_ROOT
+        OutputType.VIDEO -> VIDEO_COLLECTION_ROOT
+    }
+    return (listOf(root) + levels).joinToString("/") + "/"
 }
 
 /** Clears the characters a file name cannot hold, and the padding around them. */

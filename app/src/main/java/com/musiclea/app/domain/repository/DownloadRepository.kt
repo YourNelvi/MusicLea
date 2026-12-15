@@ -1,6 +1,8 @@
 package com.musiclea.app.domain.repository
 
+import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.engine.ResolvedLink
+import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.model.Download
 import kotlinx.coroutines.flow.Flow
 
@@ -36,10 +38,19 @@ interface DownloadRepository {
      *
      * @param sourceStreamId the source stream the user pinned in the preview, or null to let the
      *   engine choose the best one the format accepts.
+     * @param outputType which kind of media the download produces. It decides the engine
+     *   arguments, the collection the file lands in and the section of the queue it shows in.
+     * @param videoQuality the video quality the user pinned in the preview, or null to let the
+     *   engine choose the best one under the ceiling.
      * @return [StartDownload.Started] when the attempt was accepted, [StartDownload.Rejected]
      *   with the reason when it was not.
      */
-    suspend fun start(url: String, sourceStreamId: String? = null): StartDownload
+    suspend fun start(
+        url: String,
+        sourceStreamId: String? = null,
+        outputType: OutputType = OutputType.AUDIO,
+        videoQuality: VideoQuality? = null,
+    ): StartDownload
 
     /** Stops the attempt running under [id]. */
     fun cancel(id: String)

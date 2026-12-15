@@ -6,8 +6,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.musiclea.app.domain.engine.DownloadedFile
 import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.publish.COLLECTION_ROOT
 import com.musiclea.app.domain.publish.PublishMetadata
+import com.musiclea.app.domain.publish.VIDEO_COLLECTION_ROOT
 import com.musiclea.app.domain.publish.deliveryFolder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -150,6 +152,65 @@ class MediaStorePublisherInstrumentedTest {
                 assertTrue(cursor!!.moveToFirst())
                 assertEquals(folder, cursor.getString(0))
             }
+        } finally {
+            context.contentResolver.delete(uri, null, null)
+        }
+    }
+
+    @Test
+    fun publishesTheVideoInTheMoviesCollectionAndNotInTheMusicOne() {
+        val publisher = MediaStorePublisher(context)
+        val source = File(context.cacheDir, "publisher-test.mp4").apply {
+            writeBytes(ByteArray(64) { it.toByte() })
+        }
+        val downloaded = DownloadedFile(source, "mp4", source.length())
+
+        val uri = Uri.parse(
+            publisher.publish(
+                downloaded,
+                PublishMetadata(
+                    title = "Publisher Video Test",
+                    artist = "MusicLea",
+                    album = null,
+                    durationMs = 1_000L,
+                    fileName = "Publisher Video Test.mp4",
+                    folder = VIDEO_COLLECTION_ROOT,
+                    outputType = OutputType.VIDEO,
+                ),
+            ),
+        )
+
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(
+                    MediaStore.Video.Media.DISPLAY_NAME,
+                    MediaStore.Video.Media.RELATIVE_PATH,
+                    MediaStore.Video.Media.MIME_TYPE,
+                ),
+                null,
+                null,
+                null,
+            ).use { cursor ->
+                assertTrue(cursor!!.moveToFirst())
+                assertEquals("Publisher Video Test.mp4", cursor.getString(0))
+                assertEquals("Movies/MusicLea/", cursor.getString(1))
+                assertEquals("video/mp4", cursor.getString(2))
+            }
+
+            // A video in the music collection would show up in every player with no picture, so
+            // the music collection must not know about it at all.
+            context.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Audio.Media.DISPLAY_NAME),
+                "${MediaStore.Audio.Media.DISPLAY_NAME} = ?",
+                arrayOf("Publisher Video Test.mp4"),
+                null,
+            ).use { cursor ->
+                assertFalse("the video landed in the music collection", cursor!!.moveToFirst())
+            }
+
+            assertFalse(source.exists())
         } finally {
             context.contentResolver.delete(uri, null, null)
         }

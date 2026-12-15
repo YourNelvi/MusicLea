@@ -5,7 +5,10 @@ import com.musiclea.app.data.settings.FakeDownloadSettings
 import com.musiclea.app.domain.engine.AudioStream
 import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadErrorCode
+import com.musiclea.app.domain.engine.OutputType
+import com.musiclea.app.domain.engine.ResolutionCap
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.domain.repository.StartDownload
 import kotlinx.coroutines.CompletableDeferred
@@ -322,6 +325,103 @@ class HomeViewModelTest {
         )
     }
 
+    @Test
+    fun `the video mode offers the qualities the engine reported under the ceiling`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.source = sourceWithVideo()
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+
+        viewModel.onModeChange(HomeMode.VIDEO)
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf("1080p", "720p", "480p"), state.videoQualities.map { it.label })
+        assertEquals("1080p", state.selectedVideoQuality?.label)
+    }
+
+    @Test
+    fun `the ceiling in the settings decides the qualities on offer`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        settings.update { it.copy(resolutionCap = ResolutionCap.P720) }
+        repository.source = sourceWithVideo()
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+
+        viewModel.onModeChange(HomeMode.VIDEO)
+
+        assertEquals(
+            listOf("720p", "480p"),
+            viewModel.uiState.value.videoQualities.map { it.label },
+        )
+    }
+
+    @Test
+    fun `a video download asks for the quality the user picked`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.source = sourceWithVideo()
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+        viewModel.onModeChange(HomeMode.VIDEO)
+        advanceUntilIdle()
+
+        viewModel.onVideoQualityChange(viewModel.uiState.value.videoQualities[1])
+        viewModel.onDownload()
+        advanceUntilIdle()
+
+        assertEquals(OutputType.VIDEO, repository.requestedOutputType)
+        assertEquals("136", repository.requestedVideoQuality?.formatId)
+        assertEquals(720, repository.requestedVideoQuality?.height)
+    }
+
+    @Test
+    fun `an audio download stays audio and pins no quality`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.source = sourceWithVideo()
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+
+        viewModel.onDownload()
+        advanceUntilIdle()
+
+        assertEquals(OutputType.AUDIO, repository.requestedOutputType)
+        assertNull(repository.requestedVideoQuality)
+    }
+
+    @Test
+    fun `the mode belongs to the screen and not to the field`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+
+        viewModel.onModeChange(HomeMode.VIDEO)
+
+        assertEquals(HomeMode.VIDEO, viewModel.uiState.value.mode)
+    }
+
+    @Test
+    fun `editing the link drops the quality pinned for the old one`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.source = sourceWithVideo()
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+        viewModel.onModeChange(HomeMode.VIDEO)
+        viewModel.onVideoQualityChange(viewModel.uiState.value.videoQualities[1])
+
+        viewModel.onUrlChange(LINK_TWO)
+
+        assertNull(viewModel.uiState.value.selectedVideoQuality)
+    }
+
     /** The state only flows while something watches it, so reading it once is not enough. */
     private fun TestScope.observe(viewModel: HomeViewModel): List<HomeUiState> {
         val states = mutableListOf<HomeUiState>()
@@ -337,6 +437,21 @@ class HomeViewModelTest {
         artist = "Artist",
         durationMs = 222_000L,
         thumbnailUrl = null,
+    )
+
+    /** A link that carries an image track in several resolutions, one above the ceiling. */
+    private fun sourceWithVideo() = ResolvedSource(
+        sourceId = "source-1",
+        title = "Clip",
+        artist = "Artist",
+        durationMs = 222_000L,
+        thumbnailUrl = null,
+        videoQualities = listOf(
+            VideoQuality("137", 1080, "mp4", hasVideo = true, hasAudio = false, sizeBytes = null),
+            VideoQuality("136", 720, "mp4", hasVideo = true, hasAudio = false, sizeBytes = null),
+            VideoQuality("135", 480, "mp4", hasVideo = true, hasAudio = false, sizeBytes = null),
+            VideoQuality("313", 2160, "mp4", hasVideo = true, hasAudio = false, sizeBytes = null),
+        ),
     )
 
     private companion object {

@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <!--
+      The video collection is read apart from the music one: a video the app published has to be
+      findable in the library the user opens.
+    -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <!--
       The app installs its own updates: without this, Android refuses to open the package
       installer for an APK the app downloaded.
     -->

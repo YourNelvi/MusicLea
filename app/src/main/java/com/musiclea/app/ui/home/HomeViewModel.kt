@@ -7,6 +7,8 @@ import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.ResolvedLink
+import com.musiclea.app.domain.engine.VideoQuality
+import com.musiclea.app.domain.engine.selectVideoQualities
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.DuplicateDecision
@@ -39,6 +41,12 @@ data class HomeUiState(
     val duplicate: DuplicateDecision? = null,
     /** Which of the two questions about [duplicate] the screen is asking. */
     val duplicateStep: DuplicateStep = DuplicateStep.CONFIRM,
+    /** Which kind of download the screen is set up for. */
+    val mode: HomeMode = HomeMode.AUDIO,
+    /** The video qualities this link really has, under the ceiling the user set. */
+    val videoQualities: List<VideoQuality> = emptyList(),
+    /** The quality the next video download asks for, or null when the link has none. */
+    val selectedVideoQuality: VideoQuality? = null,
 )
 
 /** The two questions a duplicate asks: download again, then what to do with the old copy. */
@@ -58,7 +66,11 @@ class HomeViewModel(
     private val preview = MutableStateFlow<ResolvedLink?>(null)
     private val previewReading = MutableStateFlow(false)
     private val chosenStreamId = MutableStateFlow<String?>(null)
+    private val chosenVideoQualityId = MutableStateFlow<String?>(null)
     private val duplicateStep = MutableStateFlow(DuplicateStep.CONFIRM)
+
+    /** Which kind of download the screen is set up for. */
+    private val mode = MutableStateFlow(HomeMode.AUDIO)
 
     /** The first question waiting for an answer, with the step the screen is on. */
     private val duplicatePrompt =
@@ -102,18 +114,33 @@ class HomeViewModel(
         )
     }
 
+    /** What the link was read as, and what the user pinned on it. */
+    private val previewState = combine(
+        preview,
+        previewReading,
+        chosenStreamId,
+        chosenVideoQualityId,
+    ) { source, reading, streamId, qualityId ->
+        PreviewState(source = source, reading = reading, streamId = streamId, qualityId = qualityId)
+    }
+
     val uiState: StateFlow<HomeUiState> =
-        combine(screen, preview, previewReading, chosenStreamId, duplicatePrompt) {
-                state,
-                source,
-                reading,
-                stream,
-                prompt,
-            ->
+        combine(screen, previewState, duplicatePrompt, mode) { state, read, prompt, currentMode ->
+            // The qualities on offer are the ones this link really has, never more than the
+            // ceiling allows. The best one is preselected, so the user can start without reading
+            // the list and still change it.
+            val offered = selectVideoQualities(
+                reported = read.source.videoQualities(),
+                cap = state.options.resolutionCap,
+            )
+            val selected = offered.firstOrNull { it.formatId == read.qualityId } ?: offered.firstOrNull()
             state.copy(
-                preview = source,
-                previewReading = reading,
-                chosenStreamId = stream,
+                mode = currentMode,
+                preview = read.source,
+                previewReading = read.reading,
+                chosenStreamId = read.streamId,
+                videoQualities = offered,
+                selectedVideoQuality = selected,
                 duplicate = prompt.first,
                 duplicateStep = prompt.second,
             )
@@ -135,6 +162,8 @@ class HomeViewModel(
         previewReading.value = false
         // The stream belonged to the previous link's format list.
         chosenStreamId.value = null
+        // The quality belonged to the previous link's video list.
+        chosenVideoQualityId.value = null
         previewGeneration++
         previewJob?.cancel()
 
@@ -190,9 +219,21 @@ class HomeViewModel(
             rejection.value = "Paste a link first"
             return
         }
+        // The section the screen is on decides what the download produces, and the quality the
+        // user pinned travels with it: an audio download never asks for a video format, and a
+        // video one never falls back to the sound.
+        val medium = mode.value
+        val quality = if (medium == HomeMode.VIDEO) selectedVideoQuality() else null
         viewModelScope.launch {
             duplicateStep.value = DuplicateStep.CONFIRM
-            when (val result = repository.start(target, chosenStreamId.value)) {
+            when (
+                val result = repository.start(
+                    url = target,
+                    sourceStreamId = chosenStreamId.value,
+                    outputType = medium.outputType,
+                    videoQuality = quality,
+                )
+            ) {
                 is StartDownload.Started -> {
                     rejection.value = null
                     // The card above and the running download card would say the same thing; the
@@ -202,6 +243,7 @@ class HomeViewModel(
                     preview.value = null
                     previewReading.value = false
                     chosenStreamId.value = null
+                    chosenVideoQualityId.value = null
                 }
 
                 is StartDownload.Rejected -> rejection.value = result.reason
@@ -220,6 +262,31 @@ class HomeViewModel(
     /** Pins the source stream the next download must use, or null to let the engine choose. */
     fun onStreamChange(streamId: String?) {
         chosenStreamId.value = streamId
+    }
+
+    /** Switches the screen between the audio and the video section. */
+    fun onModeChange(mode: HomeMode) {
+        this.mode.value = mode
+    }
+
+    /** Pins the video quality the next download must use. */
+    fun onVideoQualityChange(quality: VideoQuality) {
+        chosenVideoQualityId.value = quality.formatId
+    }
+
+    /**
+     * The quality the download asks for right now.
+     *
+     * It is read from the link and the pinned choice instead of from the screen state, so the
+     * download always carries the quality the user just picked: the state the screen draws is
+     * one step behind the click that changed it.
+     */
+    private fun selectedVideoQuality(): VideoQuality? {
+        val offered = selectVideoQualities(
+            reported = preview.value.videoQualities(),
+            cap = settings.current().resolutionCap,
+        )
+        return offered.firstOrNull { it.formatId == chosenVideoQualityId.value } ?: offered.firstOrNull()
     }
 
     /** The user said yes to downloading a song that is already in the collection. */
@@ -250,6 +317,23 @@ private data class Notices(
     val rejection: String?,
     val session: String?,
 )
+
+/** What the link was read as, and what the user pinned on it. */
+private data class PreviewState(
+    val source: ResolvedLink?,
+    val reading: Boolean,
+    val streamId: String?,
+    val qualityId: String?,
+)
+
+/**
+ * The video qualities a link really has.
+ *
+ * A list has no formats of its own: the engine reports them one entry at a time, so a list
+ * offers no quality to pin.
+ */
+private fun ResolvedLink?.videoQualities(): List<VideoQuality> =
+    (this as? ResolvedLink.Track)?.source?.videoQualities.orEmpty()
 
 /**
  * How long the field waits before asking the source what the link points at.
