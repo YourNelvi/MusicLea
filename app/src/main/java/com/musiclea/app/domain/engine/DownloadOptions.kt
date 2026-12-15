@@ -84,6 +84,13 @@ enum class NamePattern {
 data class DownloadOptions(
     val format: AudioFormat = AudioFormat.OPUS,
     val quality: AudioQuality = AudioQuality.AUTO,
+    /**
+     * The resolution ceiling a video download never goes over.
+     *
+     * It is a limit to save space, so it tops out at 1080p: the qualities on offer are the ones
+     * the engine reported for that link, never one above this height.
+     */
+    val resolutionCap: ResolutionCap = ResolutionCap.P1080,
     /** Ask which of the available audio streams to use right after the link resolves. */
     val askQualityOnPaste: Boolean = true,
     /** Embed the cover in the file. */
@@ -118,4 +125,18 @@ data class DownloadOptions(
      * It describes one attempt, so it is not stored either.
      */
     val playlistTitle: String? = null,
+    /**
+     * Which kind of media this attempt produces.
+     *
+     * It describes one attempt, not a preference, so it is not stored: the home screen picks the
+     * medium the user is looking at and the attempt carries it down.
+     */
+    val outputType: OutputType = OutputType.AUDIO,
+    /**
+     * The video quality the user chose in the preview, or null to let the engine pick the best
+     * one under the ceiling.
+     *
+     * Like [sourceStreamId] it describes one attempt, so it is not stored.
+     */
+    val videoQuality: VideoQuality? = null,
 )

@@ -10,9 +10,11 @@ import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DownloadedFile
 import com.musiclea.app.domain.engine.EngineUpdate
 import com.musiclea.app.domain.engine.EngineAuthOptions
+import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.VideoQuality
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -106,11 +108,16 @@ class YtDlpDownloadEngine(
         if (!destination.exists() && !destination.mkdirs()) {
             throw DownloadEngineException("The download folder could not be created")
         }
-        val plan = audioPlan(options)
         return withContext(Dispatchers.IO) {
             val auth = engineAuthFor(url, cookies)
+            // The medium decides the whole request: audio is extracted into its own container,
+            // video keeps the image and is merged with the sound only when it has to be.
+            val arguments = when (options.outputType) {
+                OutputType.AUDIO -> downloadArguments(audioPlan(options), options, destination, auth)
+                OutputType.VIDEO -> videoDownloadArguments(videoPlan(options), options, destination, auth)
+            }
             val request = YoutubeDLRequest(url)
-                .applyArguments(downloadArguments(plan, options, destination, auth))
+                .applyArguments(arguments)
                 .addCommands(titleCleanupCommands(options))
             val response = try {
                 YoutubeDL.execute(request, processId) { percent, _, _ ->
@@ -247,7 +254,7 @@ internal fun resolveArguments(auth: EngineAuthOptions): List<Pair<String, String
  * The playlists the app never asks for and the optional session are the same on both requests,
  * so they live in one place instead of two lists kept in step by hand.
  */
-private fun commonArguments(auth: EngineAuthOptions): List<Pair<String, String?>> = buildList {
+internal fun commonArguments(auth: EngineAuthOptions): List<Pair<String, String?>> = buildList {
     add("--no-playlist" to null)
     // The jar turns an age check or a bot check into a request the source already trusts.
     auth.cookieFile?.let { add("--cookies" to it.absolutePath) }
@@ -322,6 +329,7 @@ internal fun buildResolvedSource(
     durationMs = durationSeconds.takeIf { it > 0 }?.toLong()?.times(MILLIS_PER_SECOND),
     thumbnailUrl = thumbnail?.takeIf { it.isNotBlank() },
     audioStreams = buildAudioStreams(formats),
+    videoQualities = buildVideoQualities(formats),
 )
 
 /**
@@ -329,12 +337,21 @@ internal fun buildResolvedSource(
  *
  * The engine's own format type is filled by the JSON mapper and cannot be built by hand, so the
  * choice is made over this shape and the mapper's answer is reduced to it before that.
+ *
+ * @property extension the container the stream is stored in, when the engine reported one.
+ * @property height the vertical resolution, when the engine reported one.
+ * @property width the horizontal resolution, when the engine reported one.
+ * @property fileSizeBytes the size the engine estimated, when it knows one.
  */
 internal data class RawFormat(
     val formatId: String?,
     val videoCodec: String?,
     val audioCodec: String?,
     val bitrateKbps: Int,
+    val extension: String? = null,
+    val height: Int? = null,
+    val width: Int? = null,
+    val fileSizeBytes: Long? = null,
 )
 
 /**
@@ -369,8 +386,45 @@ internal fun List<VideoFormat>?.toRawFormats(): List<RawFormat> = orEmpty().map 
         videoCodec = format.vcodec,
         audioCodec = format.acodec,
         bitrateKbps = format.abr,
+        extension = format.ext,
+        height = format.height,
+        width = format.width,
+        // The mapper reports the size twice: once as the exact number and once as an estimate.
+        // The estimate is better than nothing when the exact size is missing.
+        fileSizeBytes = format.fileSize ?: format.fileSizeApproximate,
     )
 }
+
+/**
+ * The video qualities the source offers, best first.
+ *
+ * Only streams that carry an image are kept: an audio-only stream is not a video quality, and
+ * offering it as one would promise a file the download cannot produce. The resolution comes from
+ * the engine's own report, so a quality the source never offered is never shown.
+ */
+internal fun buildVideoQualities(formats: List<RawFormat>?): List<VideoQuality> =
+    formats.orEmpty()
+        .mapNotNull { format ->
+            val id = format.formatId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val hasVideo = !format.videoCodec.isNullOrBlank() &&
+                !format.videoCodec.equals(NO_VIDEO, ignoreCase = true)
+            if (!hasVideo) return@mapNotNull null
+            val hasAudio = !format.audioCodec.isNullOrBlank() &&
+                !format.audioCodec.equals(NO_VIDEO, ignoreCase = true)
+            VideoQuality(
+                formatId = id,
+                height = format.height?.takeIf { it > 0 },
+                container = format.extension?.takeIf { it.isNotBlank() },
+                hasVideo = hasVideo,
+                hasAudio = hasAudio,
+                sizeBytes = format.fileSizeBytes?.takeIf { it > 0 },
+            )
+        }
+        .distinctBy { it.formatId }
+        .sortedWith(
+            compareByDescending<VideoQuality> { it.height ?: Int.MIN_VALUE }
+                .thenByDescending { it.isCombined },
+        )
 
 /** The codec as a person names it, not as the source's MIME-ish string spells it. */
 private fun codecName(acodec: String): String = when {
