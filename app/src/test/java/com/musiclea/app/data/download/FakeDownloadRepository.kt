@@ -66,6 +66,11 @@ class FakeDownloadRepository : DownloadRepository {
 
     override fun observeDownloads(): Flow<List<Download>> = downloads
 
+    /** Publishes the downloads a screen will observe. */
+    fun publish(downloads: List<Download>) {
+        this.downloads.value = downloads
+    }
+
     override fun observeProgress(): Flow<Map<String, Float>> = progress
 
     /** When set, [preview] answers with this playlist instead of the single song. */

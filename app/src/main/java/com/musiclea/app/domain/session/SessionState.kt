@@ -1,6 +1,7 @@
 package com.musiclea.app.domain.session
 
 import com.musiclea.app.domain.engine.CookieStoreStatus
+import com.musiclea.app.domain.engine.DownloadErrorCode
 
 /**
  * What the app knows about one service's session.
@@ -22,6 +23,20 @@ data class SessionState(
  */
 fun sessionStateFor(store: CookieStoreStatus): SessionState = when {
     !store.exists -> SessionState(AuthMethod.NONE, AuthStatus.NOT_CONFIGURED)
-    store.formatValid == false -> SessionState(AuthMethod.COOKIES, AuthStatus.INVALID)
+    store.cookieCount <= 0 || store.formatValid == false ->
+        SessionState(AuthMethod.COOKIES, AuthStatus.INVALID)
     else -> SessionState(AuthMethod.COOKIES, AuthStatus.CONNECTED)
+}
+
+/**
+ * What a failed attempt says about the session, when it says something.
+ *
+ * The app stores the sentence it showed, not a code, so the sentence is read back here. Only the
+ * two failures that speak about the session itself count: a content that asks for a session is
+ * not a statement about the jar the user imported.
+ */
+fun sessionStatusFromFailure(message: String?): AuthStatus? = when (message) {
+    DownloadErrorCode.AUTH_EXPIRED.message -> AuthStatus.EXPIRED
+    DownloadErrorCode.AUTH_INVALID.message -> AuthStatus.INVALID
+    else -> null
 }

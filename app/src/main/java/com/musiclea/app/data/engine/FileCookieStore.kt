@@ -55,15 +55,19 @@ class FileCookieStore internal constructor(
                 importedAtEpochMillis = null,
                 byteCount = 0L,
                 formatValid = null,
+                cookieCount = 0,
             )
         }
-        val valid = runCatching { parseJar(file.readText()) is JarParse.Valid }.getOrDefault(false)
+        // The jar is read once and told apart from the rest: the count comes from the same parse
+        // that decides whether the format is good, so the two answers cannot disagree.
+        val parsed = runCatching { parseJar(file.readText()) }.getOrDefault(JarParse.Invalid)
         return CookieStoreStatus(
             storeId = id,
             exists = true,
             importedAtEpochMillis = file.lastModified(),
             byteCount = file.length(),
-            formatValid = valid,
+            formatValid = parsed is JarParse.Valid,
+            cookieCount = (parsed as? JarParse.Valid)?.cookieCount ?: 0,
         )
     }
 

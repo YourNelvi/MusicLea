@@ -26,6 +26,8 @@ enum class CookieStoreId(val directoryName: String, val displayName: String) {
  *
  * [formatValid] is `null` when no jar exists. A syntactically valid jar only means the file can
  * be read by the engine; it does not mean the session inside is still alive.
+ *
+ * @property cookieCount how many cookies the jar holds, zero when there are none.
  */
 data class CookieStoreStatus(
     val storeId: CookieStoreId,
@@ -33,6 +35,7 @@ data class CookieStoreStatus(
     val importedAtEpochMillis: Long?,
     val byteCount: Long,
     val formatValid: Boolean?,
+    val cookieCount: Int,
 )
 
 /**

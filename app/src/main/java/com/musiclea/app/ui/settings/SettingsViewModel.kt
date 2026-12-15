@@ -7,12 +7,23 @@ import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.CookieImport
 import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.CookieStoreId
+import com.musiclea.app.domain.engine.CookieStoreStatus
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.EngineUpdate
 import com.musiclea.app.domain.engine.FolderLayout
 import com.musiclea.app.domain.engine.NamePattern
+import com.musiclea.app.domain.engine.cookieStoreIdFor
+import com.musiclea.app.domain.model.Download
+import com.musiclea.app.domain.model.DownloadState
+import com.musiclea.app.domain.repository.DownloadRepository
+import com.musiclea.app.domain.session.AuthMethod
+import com.musiclea.app.domain.session.AuthStatus
+import com.musiclea.app.domain.session.OAuthProviders
+import com.musiclea.app.domain.session.SessionState
+import com.musiclea.app.domain.session.sessionStateFor
+import com.musiclea.app.domain.session.sessionStatusFromFailure
 import com.musiclea.app.domain.settings.DownloadSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,11 +33,25 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** One service row: which store it is and how many cookies it holds. */
-data class CookieServiceUiState(
+/**
+ * One platform section: what the app knows about its session and what can be done with it.
+ *
+ * The status and the method are kept apart because they answer different questions: the method
+ * says how the platform would be reached, the status says how that method is doing. The labels
+ * are what the screen shows, so the rest of the app never has to know how they are worded.
+ */
+data class AccountUiState(
     val id: CookieStoreId,
     val label: String,
+    val status: AuthStatus,
+    val method: AuthMethod,
+    val statusLabel: String,
+    val methodLabel: String,
     val cookieCount: Int,
+    /** Whether there is a jar to replace, validate or delete. */
+    val hasJar: Boolean,
+    /** Whether the platform really offers an official account connection. */
+    val oauthSupported: Boolean,
 )
 
 data class SettingsUiState(
@@ -34,41 +59,48 @@ data class SettingsUiState(
     val isUpdating: Boolean = false,
     val message: String? = null,
     val downloadOptions: DownloadOptions = DownloadOptions(),
-    val cookieServices: List<CookieServiceUiState> = CookieStoreId.entries.map {
-        CookieServiceUiState(id = it, label = it.displayName, cookieCount = 0)
-    },
-    val cookieMessage: String? = null,
+    val accounts: List<AccountUiState> = defaultAccounts(),
+    val sessionMessage: String? = null,
 )
 
-/** The cookie facts, joined so the screen's state stays a single `combine`. */
-private data class CookieUi(val counts: Map<CookieStoreId, Int>, val message: String?)
+/** The cookie facts and the failed attempts, joined so the screen's state stays one `combine`. */
+private data class SessionUi(
+    val status: Map<CookieStoreId, CookieStoreStatus>,
+    val message: String?,
+    val downloads: List<Download>,
+)
 
 class SettingsViewModel(
     private val engine: DownloadEngine,
     private val settings: DownloadSettings,
     private val cookies: CookieStore,
+    private val repository: DownloadRepository,
 ) : ViewModel() {
 
     private val version = MutableStateFlow(engine.version())
     private val updating = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
-    private val cookieCounts = MutableStateFlow(initialCookieCounts())
-    private val cookieMessage = MutableStateFlow<String?>(null)
+    private val cookieStatus = MutableStateFlow(initialCookieStatus())
+    private val sessionMessage = MutableStateFlow<String?>(null)
 
-    private val cookieState = combine(cookieCounts, cookieMessage) { counts, message ->
-        CookieUi(counts = counts, message = message)
+    private val sessions = combine(
+        cookieStatus,
+        sessionMessage,
+        repository.observeDownloads(),
+    ) { status, note, downloads ->
+        SessionUi(status = status, message = note, downloads = downloads)
     }
 
     val uiState: StateFlow<SettingsUiState> =
-        combine(version, updating, message, settings.options, cookieState) {
-                version, updating, message, options, cookie ->
+        combine(version, updating, message, settings.options, sessions) {
+                version, updating, message, options, session ->
             SettingsUiState(
                 engineVersion = version,
                 isUpdating = updating,
                 message = message,
                 downloadOptions = options,
-                cookieServices = cookieServicesFrom(cookie.counts),
-                cookieMessage = cookie.message,
+                accounts = accountsFrom(session.status, session.downloads),
+                sessionMessage = session.message,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -76,24 +108,15 @@ class SettingsViewModel(
             initialValue = SettingsUiState(
                 engineVersion = version.value,
                 downloadOptions = settings.current(),
-                cookieServices = cookieServicesFrom(cookieCounts.value),
+                accounts = accountsFrom(cookieStatus.value, emptyList()),
             ),
         )
 
-    private fun initialCookieCounts(): Map<CookieStoreId, Int> =
-        CookieStoreId.entries.associateWith(cookies::count)
+    private fun initialCookieStatus(): Map<CookieStoreId, CookieStoreStatus> =
+        CookieStoreId.entries.associateWith(cookies::status)
 
-    private fun cookieServicesFrom(counts: Map<CookieStoreId, Int>): List<CookieServiceUiState> =
-        CookieStoreId.entries.map { id ->
-            CookieServiceUiState(
-                id = id,
-                label = id.displayName,
-                cookieCount = counts[id] ?: 0,
-            )
-        }
-
-    private fun refreshCookieCount(id: CookieStoreId) {
-        cookieCounts.update { it + (id to cookies.count(id)) }
+    private fun refreshCookieStatus(id: CookieStoreId) {
+        cookieStatus.update { it + (id to cookies.status(id)) }
     }
 
     fun onFormatChange(format: AudioFormat) {
@@ -148,7 +171,7 @@ class SettingsViewModel(
      * service's jar is replaced; the other services keep theirs.
      */
     fun onImportCookies(id: CookieStoreId, text: String?) {
-        cookieMessage.value = if (text == null) {
+        sessionMessage.value = if (text == null) {
             "The file could not be read"
         } else {
             when (val result = cookies.import(id, text)) {
@@ -158,14 +181,30 @@ class SettingsViewModel(
                 is CookieImport.Failed -> result.reason
             }
         }
-        refreshCookieCount(id)
+        refreshCookieStatus(id)
+    }
+
+    /**
+     * Reads the stored jar of [id] again and says whether the engine can use it.
+     *
+     * The check is about the file, not about the session inside it: a jar can parse perfectly and
+     * still hold a session the platform refuses. That is what the failed attempts are for.
+     */
+    fun onValidateCookies(id: CookieStoreId) {
+        val status = cookies.status(id)
+        refreshCookieStatus(id)
+        sessionMessage.value = when {
+            !status.exists -> "There are no cookies to validate"
+            status.formatValid == true -> "The cookies file is valid"
+            else -> "The cookies file cannot be read"
+        }
     }
 
     /** Forgets the stored jar of [id], so its next request goes back to being anonymous. */
     fun onClearCookies(id: CookieStoreId) {
-        cookies.clear(id)
-        refreshCookieCount(id)
-        cookieMessage.value = "Cookies removed"
+        val removed = cookies.clear(id)
+        refreshCookieStatus(id)
+        sessionMessage.value = if (removed) "Cookies removed" else "The cookies could not be removed"
     }
 
     /**
@@ -194,3 +233,73 @@ class SettingsViewModel(
         }
     }
 }
+
+/**
+ * Reads what every platform knows about its session.
+ *
+ * The jar says whether a session is there and whether it can be read. The failed attempts say
+ * whether the platform refused it: a failure that names an expired or invalid session belongs to
+ * the service its link belongs to, and it only counts while the jar is the same one that failed.
+ */
+private fun accountsFrom(
+    statuses: Map<CookieStoreId, CookieStoreStatus>,
+    downloads: List<Download>,
+): List<AccountUiState> = CookieStoreId.entries.map { id ->
+    val status = statuses[id] ?: emptyStatus(id)
+    val state = sessionStateFor(status)
+    val refused = refusedStatus(id, status, downloads)
+    val effective = if (refused == null) state else state.copy(status = refused)
+    AccountUiState(
+        id = id,
+        label = id.displayName,
+        status = effective.status,
+        method = effective.method,
+        statusLabel = statusLabel(effective),
+        methodLabel = effective.method.name,
+        cookieCount = status.cookieCount,
+        hasJar = status.exists,
+        oauthSupported = OAuthProviders.enabled.contains(id),
+    )
+}
+
+/** What a service without any jar looks like. */
+private fun emptyStatus(id: CookieStoreId): CookieStoreStatus = CookieStoreStatus(
+    storeId = id,
+    exists = false,
+    importedAtEpochMillis = null,
+    byteCount = 0L,
+    formatValid = null,
+    cookieCount = 0,
+)
+
+/**
+ * What the last failed attempt said about the session of one service.
+ *
+ * The attempt belongs to the service its link belongs to, and it only speaks for the jar that was
+ * there when it failed: a jar imported afterwards is a new session, and the old failure says
+ * nothing about it.
+ */
+private fun refusedStatus(
+    id: CookieStoreId,
+    status: CookieStoreStatus,
+    downloads: List<Download>,
+): AuthStatus? = downloads
+    .asSequence()
+    .filter { it.state == DownloadState.FAILED }
+    .filter { cookieStoreIdFor(it.sourceUrl) == id }
+    .filter { status.importedAtEpochMillis == null || it.createdAt >= status.importedAtEpochMillis }
+    .maxByOrNull { it.createdAt }
+    ?.let { sessionStatusFromFailure(it.errorMessage) }
+
+/** The sentence the screen shows for a session state. */
+private fun statusLabel(state: SessionState): String = when (state.status) {
+    AuthStatus.NOT_CONFIGURED -> "No session configured"
+    AuthStatus.CONNECTED ->
+        if (state.method == AuthMethod.OAUTH) "Account connected" else "Cookies imported"
+    AuthStatus.EXPIRED -> "Session may have expired"
+    AuthStatus.INVALID -> "Session not valid"
+    AuthStatus.UNSUPPORTED -> "Authentication not supported"
+}
+
+/** The platforms before anything was read, so the screen has a row for each one right away. */
+private fun defaultAccounts(): List<AccountUiState> = accountsFrom(emptyMap(), emptyList())

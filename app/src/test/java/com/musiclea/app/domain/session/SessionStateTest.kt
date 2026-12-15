@@ -5,6 +5,7 @@ import com.musiclea.app.domain.engine.CookieStoreStatus
 import com.musiclea.app.domain.engine.DownloadErrorCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -102,6 +103,41 @@ class SessionStateTest {
         )
     }
 
+    @Test
+    fun `a jar that holds no cookie is not a usable session`() {
+        val status = CookieStoreStatus(
+            storeId = CookieStoreId.YOUTUBE,
+            exists = true,
+            importedAtEpochMillis = 1L,
+            byteCount = 32L,
+            formatValid = true,
+            cookieCount = 0,
+        )
+
+        val state = sessionStateFor(status)
+
+        assertEquals(AuthStatus.INVALID, state.status)
+    }
+
+    @Test
+    fun `a failure that says the session expired says so`() {
+        assertEquals(
+            AuthStatus.EXPIRED,
+            sessionStatusFromFailure(DownloadErrorCode.AUTH_EXPIRED.message),
+        )
+        assertEquals(
+            AuthStatus.INVALID,
+            sessionStatusFromFailure(DownloadErrorCode.AUTH_INVALID.message),
+        )
+    }
+
+    @Test
+    fun `a failure that is not about the session says nothing`() {
+        assertNull(sessionStatusFromFailure(DownloadErrorCode.NETWORK_ERROR.message))
+        assertNull(sessionStatusFromFailure(DownloadErrorCode.AUTH_REQUIRED.message))
+        assertNull(sessionStatusFromFailure(null))
+    }
+
     private fun store(exists: Boolean, formatValid: Boolean?): CookieStoreStatus =
         CookieStoreStatus(
             storeId = CookieStoreId.YOUTUBE,
@@ -109,5 +145,6 @@ class SessionStateTest {
             importedAtEpochMillis = if (exists) 1L else null,
             byteCount = if (exists) 32L else 0L,
             formatValid = formatValid,
+            cookieCount = if (exists) 2 else 0,
         )
 }

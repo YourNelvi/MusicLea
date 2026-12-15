@@ -90,6 +90,7 @@ fun SettingsRoute(
         ),
         onUpdateEngine = viewModel::onUpdateEngine,
         onImportCookies = viewModel::onImportCookies,
+        onValidateCookies = viewModel::onValidateCookies,
         onClearCookies = viewModel::onClearCookies,
         updateState = updateState,
         onEnabledChange = updateViewModel::onEnabledChange,
@@ -113,6 +114,7 @@ fun SettingsScreen(
     downloadActions: DownloadSettingsActions = DownloadSettingsActions(),
     onUpdateEngine: () -> Unit,
     onImportCookies: (CookieStoreId, String?) -> Unit,
+    onValidateCookies: (CookieStoreId) -> Unit,
     onClearCookies: (CookieStoreId) -> Unit,
     updateState: UpdateUiState = UpdateUiState(),
     onEnabledChange: (Boolean) -> Unit = {},
@@ -183,29 +185,46 @@ fun SettingsScreen(
                 )
             }
 
-            TonalSection(title = "Cookies") {
+            TonalSection(title = "Accounts and sessions") {
+                val connectable = state.accounts.filter { it.oauthSupported }
                 Text(
                     text = "Some sources ask for a signed-in session before they answer. A " +
                         "cookies.txt file exported from your browser lets the engine read those " +
-                        "pages instead of stopping at an age or bot check. Each service keeps " +
-                        "its own jar, so a file imported here is never offered to another " +
-                        "service. The files stay on this device and are never uploaded anywhere.",
+                        "pages instead of stopping at an age or bot check. Each platform keeps " +
+                        "its own session, so a file imported here is never offered to another " +
+                        "platform, and deleting one leaves the others alone. The files stay on " +
+                        "this device and are never uploaded anywhere." +
+                        if (connectable.isEmpty()) {
+                            " Connecting an account is not offered: no platform publishes an " +
+                                "official way to authorize downloading media."
+                        } else {
+                            " You can connect an account for " +
+                                connectable.joinToString { it.label } + "."
+                        },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-                state.cookieServices.forEach { service ->
+                state.accounts.forEach { account ->
                     Column(modifier = Modifier.fillMaxWidth()) {
                         ListItem(
-                            headlineContent = { Text(service.label) },
+                            headlineContent = { Text(account.label) },
                             supportingContent = {
-                                Text(
-                                    if (service.cookieCount == 0) {
-                                        "No cookies imported"
-                                    } else {
-                                        "${service.cookieCount} cookies imported"
-                                    },
-                                )
+                                Column {
+                                    Text(account.statusLabel)
+                                    Text(
+                                        text = "Method: ${account.methodLabel}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (account.cookieCount > 0) {
+                                        Text(
+                                            text = "${account.cookieCount} cookies stored",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             },
                             colors = sectionItemColors(),
                         )
@@ -218,27 +237,30 @@ fun SettingsScreen(
                         ) {
                             TextButton(
                                 onClick = {
-                                    importTarget = service.id
+                                    importTarget = account.id
                                     cookiePicker.launch(arrayOf("*/*"))
                                 },
                             ) {
                                 Text(
-                                    if (service.cookieCount == 0) {
-                                        "Import cookies.txt"
-                                    } else {
+                                    if (account.hasJar) {
                                         "Replace cookies.txt"
+                                    } else {
+                                        "Import cookies.txt"
                                     },
                                 )
                             }
-                            if (service.cookieCount > 0) {
-                                TextButton(onClick = { onClearCookies(service.id) }) {
-                                    Text("Remove")
+                            if (account.hasJar) {
+                                TextButton(onClick = { onValidateCookies(account.id) }) {
+                                    Text("Validate format")
+                                }
+                                TextButton(onClick = { onClearCookies(account.id) }) {
+                                    Text("Delete cookies")
                                 }
                             }
                         }
                     }
                 }
-                state.cookieMessage?.let { message ->
+                state.sessionMessage?.let { message ->
                     Text(
                         text = message,
                         style = MaterialTheme.typography.bodySmall,
@@ -501,6 +523,7 @@ private fun SettingsScreenPreview() {
             state = SettingsUiState(engineVersion = "2026.11.17"),
             onUpdateEngine = {},
             onImportCookies = { _, _ -> },
+            onValidateCookies = {},
             onClearCookies = {},
             onBack = {},
         )

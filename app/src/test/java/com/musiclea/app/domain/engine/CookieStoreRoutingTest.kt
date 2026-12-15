@@ -100,6 +100,7 @@ class CookieStoreRoutingTest {
             importedAtEpochMillis = null,
             byteCount = 0,
             formatValid = null,
+            cookieCount = 0,
         )
 
         assertEquals(CookieStoreId.INSTAGRAM, status.storeId)

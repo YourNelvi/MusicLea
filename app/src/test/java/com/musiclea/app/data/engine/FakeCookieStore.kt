@@ -30,20 +30,29 @@ class FakeCookieStore : CookieStore {
     /** Files the engine would read for a service, when a test needs one. */
     val files = mutableMapOf<CookieStoreId, File>()
 
+    /** When set, every jar reads as a file the engine cannot parse. */
+    var formatValid: Boolean? = null
+
+    /** When the jar says it was imported, used to tell a fresh jar from an old failure. */
+    var importTime: Long = IMPORT_TIME
+
     private val stored = mutableMapOf<CookieStoreId, Int>()
 
     override fun file(id: CookieStoreId): File? = files[id]
 
     override fun count(id: CookieStoreId): Int = stored[id] ?: 0
 
-    override fun status(id: CookieStoreId): CookieStoreStatus =
-        CookieStoreStatus(
+    override fun status(id: CookieStoreId): CookieStoreStatus {
+        val count = count(id)
+        return CookieStoreStatus(
             storeId = id,
-            exists = count(id) > 0,
-            importedAtEpochMillis = null,
+            exists = count > 0,
+            importedAtEpochMillis = if (count > 0) importTime else null,
             byteCount = 0L,
-            formatValid = count(id) > 0,
+            formatValid = formatValid ?: (count > 0),
+            cookieCount = count,
         )
+    }
 
     override fun import(id: CookieStoreId, text: String?): CookieImport {
         importCount++
@@ -58,5 +67,10 @@ class FakeCookieStore : CookieStore {
         clearedIds += id
         stored[id] = 0
         return true
+    }
+
+    private companion object {
+        /** The moment every import claims to have happened. */
+        const val IMPORT_TIME = 1_000L
     }
 }
