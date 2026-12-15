@@ -53,7 +53,7 @@ Branch: `feat/download-options` (last code commit `608418d`; 34 ahead of origin)
 | T8 | S14 - retry once | inline | done (`0ddf818`) |
 | T9 | S16 - app self-update | inline | done (`061e6f5`, `bf8c024`, `497f1de`, `608418d`, `668abed`) - the check is off until the releases live somewhere public |
 | T10 | S15 - Settings screen sections | inline | done (`8baf9c5`) |
-| T11 | S1-S15 - device verification (announce before starting) | delegated | pending |
+| T11 | S1-S15 - device verification (announce before starting) | delegated | done (`2cfe1f1`) - 55 instrumented tests on M2101K6G |
 
 ## Log
 
@@ -137,3 +137,8 @@ The same verifier could not confirm the GitHub path: `YourNelvi/MusicLea` is pri
 - `668abed` fixes the first three: the check job is tracked, cancelled with the switch, and a cancelled check rethrows `CancellationException` instead of reporting a failure; `onDismiss`, `onCancelDownload` and the switch call `stopDownload()`, which cancels the job and deletes a Ready file; the download success path rechecks the notice before installing; the downloader disconnects with `invokeOnCompletion(onCancelling = true, invokeImmediately = true)` (opt-in to `InternalCoroutinesApi`). RED first (new tests did not compile), GREEN: 26 suites, 270 tests, 0 failures.
 - The fourth finding (`R3-private-release-target`) is the user's decision: "lo de los repositorios lo puedes dejar para despues". The targeted validator kept the lineage stopped because that critical finding is unmet; the three corrected findings and the regression check passed. A new review transaction needs the public release source decision.
 - Risk: none. The correction only touches the update notice's own coroutines and its tests.
+
+**L12 - 2026-12-15** - Device phase (T11) on the M2101K6G (c3228f2a): `:app:connectedDebugAndroidTest` ran 55 tests over 11 classes with 0 failures, including the two real downloads (Opus and M4A), `ReleaseParsingTest`, the publisher and the settings store.
+
+- Two failures showed up on the first run. `DatabaseMigrationTest` expected the `warning` column before `createdAt`, but version 3 to 4 appends it, so the upgrade path puts it last: fixed the expectation in `2cfe1f1` (test only). `GlassDockTest` failed once with `No compose hierarchies found` while the device was busy after the real downloads; it passed alone and in the full rerun.
+- Risk: none. Test expectation and device run, no source change.
