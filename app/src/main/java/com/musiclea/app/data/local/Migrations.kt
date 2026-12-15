@@ -51,3 +51,18 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
         db.execSQL("ALTER TABLE `downloads` ADD COLUMN `warning` TEXT")
     }
 }
+
+/**
+ * Version 5 records which kind of media every attempt produces.
+ *
+ * The column starts as audio, because every attempt made before this version downloaded sound:
+ * a row written years ago keeps meaning what it meant then, and the upgrade needs no rewrite.
+ * The default is part of the statement, so the migration cannot leave a row without a medium.
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE `downloads` ADD COLUMN `outputType` TEXT NOT NULL DEFAULT 'AUDIO'",
+        )
+    }
+}

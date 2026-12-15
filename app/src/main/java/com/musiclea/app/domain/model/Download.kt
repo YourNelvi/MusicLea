@@ -1,5 +1,7 @@
 package com.musiclea.app.domain.model
 
+import com.musiclea.app.domain.engine.OutputType
+
 /**
  * One download attempt, from the URL the user pasted to the file it produced.
  *
@@ -16,6 +18,8 @@ package com.musiclea.app.domain.model
  * @property errorMessage why the attempt failed, when it did.
  * @property warning what the app could not verify about a finished file, when something is
  *   missing from it. A finished download with a warning is still in the collection.
+ * @property outputType which kind of media this attempt produces. It decides the collection the
+ *   file lands in and the section of the queue the attempt belongs to.
  * @property createdAt wall clock time the attempt was created, in epoch milliseconds.
  */
 data class Download(
@@ -31,5 +35,6 @@ data class Download(
     val destinationUri: String?,
     val errorMessage: String?,
     val warning: String? = null,
+    val outputType: OutputType = OutputType.AUDIO,
     val createdAt: Long,
 )

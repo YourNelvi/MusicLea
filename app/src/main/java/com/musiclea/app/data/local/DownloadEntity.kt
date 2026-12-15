@@ -1,7 +1,9 @@
 package com.musiclea.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.model.DownloadState
 
 @Entity(tableName = "downloads")
@@ -19,5 +21,13 @@ data class DownloadEntity(
     val errorMessage: String?,
     /** What the app could not verify about a finished file, when something was missing. */
     val warning: String? = null,
+    /**
+     * Which kind of media this attempt produces.
+     *
+     * The column starts as audio: every attempt made before this column existed downloaded
+     * sound, and the default keeps those rows readable without a rewrite.
+     */
+    @ColumnInfo(defaultValue = "AUDIO")
+    val outputType: OutputType = OutputType.AUDIO,
     val createdAt: Long,
 )

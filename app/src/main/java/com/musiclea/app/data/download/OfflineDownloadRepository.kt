@@ -131,6 +131,7 @@ class OfflineDownloadRepository(
                 destinationUri = null,
                 errorMessage = null,
                 warning = null,
+                outputType = outputType,
                 createdAt = System.currentTimeMillis(),
             ),
         )
@@ -233,7 +234,8 @@ class OfflineDownloadRepository(
             downloadDao.delete(placeholderId)
             val now = System.currentTimeMillis()
             playlist.entries.map { entry ->
-                entry.toEntity(createdAt = now - entry.index).also { downloadDao.upsert(it) }
+                entry.toEntity(createdAt = now - entry.index, outputType = outputType)
+                    .also { downloadDao.upsert(it) }
             }
         }
         supervisorScope {
@@ -475,6 +477,7 @@ class OfflineDownloadRepository(
             title = resolved.title,
             artist = resolved.artist,
             state = DownloadState.COMPLETED,
+            outputType = options.outputType,
         )
         if (existing.isEmpty()) return true
 
@@ -547,7 +550,7 @@ internal fun isSupportedUrl(url: String): Boolean =
     url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
 
 /** The row a playlist entry starts life as, before its first byte is asked for. */
-private fun PlaylistEntry.toEntity(createdAt: Long): DownloadEntity = DownloadEntity(
+private fun PlaylistEntry.toEntity(createdAt: Long, outputType: OutputType): DownloadEntity = DownloadEntity(
     id = UUID.randomUUID().toString(),
     sourceUrl = url,
     sourceId = sourceId,
@@ -560,6 +563,7 @@ private fun PlaylistEntry.toEntity(createdAt: Long): DownloadEntity = DownloadEn
     destinationUri = null,
     errorMessage = null,
     warning = null,
+    outputType = outputType,
     createdAt = createdAt,
 )
 
@@ -590,6 +594,7 @@ private fun DownloadEntity.toDomain(): Download = Download(
     destinationUri = destinationUri,
     errorMessage = errorMessage,
     warning = warning,
+    outputType = outputType,
     createdAt = createdAt,
 )
 

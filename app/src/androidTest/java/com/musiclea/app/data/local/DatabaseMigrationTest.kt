@@ -100,6 +100,26 @@ class DatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `an installed version four gains the medium column with the audio mark`() {
+        writeVersionFourDatabase(MEDIUM_DATABASE)
+
+        val database = openLatest(MEDIUM_DATABASE)
+        try {
+            database.openHelper.writableDatabase
+                .query("SELECT outputType FROM downloads WHERE id = 'download-1'")
+                .use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    // Every attempt made before this version downloaded sound, so the row keeps
+                    // meaning what it meant then.
+                    assertEquals("AUDIO", cursor.getString(0))
+                }
+            assertEquals(CURRENT_VERSION, readVersion(database))
+        } finally {
+            database.close()
+        }
+    }
+
     private fun readVersion(database: MusicLeaDatabase): Int =
         database.openHelper.writableDatabase
             .query("PRAGMA user_version")
@@ -167,10 +187,33 @@ class DatabaseMigrationTest {
         }
     }
 
+    /** Leaves a database in the shape version 4 shipped, with one scanned track and one download. */
+    private fun writeVersionFourDatabase(name: String) {
+        val file = context.getDatabasePath(name)
+        file.parentFile?.mkdirs()
+        context.deleteDatabase(name)
+
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { database ->
+            database.execSQL(VERSION_THREE_TRACKS)
+            database.execSQL(VERSION_FOUR_DOWNLOADS)
+            database.execSQL(
+                "INSERT INTO tracks " +
+                    "(id, title, artist, album, durationMs, uri) " +
+                    "VALUES (7, 'Song', 'Artist', 'Album', 1000, 'content://track/7')",
+            )
+            database.execSQL(
+                "INSERT INTO downloads " +
+                    "(id, sourceUrl, title, state, bytesWritten, createdAt) " +
+                    "VALUES ('download-1', 'https://example.com/song', 'Song', 'COMPLETED', 5, 0)",
+            )
+            database.version = 4
+        }
+    }
+
     /** Opens the file the way the app does on launch, with every migration registered. */
     private fun openLatest(name: String): MusicLeaDatabase =
         Room.databaseBuilder(context, MusicLeaDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .allowMainThreadQueries()
             .build()
 
@@ -179,7 +222,8 @@ class DatabaseMigrationTest {
         const val ADDS_DATABASE = "migration-adds-test"
         const val ALBUM_DATABASE = "migration-album-test"
         const val WARNING_DATABASE = "migration-warning-test"
-        const val CURRENT_VERSION = 4
+        const val MEDIUM_DATABASE = "migration-medium-test"
+        const val CURRENT_VERSION = 5
 
         /** The version 1 schema exactly as Room created it. */
         const val VERSION_ONE_TRACKS =
@@ -203,6 +247,15 @@ class DatabaseMigrationTest {
                 "`id` INTEGER NOT NULL, `title` TEXT NOT NULL, `artist` TEXT NOT NULL, " +
                 "`album` TEXT, `durationMs` INTEGER NOT NULL, `uri` TEXT NOT NULL, " +
                 "`albumId` INTEGER, PRIMARY KEY(`id`))"
+
+        /** The version 4 downloads table, which gained `warning` at the end. */
+        const val VERSION_FOUR_DOWNLOADS =
+            "CREATE TABLE IF NOT EXISTS `downloads` (" +
+                "`id` TEXT NOT NULL, `sourceUrl` TEXT NOT NULL, `sourceId` TEXT, " +
+                "`title` TEXT NOT NULL, `artist` TEXT, `durationMs` INTEGER, " +
+                "`thumbnailUrl` TEXT, `state` TEXT NOT NULL, `bytesWritten` INTEGER NOT NULL, " +
+                "`destinationUri` TEXT, `errorMessage` TEXT, `createdAt` INTEGER NOT NULL, " +
+                "`warning` TEXT, PRIMARY KEY(`id`))"
 
         val EXPECTED_DOWNLOAD_COLUMNS = listOf(
             "id",

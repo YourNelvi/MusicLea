@@ -2,6 +2,7 @@ package com.musiclea.app.data.download
 
 import com.musiclea.app.data.local.DownloadDao
 import com.musiclea.app.data.local.DownloadEntity
+import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.model.DownloadState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
@@ -33,8 +34,10 @@ class FakeDownloadDao : DownloadDao() {
         title: String,
         artist: String?,
         state: DownloadState,
+        outputType: OutputType,
     ): List<DownloadEntity> = rows.values.filter { row ->
         row.state == state &&
+            row.outputType == outputType &&
             (row.sourceId == sourceId ||
                 (row.title == title && row.artist.orEmpty() == artist.orEmpty()))
     }

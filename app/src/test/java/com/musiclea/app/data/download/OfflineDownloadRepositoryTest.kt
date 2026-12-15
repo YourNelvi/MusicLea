@@ -790,6 +790,69 @@ class OfflineDownloadRepositoryTest {
         assertNull(dao.snapshot().single().warning)
     }
 
+    @Test
+    fun `a video download is recorded as a video`() = runTest {
+        val repository = repository()
+
+        repository.start("https://example.com/clip", null, OutputType.VIDEO, null)
+        advanceUntilIdle()
+
+        assertEquals(OutputType.VIDEO, dao.snapshot().single().outputType)
+        assertEquals(
+            OutputType.VIDEO,
+            repository.observeDownloads().first().single().outputType,
+        )
+    }
+
+    @Test
+    fun `an audio download is recorded as an audio`() = runTest {
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        assertEquals(OutputType.AUDIO, dao.snapshot().single().outputType)
+    }
+
+    @Test
+    fun `the video of a song is not a second copy of the song`() = runTest {
+        dao.upsert(
+            row("download-audio", DownloadState.COMPLETED).copy(
+                sourceId = "source-1",
+                title = "Song",
+                artist = "Artist",
+                outputType = OutputType.AUDIO,
+            ),
+        )
+        val repository = repository()
+
+        repository.start("https://example.com/clip", null, OutputType.VIDEO, null)
+        advanceUntilIdle()
+
+        // The audio of the song is already in the collection, but a video is a different file.
+        assertEquals(1, engine.downloadCount)
+        assertEquals(DownloadState.COMPLETED, dao.snapshot().last().state)
+    }
+
+    @Test
+    fun `the same video twice is a duplicate`() = runTest {
+        dao.upsert(
+            row("download-video", DownloadState.COMPLETED).copy(
+                sourceId = "source-1",
+                title = "Song",
+                artist = "Artist",
+                outputType = OutputType.VIDEO,
+            ),
+        )
+        val repository = repository()
+
+        repository.start("https://example.com/clip", null, OutputType.VIDEO, null)
+        advanceUntilIdle()
+
+        assertEquals(0, engine.downloadCount)
+        assertTrue(repository.observeDecisions().first().isNotEmpty())
+    }
+
     private fun row(
         id: String,
         state: DownloadState,
