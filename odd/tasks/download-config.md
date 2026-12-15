@@ -1,7 +1,7 @@
 # MusicLea — Download configuration (yt2 parity)
 
 Objective: bring the download pipeline to parity with the user's `yt2.bat` decisions, add the app-update system, and expose every control in Settings.
-Branch: `feat/download-options` (last code commit `608418d`; 34 ahead of origin) · Delivery: GitHub Releases only · Test runner: `.\gradlew.bat :app:testDebugUnitTest` · Build: `.\gradlew.bat :app:assembleDebug` · Instrumented: `.\gradlew.bat :app:connectedDebugAndroidTest`
+Branch: `feat/download-options` (last code commit `668abed`; 37 ahead of origin) · Delivery: GitHub Releases only · Test runner: `.\gradlew.bat :app:testDebugUnitTest` · Build: `.\gradlew.bat :app:assembleDebug` · Instrumented: `.\gradlew.bat :app:connectedDebugAndroidTest`
 
 ## Specs
 
