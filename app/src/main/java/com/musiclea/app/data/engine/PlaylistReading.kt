@@ -1,8 +1,8 @@
 package com.musiclea.app.data.engine
 
+import com.musiclea.app.domain.engine.EngineAuthOptions
 import com.musiclea.app.domain.engine.PlaylistEntry
 import com.musiclea.app.domain.engine.ResolvedPlaylist
-import java.io.File
 import java.net.URI
 
 /**
@@ -13,10 +13,10 @@ import java.net.URI
  * fields an entry needs. The fields are separated by a character a title cannot hold, so a title
  * with any punctuation still arrives whole.
  */
-internal fun playlistArguments(cookies: File?): List<Pair<String, String?>> = buildList {
+internal fun playlistArguments(auth: EngineAuthOptions): List<Pair<String, String?>> = buildList {
     add("--flat-playlist" to null)
     add("--print" to PLAYLIST_ENTRY_TEMPLATE)
-    cookies?.let { add("--cookies" to it.absolutePath) }
+    auth.cookieFile?.let { add("--cookies" to it.absolutePath) }
 }
 
 internal val PLAYLIST_ENTRY_TEMPLATE: String = listOf(

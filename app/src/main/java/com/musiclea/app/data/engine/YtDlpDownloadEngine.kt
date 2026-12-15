@@ -9,6 +9,7 @@ import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DownloadedFile
 import com.musiclea.app.domain.engine.EngineUpdate
+import com.musiclea.app.domain.engine.EngineAuthOptions
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
@@ -61,13 +62,13 @@ class YtDlpDownloadEngine(
     }
 
     private fun readTrack(url: String): ResolvedSource {
-        val cookieFile = cookieFileFor(url, cookies)
+        val auth = engineAuthFor(url, cookies)
         val request = YoutubeDLRequest(url)
-            .applyArguments(resolveArguments(cookieFile))
+            .applyArguments(resolveArguments(auth))
         val info = try {
             YoutubeDL.getInfo(request)
         } catch (error: Exception) {
-            throw engineFailure(error, cookieFile != null)
+            throw engineFailure(error, auth.hasSession)
         }
         return buildResolvedSource(
             id = info.id,
@@ -83,13 +84,13 @@ class YtDlpDownloadEngine(
     }
 
     private fun readPlaylist(url: String): ResolvedPlaylist {
-        val cookieFile = cookieFileFor(url, cookies)
+        val auth = engineAuthFor(url, cookies)
         val request = YoutubeDLRequest(url)
-            .applyArguments(playlistArguments(cookieFile))
+            .applyArguments(playlistArguments(auth))
         val response = try {
             YoutubeDL.execute(request)
         } catch (error: Exception) {
-            throw engineFailure(error, cookieFile != null)
+            throw engineFailure(error, auth.hasSession)
         }
         return buildResolvedPlaylist(response.out)
     }
@@ -107,9 +108,9 @@ class YtDlpDownloadEngine(
         }
         val plan = audioPlan(options)
         return withContext(Dispatchers.IO) {
-            val cookieFile = cookieFileFor(url, cookies)
+            val auth = engineAuthFor(url, cookies)
             val request = YoutubeDLRequest(url)
-                .applyArguments(downloadArguments(plan, options, destination, cookieFile))
+                .applyArguments(downloadArguments(plan, options, destination, auth))
                 .addCommands(titleCleanupCommands(options))
             val response = try {
                 YoutubeDL.execute(request, processId) { percent, _, _ ->
@@ -117,7 +118,7 @@ class YtDlpDownloadEngine(
                 }
             } catch (error: Exception) {
                 deleteLeftovers(destination)
-                throw engineFailure(error, cookieFile != null)
+                throw engineFailure(error, auth.hasSession)
             }
             val file = selectProducedFile(destination.listFiles())
                 ?: throw DownloadEngineException("The download finished without producing a file")
@@ -222,13 +223,22 @@ internal fun cookieFileFor(url: String, cookies: CookieStore): File? =
     cookieStoreIdFor(url)?.let(cookies::file)
 
 /**
+ * The session one request may use.
+ *
+ * The request carries the jar of its own service and nothing else, so an OAuth token has no way
+ * to reach the engine even if one is configured somewhere else in the app.
+ */
+internal fun engineAuthFor(url: String, cookies: CookieStore): EngineAuthOptions =
+    EngineAuthOptions(cookieFileFor(url, cookies))
+
+/**
  * The request that reads a source without producing a file.
  *
  * The preview is where a source that asks for a session answers differently, so the cookies are
  * read here too: without them the preview fails on exactly the links the download could handle.
  */
-internal fun resolveArguments(cookies: File?): List<Pair<String, String?>> = buildList {
-    addAll(commonArguments(cookies))
+internal fun resolveArguments(auth: EngineAuthOptions): List<Pair<String, String?>> = buildList {
+    addAll(commonArguments(auth))
 }
 
 /**
@@ -237,10 +247,10 @@ internal fun resolveArguments(cookies: File?): List<Pair<String, String?>> = bui
  * The playlists the app never asks for and the optional session are the same on both requests,
  * so they live in one place instead of two lists kept in step by hand.
  */
-private fun commonArguments(cookies: File?): List<Pair<String, String?>> = buildList {
+private fun commonArguments(auth: EngineAuthOptions): List<Pair<String, String?>> = buildList {
     add("--no-playlist" to null)
     // The jar turns an age check or a bot check into a request the source already trusts.
-    cookies?.let { add("--cookies" to it.absolutePath) }
+    auth.cookieFile?.let { add("--cookies" to it.absolutePath) }
 }
 
 /**
@@ -253,9 +263,9 @@ internal fun downloadArguments(
     plan: AudioPlan,
     options: DownloadOptions,
     destination: File,
-    cookies: File?,
+    auth: EngineAuthOptions,
 ): List<Pair<String, String?>> = buildList {
-    addAll(commonArguments(cookies))
+    addAll(commonArguments(auth))
     add("--format" to plan.formatSelector)
     // Every format is extracted, never trusted to the source: the selector's `best` fallback can
     // be a muxed video, and a video file must never reach the music collection. When the codec

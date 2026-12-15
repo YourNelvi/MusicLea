@@ -1,5 +1,6 @@
 package com.musiclea.app.data.engine
 
+import com.musiclea.app.domain.engine.EngineAuthOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -29,7 +30,7 @@ class PlaylistReadingTest {
 
     @Test
     fun `the listing asks for the fields an entry needs and never downloads`() {
-        val arguments = playlistArguments(cookies = null)
+        val arguments = playlistArguments(auth = EngineAuthOptions(null))
         val flags = arguments.map { it.first }
 
         assertTrue(flags.contains("--flat-playlist"))
@@ -42,7 +43,7 @@ class PlaylistReadingTest {
     fun `the listing reads the cookie file when there is one`() {
         val cookies = File("session.txt")
 
-        val arguments = playlistArguments(cookies)
+        val arguments = playlistArguments(EngineAuthOptions(cookies))
 
         assertEquals(cookies.absolutePath, arguments.first { it.first == "--cookies" }.second)
     }

@@ -18,6 +18,7 @@ Active development.
 - Scans the device media library through MediaStore and keeps it in sync.
 - Downloads a single audio stream, or every entry of a playlist, from a URL through an embedded yt-dlp runtime.
 - Keeps public downloads anonymous by default. Settings can import a Netscape `cookies.txt` per supported service (YouTube Music, YouTube, Facebook, TikTok, Instagram, Pinterest, X, Reddit and Vimeo); each jar stays in private storage and is passed only to its own service, never as a fallback for another.
+- Says when a link needs a session and which one is missing, without blocking the public path. OAuth is offered for no service: none of them publishes an official flow that authorizes downloading media, and the engine reads a cookie file only, so no token ever reaches it.
 - Picks the container (Opus or M4A) and the quality ceiling, and can list the streams a source offers before the download starts.
 - Embeds the cover, crops it to a square, and cleans the title and the catalog tags the source adds.
 - Asks before downloading a song that is already in the collection, and then offers to replace it or to keep both.

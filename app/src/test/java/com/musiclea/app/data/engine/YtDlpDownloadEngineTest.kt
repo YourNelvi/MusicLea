@@ -3,6 +3,7 @@ package com.musiclea.app.data.engine
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.EngineAuthOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -136,14 +137,14 @@ class YtDlpDownloadEngineTest {
     fun `the imported cookies are handed to the engine`() {
         val jar = File(System.getProperty("java.io.tmpdir"), "musiclea-jar-cookies.txt")
 
-        val arguments = downloadArguments(audioPlan(DownloadOptions()), DownloadOptions(), createTempDirectory(), jar)
+        val arguments = downloadArguments(audioPlan(DownloadOptions()), DownloadOptions(), createTempDirectory(), EngineAuthOptions(jar))
 
         assertEquals("--cookies" to jar.absolutePath, arguments.first { it.first == "--cookies" })
     }
 
     @Test
     fun `a request without cookies stays anonymous`() {
-        val arguments = downloadArguments(audioPlan(DownloadOptions()), DownloadOptions(), createTempDirectory(), null)
+        val arguments = downloadArguments(audioPlan(DownloadOptions()), DownloadOptions(), createTempDirectory(), EngineAuthOptions(null))
 
         assertFalse(arguments.any { it.first == "--cookies" })
     }
@@ -152,14 +153,14 @@ class YtDlpDownloadEngineTest {
     fun `the preview reads the cookies too`() {
         val jar = File(System.getProperty("java.io.tmpdir"), "musiclea-jar-cookies.txt")
 
-        val arguments = resolveArguments(jar)
+        val arguments = resolveArguments(EngineAuthOptions(jar))
 
         assertEquals("--cookies" to jar.absolutePath, arguments.first { it.first == "--cookies" })
     }
 
     @Test
     fun `the preview is anonymous without cookies`() {
-        assertFalse(resolveArguments(null).any { it.first == "--cookies" })
+        assertFalse(resolveArguments(EngineAuthOptions(null)).any { it.first == "--cookies" })
     }
 
     @Test
@@ -178,7 +179,7 @@ class YtDlpDownloadEngineTest {
 
     @Test
     fun `the cover is cropped to a square when it is embedded`() {
-        val arguments = downloadArguments(audioPlan(DownloadOptions()), DownloadOptions(), createTempDirectory(), null)
+        val arguments = downloadArguments(audioPlan(DownloadOptions()), DownloadOptions(), createTempDirectory(), EngineAuthOptions(null))
 
         assertTrue(
             arguments.any {
@@ -191,7 +192,7 @@ class YtDlpDownloadEngineTest {
     fun `the tags the source adds about its own page are cleared`() {
         val options = DownloadOptions()
 
-        val ppas = downloadArguments(audioPlan(options), options, createTempDirectory(), null)
+        val ppas = downloadArguments(audioPlan(options), options, createTempDirectory(), EngineAuthOptions(null))
             .filter { it.first == "--ppa" }
             .mapNotNull { it.second }
 
@@ -206,7 +207,7 @@ class YtDlpDownloadEngineTest {
     fun `the junk tags are kept when the setting is off`() {
         val options = DownloadOptions(cleanJunkTags = false)
 
-        val ppas = downloadArguments(audioPlan(options), options, createTempDirectory(), null)
+        val ppas = downloadArguments(audioPlan(options), options, createTempDirectory(), EngineAuthOptions(null))
             .filter { it.first == "--ppa" }
             .mapNotNull { it.second }
 
@@ -217,7 +218,7 @@ class YtDlpDownloadEngineTest {
     fun `the album and the date the source provides are never cleared`() {
         val options = DownloadOptions()
 
-        val cleared = downloadArguments(audioPlan(options), options, createTempDirectory(), null)
+        val cleared = downloadArguments(audioPlan(options), options, createTempDirectory(), EngineAuthOptions(null))
             .mapNotNull { it.second }
             .filter { it.contains("-metadata ") }
 
@@ -229,7 +230,7 @@ class YtDlpDownloadEngineTest {
     fun `the finished file keeps the source id as its name`() {
         val destination = createTempDirectory()
 
-        val output = downloadArguments(audioPlan(DownloadOptions()), DownloadOptions(), destination, null)
+        val output = downloadArguments(audioPlan(DownloadOptions()), DownloadOptions(), destination, EngineAuthOptions(null))
             .first { it.first == "--output" }
             .second
             .orEmpty()
