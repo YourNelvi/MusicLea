@@ -6,6 +6,7 @@ import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.CookieImport
 import com.musiclea.app.domain.engine.CookieStore
+import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
@@ -18,19 +19,29 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** One service row: which store it is and how many cookies it holds. */
+data class CookieServiceUiState(
+    val id: CookieStoreId,
+    val label: String,
+    val cookieCount: Int,
+)
 
 data class SettingsUiState(
     val engineVersion: String? = null,
     val isUpdating: Boolean = false,
     val message: String? = null,
     val downloadOptions: DownloadOptions = DownloadOptions(),
-    val cookiesCount: Int = 0,
+    val cookieServices: List<CookieServiceUiState> = CookieStoreId.entries.map {
+        CookieServiceUiState(id = it, label = it.displayName, cookieCount = 0)
+    },
     val cookieMessage: String? = null,
 )
 
-/** The two cookie facts, joined so the screen's state stays a single `combine`. */
-private data class CookieUi(val count: Int, val message: String?)
+/** The cookie facts, joined so the screen's state stays a single `combine`. */
+private data class CookieUi(val counts: Map<CookieStoreId, Int>, val message: String?)
 
 class SettingsViewModel(
     private val engine: DownloadEngine,
@@ -41,11 +52,11 @@ class SettingsViewModel(
     private val version = MutableStateFlow(engine.version())
     private val updating = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
-    private val cookieCount = MutableStateFlow(cookies.count())
+    private val cookieCounts = MutableStateFlow(initialCookieCounts())
     private val cookieMessage = MutableStateFlow<String?>(null)
 
-    private val cookieState = combine(cookieCount, cookieMessage) { count, message ->
-        CookieUi(count = count, message = message)
+    private val cookieState = combine(cookieCounts, cookieMessage) { counts, message ->
+        CookieUi(counts = counts, message = message)
     }
 
     val uiState: StateFlow<SettingsUiState> =
@@ -56,7 +67,7 @@ class SettingsViewModel(
                 isUpdating = updating,
                 message = message,
                 downloadOptions = options,
-                cookiesCount = cookie.count,
+                cookieServices = cookieServicesFrom(cookie.counts),
                 cookieMessage = cookie.message,
             )
         }.stateIn(
@@ -65,9 +76,25 @@ class SettingsViewModel(
             initialValue = SettingsUiState(
                 engineVersion = version.value,
                 downloadOptions = settings.current(),
-                cookiesCount = cookies.count(),
+                cookieServices = cookieServicesFrom(cookieCounts.value),
             ),
         )
+
+    private fun initialCookieCounts(): Map<CookieStoreId, Int> =
+        CookieStoreId.entries.associateWith(cookies::count)
+
+    private fun cookieServicesFrom(counts: Map<CookieStoreId, Int>): List<CookieServiceUiState> =
+        CookieStoreId.entries.map { id ->
+            CookieServiceUiState(
+                id = id,
+                label = id.displayName,
+                cookieCount = counts[id] ?: 0,
+            )
+        }
+
+    private fun refreshCookieCount(id: CookieStoreId) {
+        cookieCounts.update { it + (id to cookies.count(id)) }
+    }
 
     fun onFormatChange(format: AudioFormat) {
         settings.setFormat(format)
@@ -114,29 +141,30 @@ class SettingsViewModel(
     }
 
     /**
-     * Stores the cookie jar the user picked.
+     * Stores the cookie jar the user picked for [id].
      *
      * A null text means the picker could not read the file, or the file is larger than any jar
-     * could be. The screen says so instead of appearing to ignore the tap.
+     * could be. The screen says so instead of appearing to ignore the tap. Only the selected
+     * service's jar is replaced; the other services keep theirs.
      */
-    fun onImportCookies(text: String?) {
+    fun onImportCookies(id: CookieStoreId, text: String?) {
         cookieMessage.value = if (text == null) {
             "The file could not be read"
         } else {
-            when (val result = cookies.import(text)) {
+            when (val result = cookies.import(id, text)) {
                 is CookieImport.Imported -> "${result.count} cookies imported"
                 CookieImport.NotNetscape -> "That file is not a Netscape cookies.txt"
                 CookieImport.Empty -> "The file held no cookies"
                 is CookieImport.Failed -> result.reason
             }
         }
-        cookieCount.value = cookies.count()
+        refreshCookieCount(id)
     }
 
-    /** Forgets the stored jar, so the next request goes back to being anonymous. */
-    fun onClearCookies() {
-        cookies.clear()
-        cookieCount.value = cookies.count()
+    /** Forgets the stored jar of [id], so its next request goes back to being anonymous. */
+    fun onClearCookies(id: CookieStoreId) {
+        cookies.clear(id)
+        refreshCookieCount(id)
         cookieMessage.value = "Cookies removed"
     }
 

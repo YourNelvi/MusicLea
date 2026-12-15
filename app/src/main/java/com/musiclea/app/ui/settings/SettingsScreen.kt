@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.R
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.update.UpdateCheckInterval
 import com.musiclea.app.ui.components.DownloadSettingsActions
 import com.musiclea.app.ui.components.DownloadSettingsPanel
@@ -110,8 +111,8 @@ fun SettingsScreen(
     state: SettingsUiState,
     downloadActions: DownloadSettingsActions = DownloadSettingsActions(),
     onUpdateEngine: () -> Unit,
-    onImportCookies: (String?) -> Unit,
-    onClearCookies: () -> Unit,
+    onImportCookies: (CookieStoreId, String?) -> Unit,
+    onClearCookies: (CookieStoreId) -> Unit,
     updateState: UpdateUiState = UpdateUiState(),
     onEnabledChange: (Boolean) -> Unit = {},
     onIntervalChange: (UpdateCheckInterval) -> Unit = {},
@@ -122,6 +123,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var openLicense by remember { mutableStateOf<LicenseEntry?>(null) }
+    var importTarget by remember { mutableStateOf<CookieStoreId?>(null) }
 
     // A jar is a few hundred kilobytes in the user's own export. The read is bounded so a file
     // picked by mistake cannot make the process hold all of it, and the whole import — read plus
@@ -129,13 +131,15 @@ fun SettingsScreen(
     val cookiePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        val target = importTarget
+        importTarget = null
+        if (uri == null || target == null) return@rememberLauncherForActivityResult
         scope.launch {
             withContext(Dispatchers.IO) {
                 val text = runCatching {
                     context.contentResolver.openInputStream(uri)?.use { it.readJarText() }
                 }.getOrNull()
-                onImportCookies(text)
+                onImportCookies(target, text)
             }
         }
     }
@@ -179,44 +183,60 @@ fun SettingsScreen(
             }
 
             TonalSection(title = "Cookies") {
-                ListItem(
-                    headlineContent = { Text("Access") },
-                    supportingContent = {
-                        Text(
-                            if (state.cookiesCount == 0) {
-                                "No cookies imported"
-                            } else {
-                                "${state.cookiesCount} cookies imported"
-                            },
-                        )
-                    },
-                    colors = sectionItemColors(),
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    TextButton(onClick = { cookiePicker.launch(arrayOf("*/*")) }) {
-                        Text("Import cookies.txt")
-                    }
-                    if (state.cookiesCount > 0) {
-                        TextButton(onClick = onClearCookies) {
-                            Text("Remove")
-                        }
-                    }
-                }
                 Text(
                     text = "Some sources ask for a signed-in session before they answer. A " +
                         "cookies.txt file exported from your browser lets the engine read those " +
-                        "pages instead of stopping at an age or bot check. The file stays on " +
-                        "this device and is never uploaded anywhere.",
+                        "pages instead of stopping at an age or bot check. Each service keeps " +
+                        "its own jar, so a file imported here is never offered to another " +
+                        "service. The files stay on this device and are never uploaded anywhere.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
+                state.cookieServices.forEach { service ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ListItem(
+                            headlineContent = { Text(service.label) },
+                            supportingContent = {
+                                Text(
+                                    if (service.cookieCount == 0) {
+                                        "No cookies imported"
+                                    } else {
+                                        "${service.cookieCount} cookies imported"
+                                    },
+                                )
+                            },
+                            colors = sectionItemColors(),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    importTarget = service.id
+                                    cookiePicker.launch(arrayOf("*/*"))
+                                },
+                            ) {
+                                Text(
+                                    if (service.cookieCount == 0) {
+                                        "Import cookies.txt"
+                                    } else {
+                                        "Replace cookies.txt"
+                                    },
+                                )
+                            }
+                            if (service.cookieCount > 0) {
+                                TextButton(onClick = { onClearCookies(service.id) }) {
+                                    Text("Remove")
+                                }
+                            }
+                        }
+                    }
+                }
                 state.cookieMessage?.let { message ->
                     Text(
                         text = message,
@@ -479,7 +499,7 @@ private fun SettingsScreenPreview() {
         SettingsScreen(
             state = SettingsUiState(engineVersion = "2026.11.17"),
             onUpdateEngine = {},
-            onImportCookies = {},
+            onImportCookies = { _, _ -> },
             onClearCookies = {},
             onBack = {},
         )

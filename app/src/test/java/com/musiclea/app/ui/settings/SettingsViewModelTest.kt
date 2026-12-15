@@ -5,6 +5,7 @@ import com.musiclea.app.data.engine.FakeCookieStore
 import com.musiclea.app.data.settings.FakeDownloadSettings
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.CookieImport
+import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.EngineUpdate
 import com.musiclea.app.domain.engine.FolderLayout
@@ -159,17 +160,19 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `an imported jar reports how many cookies it holds`() = runTest {        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+    fun `an imported jar reports how many cookies it holds`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         cookies.importResult = CookieImport.Imported(42)
         val viewModel = SettingsViewModel(engine, settings, cookies)
         val states = observe(viewModel)
 
-        viewModel.onImportCookies("jar")
+        viewModel.onImportCookies(CookieStoreId.INSTAGRAM, "jar")
         advanceUntilIdle()
 
-        assertEquals(42, states.last().cookiesCount)
+        assertEquals(42, states.last().cookieCount(CookieStoreId.INSTAGRAM))
         assertEquals("42 cookies imported", states.last().cookieMessage)
         assertEquals(1, cookies.importCount)
+        assertEquals(CookieStoreId.INSTAGRAM, cookies.lastImportId)
     }
 
     @Test
@@ -179,10 +182,10 @@ class SettingsViewModelTest {
         val viewModel = SettingsViewModel(engine, settings, cookies)
         val states = observe(viewModel)
 
-        viewModel.onImportCookies("nothing")
+        viewModel.onImportCookies(CookieStoreId.TIKTOK, "nothing")
         advanceUntilIdle()
 
-        assertEquals(0, states.last().cookiesCount)
+        assertEquals(0, states.last().cookieCount(CookieStoreId.TIKTOK))
         assertEquals("That file is not a Netscape cookies.txt", states.last().cookieMessage)
     }
 
@@ -192,10 +195,10 @@ class SettingsViewModelTest {
         val viewModel = SettingsViewModel(engine, settings, cookies)
         val states = observe(viewModel)
 
-        viewModel.onImportCookies(null)
+        viewModel.onImportCookies(CookieStoreId.FACEBOOK, null)
         advanceUntilIdle()
 
-        assertEquals(0, states.last().cookiesCount)
+        assertEquals(0, states.last().cookieCount(CookieStoreId.FACEBOOK))
         assertEquals("The file could not be read", states.last().cookieMessage)
         assertEquals(0, cookies.importCount)
     }
@@ -207,10 +210,10 @@ class SettingsViewModelTest {
         val viewModel = SettingsViewModel(engine, settings, cookies)
         val states = observe(viewModel)
 
-        viewModel.onImportCookies("jar")
+        viewModel.onImportCookies(CookieStoreId.REDDIT, "jar")
         advanceUntilIdle()
 
-        assertEquals(0, states.last().cookiesCount)
+        assertEquals(0, states.last().cookieCount(CookieStoreId.REDDIT))
         assertEquals("The cookies could not be stored", states.last().cookieMessage)
     }
 
@@ -220,16 +223,55 @@ class SettingsViewModelTest {
         cookies.importResult = CookieImport.Imported(7)
         val viewModel = SettingsViewModel(engine, settings, cookies)
         val states = observe(viewModel)
-        viewModel.onImportCookies("jar")
+        viewModel.onImportCookies(CookieStoreId.INSTAGRAM, "jar")
         advanceUntilIdle()
 
-        viewModel.onClearCookies()
+        viewModel.onClearCookies(CookieStoreId.INSTAGRAM)
         advanceUntilIdle()
 
-        assertEquals(0, states.last().cookiesCount)
+        assertEquals(0, states.last().cookieCount(CookieStoreId.INSTAGRAM))
         assertEquals("Cookies removed", states.last().cookieMessage)
         assertEquals(1, cookies.clearCount)
+        assertEquals(listOf(CookieStoreId.INSTAGRAM), cookies.clearedIds)
     }
+
+    @Test
+    fun `importing for one service leaves the others alone`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = SettingsViewModel(engine, settings, cookies)
+        val states = observe(viewModel)
+
+        cookies.importResult = CookieImport.Imported(5)
+        viewModel.onImportCookies(CookieStoreId.INSTAGRAM, "jar")
+        cookies.importResult = CookieImport.Imported(3)
+        viewModel.onImportCookies(CookieStoreId.TIKTOK, "jar")
+        advanceUntilIdle()
+
+        assertEquals(5, states.last().cookieCount(CookieStoreId.INSTAGRAM))
+        assertEquals(3, states.last().cookieCount(CookieStoreId.TIKTOK))
+        assertEquals(0, states.last().cookieCount(CookieStoreId.FACEBOOK))
+
+        viewModel.onClearCookies(CookieStoreId.INSTAGRAM)
+        advanceUntilIdle()
+
+        assertEquals(0, states.last().cookieCount(CookieStoreId.INSTAGRAM))
+        assertEquals(3, states.last().cookieCount(CookieStoreId.TIKTOK))
+        assertEquals(listOf(CookieStoreId.INSTAGRAM), cookies.clearedIds)
+    }
+
+    @Test
+    fun `the status lists every service with its display name`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = SettingsViewModel(engine, settings, cookies)
+
+        assertEquals(
+            CookieStoreId.entries.map { it.displayName },
+            viewModel.uiState.value.cookieServices.map { it.label },
+        )
+    }
+
+    private fun SettingsUiState.cookieCount(id: CookieStoreId): Int =
+        cookieServices.first { it.id == id }.cookieCount
 
     /**
      * Watches the state of the screen while the action runs.

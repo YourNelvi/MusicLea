@@ -3,6 +3,7 @@ package com.musiclea.app.data.engine
 import android.content.Context
 import com.musiclea.app.domain.engine.AudioStream
 import com.musiclea.app.domain.engine.CookieStore
+import com.musiclea.app.domain.engine.cookieStoreIdFor
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
@@ -61,7 +62,7 @@ class YtDlpDownloadEngine(
 
     private fun readTrack(url: String): ResolvedSource {
         val request = YoutubeDLRequest(url)
-            .applyArguments(resolveArguments(cookies.file()))
+            .applyArguments(resolveArguments(cookieFileFor(url, cookies)))
         val info = try {
             YoutubeDL.getInfo(request)
         } catch (error: Exception) {
@@ -82,7 +83,7 @@ class YtDlpDownloadEngine(
 
     private fun readPlaylist(url: String): ResolvedPlaylist {
         val request = YoutubeDLRequest(url)
-            .applyArguments(playlistArguments(cookies.file()))
+            .applyArguments(playlistArguments(cookieFileFor(url, cookies)))
         val response = try {
             YoutubeDL.execute(request)
         } catch (error: Exception) {
@@ -105,7 +106,7 @@ class YtDlpDownloadEngine(
         val plan = audioPlan(options)
         return withContext(Dispatchers.IO) {
             val request = YoutubeDLRequest(url)
-                .applyArguments(downloadArguments(plan, options, destination, cookies.file()))
+                .applyArguments(downloadArguments(plan, options, destination, cookieFileFor(url, cookies)))
                 .addCommands(titleCleanupCommands(options))
             val response = try {
                 YoutubeDL.execute(request, processId) { percent, _, _ ->
@@ -207,6 +208,15 @@ private fun YoutubeDLRequest.applyArguments(
         if (value == null) addOption(name) else addOption(name, value)
     }
 }
+
+/**
+ * The only cookie file a link may use: the jar of the service the link belongs to.
+ *
+ * A link without a known service, or a service without an imported jar, stays anonymous. It
+ * never borrows another platform's cookies.
+ */
+internal fun cookieFileFor(url: String, cookies: CookieStore): File? =
+    cookieStoreIdFor(url)?.let(cookies::file)
 
 /**
  * The request that reads a source without producing a file.

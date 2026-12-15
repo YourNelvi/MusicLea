@@ -9,22 +9,30 @@ import java.io.File
  * from a browser turns that request into one the source already trusts, so the same link that
  * failed now downloads.
  *
- * The jar is a credential: it is kept in the app's private storage, it is never bundled with the
- * app, and only the engine on this device reads it.
+ * Every service owns its own jar. The jar is a credential: it is kept in the app's private
+ * storage, it is never bundled with the app, and only the engine on this device reads it.
  */
 interface CookieStore {
 
-    /** The file the engine has to read, or null when the user never imported any cookies. */
-    fun file(): File?
+    /**
+     * The file the engine has to read for [id], or null when that service has no usable jar.
+     *
+     * A service without a jar never falls back to another service's cookies: the request stays
+     * anonymous instead.
+     */
+    fun file(id: CookieStoreId): File?
 
-    /** How many cookies the stored file holds, zero when there are none. */
-    fun count(): Int
+    /** How many cookies the stored file for [id] holds, zero when there are none. */
+    fun count(id: CookieStoreId): Int
 
-    /** Replaces whatever is stored with [text], telling what happened to it. */
-    fun import(text: String?): CookieImport
+    /** What the store currently holds for [id], including whether the jar parses. */
+    fun status(id: CookieStoreId): CookieStoreStatus
 
-    /** Forgets the stored cookies. */
-    fun clear()
+    /** Replaces whatever [id] holds with [text], telling what happened to it. */
+    fun import(id: CookieStoreId, text: String?): CookieImport
+
+    /** Forgets the stored cookies of [id] only. Returns whether no jar remains. */
+    fun clear(id: CookieStoreId): Boolean
 }
 
 /** What an import attempt did with the text it was given. */

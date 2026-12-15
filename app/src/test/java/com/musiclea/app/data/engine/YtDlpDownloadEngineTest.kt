@@ -1,6 +1,7 @@
 package com.musiclea.app.data.engine
 
 import com.musiclea.app.domain.engine.AudioFormat
+import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.DownloadOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -159,6 +160,20 @@ class YtDlpDownloadEngineTest {
     @Test
     fun `the preview is anonymous without cookies`() {
         assertFalse(resolveArguments(null).any { it.first == "--cookies" })
+    }
+
+    @Test
+    fun `a link receives only its own service jar`() {
+        val store = FakeCookieStore()
+        val youtube = File(System.getProperty("java.io.tmpdir"), "musiclea-youtube.jar")
+        val music = File(System.getProperty("java.io.tmpdir"), "musiclea-ytmusic.jar")
+        store.files[CookieStoreId.YOUTUBE] = youtube
+        store.files[CookieStoreId.YOUTUBE_MUSIC] = music
+
+        assertEquals(music, cookieFileFor("https://music.youtube.com/watch?v=1", store))
+        assertEquals(youtube, cookieFileFor("https://www.youtube.com/watch?v=1", store))
+        assertNull(cookieFileFor("https://www.tiktok.com/@someone/video/1", store))
+        assertNull(cookieFileFor("https://example.com/video", store))
     }
 
     @Test

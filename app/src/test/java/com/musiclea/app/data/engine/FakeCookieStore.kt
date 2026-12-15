@@ -2,6 +2,8 @@ package com.musiclea.app.data.engine
 
 import com.musiclea.app.domain.engine.CookieImport
 import com.musiclea.app.domain.engine.CookieStore
+import com.musiclea.app.domain.engine.CookieStoreId
+import com.musiclea.app.domain.engine.CookieStoreStatus
 import java.io.File
 
 /**
@@ -17,23 +19,44 @@ class FakeCookieStore : CookieStore {
 
     var importCount = 0
 
+    /** The service the last import was aimed at. */
+    var lastImportId: CookieStoreId? = null
+
     var clearCount = 0
 
-    private var stored = 0
+    /** The services cleared so far, in call order. */
+    val clearedIds = mutableListOf<CookieStoreId>()
 
-    override fun file(): File? = null
+    /** Files the engine would read for a service, when a test needs one. */
+    val files = mutableMapOf<CookieStoreId, File>()
 
-    override fun count(): Int = stored
+    private val stored = mutableMapOf<CookieStoreId, Int>()
 
-    override fun import(text: String?): CookieImport {
+    override fun file(id: CookieStoreId): File? = files[id]
+
+    override fun count(id: CookieStoreId): Int = stored[id] ?: 0
+
+    override fun status(id: CookieStoreId): CookieStoreStatus =
+        CookieStoreStatus(
+            storeId = id,
+            exists = count(id) > 0,
+            importedAtEpochMillis = null,
+            byteCount = 0L,
+            formatValid = count(id) > 0,
+        )
+
+    override fun import(id: CookieStoreId, text: String?): CookieImport {
         importCount++
+        lastImportId = id
         val result = importResult ?: CookieImport.Empty
-        if (result is CookieImport.Imported) stored = result.count
+        if (result is CookieImport.Imported) stored[id] = result.count
         return result
     }
 
-    override fun clear() {
+    override fun clear(id: CookieStoreId): Boolean {
         clearCount++
-        stored = 0
+        clearedIds += id
+        stored[id] = 0
+        return true
     }
 }
