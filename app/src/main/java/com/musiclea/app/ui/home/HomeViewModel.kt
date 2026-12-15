@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.model.Download
@@ -27,6 +28,8 @@ data class HomeUiState(
     val current: Download? = null,
     val progress: Float = 0f,
     val rejection: String? = null,
+    /** What the screen says when the link needs a session the user has not configured yet. */
+    val sessionNotice: String? = null,
     val options: DownloadOptions = DownloadOptions(),
     val preview: ResolvedLink? = null,
     val previewReading: Boolean = false,
@@ -51,6 +54,7 @@ class HomeViewModel(
 
     private val url = MutableStateFlow("")
     private val rejection = MutableStateFlow<String?>(null)
+    private val sessionNotice = MutableStateFlow<String?>(null)
     private val preview = MutableStateFlow<ResolvedLink?>(null)
     private val previewReading = MutableStateFlow(false)
     private val chosenStreamId = MutableStateFlow<String?>(null)
@@ -61,6 +65,13 @@ class HomeViewModel(
         combine(repository.observeDecisions(), duplicateStep) { waiting, step ->
             Pair(waiting.firstOrNull(), step)
         }
+
+    /**
+     * The two things the screen says about the link: why it was refused, and what the content
+     * needs from the user.
+     */
+    private val notices =
+        combine(rejection, sessionNotice) { rejected, session -> Notices(rejected, session) }
 
     /** The read the current link asked for, cancelled when the link changes under it. */
     private var previewJob: Job? = null
@@ -75,17 +86,18 @@ class HomeViewModel(
 
     private val screen = combine(
         url,
-        rejection,
+        notices,
         repository.observeDownloads(),
         repository.observeProgress(),
         settings.options,
-    ) { url, rejection, downloads, progress, options ->
+    ) { url, notices, downloads, progress, options ->
         val current = downloads.firstOrNull()
         HomeUiState(
             url = url,
             current = current,
             progress = current?.let { progress[it.id] } ?: 0f,
-            rejection = rejection,
+            rejection = notices.rejection,
+            sessionNotice = notices.session,
             options = options,
         )
     }
@@ -114,6 +126,9 @@ class HomeViewModel(
     fun onUrlChange(value: String) {
         url.value = value
         rejection.value = null
+        // The notice belongs to the link it was read from: a new link starts with nothing said
+        // about it until the read answers.
+        sessionNotice.value = null
         // The card belongs to the link it was read from. Dropping it here means a title from the
         // previous link is never shown under a new one while the new read is still in flight.
         preview.value = null
@@ -137,18 +152,29 @@ class HomeViewModel(
             }
             try {
                 // A link the engine cannot read is not an error worth showing: the button under it
-                // already refuses to start the download and says why. Cancellation is not a
-                // failure, though, so it must travel instead of being swallowed as a failed read.
+                // already refuses to start the download and says why. A link that needs a session
+                // is the exception, because the user can answer it by importing a jar for that
+                // service, and the app stays usable either way. Cancellation is not a failure,
+                // though, so it must travel instead of being swallowed as a failed read.
                 val resolved = try {
                     repository.preview(value)
                 } catch (cancellation: CancellationException) {
                     throw cancellation
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    val notice = (error as? DownloadEngineException)
+                        ?.takeIf { it.code?.needsSession == true }
+                        ?.message
+                    if (generation == previewGeneration) sessionNotice.value = notice
                     null
                 }
                 // An abandoned read answers late, after the link changed under it; its track
                 // belongs to the old link and must not be shown under the new one.
-                if (generation == previewGeneration) preview.value = resolved
+                if (generation == previewGeneration) {
+                    preview.value = resolved
+                    // A read that worked says nothing about sessions, so the notice it replaced
+                    // goes away with it.
+                    if (resolved != null) sessionNotice.value = null
+                }
             } finally {
                 hint.cancel()
                 // Only the read that still owns the line may hide it; an abandoned one answers
@@ -218,6 +244,12 @@ class HomeViewModel(
         uiState.value.current?.let { repository.cancel(it.id) }
     }
 }
+
+/** The two messages the screen carries about the link the user pasted. */
+private data class Notices(
+    val rejection: String?,
+    val session: String?,
+)
 
 /**
  * How long the field waits before asking the source what the link points at.

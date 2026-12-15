@@ -61,12 +61,13 @@ class YtDlpDownloadEngine(
     }
 
     private fun readTrack(url: String): ResolvedSource {
+        val cookieFile = cookieFileFor(url, cookies)
         val request = YoutubeDLRequest(url)
-            .applyArguments(resolveArguments(cookieFileFor(url, cookies)))
+            .applyArguments(resolveArguments(cookieFile))
         val info = try {
             YoutubeDL.getInfo(request)
         } catch (error: Exception) {
-            throw DownloadEngineException(describe(error), error)
+            throw engineFailure(error, cookieFile != null)
         }
         return buildResolvedSource(
             id = info.id,
@@ -82,12 +83,13 @@ class YtDlpDownloadEngine(
     }
 
     private fun readPlaylist(url: String): ResolvedPlaylist {
+        val cookieFile = cookieFileFor(url, cookies)
         val request = YoutubeDLRequest(url)
-            .applyArguments(playlistArguments(cookieFileFor(url, cookies)))
+            .applyArguments(playlistArguments(cookieFile))
         val response = try {
             YoutubeDL.execute(request)
         } catch (error: Exception) {
-            throw DownloadEngineException(describe(error), error)
+            throw engineFailure(error, cookieFile != null)
         }
         return buildResolvedPlaylist(response.out)
     }
@@ -105,8 +107,9 @@ class YtDlpDownloadEngine(
         }
         val plan = audioPlan(options)
         return withContext(Dispatchers.IO) {
+            val cookieFile = cookieFileFor(url, cookies)
             val request = YoutubeDLRequest(url)
-                .applyArguments(downloadArguments(plan, options, destination, cookieFileFor(url, cookies)))
+                .applyArguments(downloadArguments(plan, options, destination, cookieFile))
                 .addCommands(titleCleanupCommands(options))
             val response = try {
                 YoutubeDL.execute(request, processId) { percent, _, _ ->
@@ -114,7 +117,7 @@ class YtDlpDownloadEngine(
                 }
             } catch (error: Exception) {
                 deleteLeftovers(destination)
-                throw DownloadEngineException(describe(error), error)
+                throw engineFailure(error, cookieFile != null)
             }
             val file = selectProducedFile(destination.listFiles())
                 ?: throw DownloadEngineException("The download finished without producing a file")

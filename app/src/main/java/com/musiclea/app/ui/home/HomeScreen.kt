@@ -354,6 +354,16 @@ private fun AudioCommandCenter(
             )
         }
 
+        // The content asked for a session the user has not configured yet. It is not an error:
+        // the link stays in the field and the app keeps working on everything else.
+        state.sessionNotice?.let { notice ->
+            Text(
+                text = notice,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
         // The first read of a process starts the engine, so the card can take half a minute. The
         // line says the app is working instead of leaving the field looking dead.
         if (state.previewReading && state.preview == null) {

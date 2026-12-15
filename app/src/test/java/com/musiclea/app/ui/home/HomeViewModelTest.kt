@@ -3,6 +3,8 @@ package com.musiclea.app.ui.home
 import com.musiclea.app.data.download.FakeDownloadRepository
 import com.musiclea.app.data.settings.FakeDownloadSettings
 import com.musiclea.app.domain.engine.AudioStream
+import com.musiclea.app.domain.engine.DownloadEngineException
+import com.musiclea.app.domain.engine.DownloadErrorCode
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.domain.repository.StartDownload
@@ -102,6 +104,41 @@ class HomeViewModelTest {
 
         assertNull(viewModel.uiState.value.preview)
         assertNull(viewModel.uiState.value.rejection)
+    }
+
+    @Test
+    fun `a read that needs a session says so and keeps the link usable`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.previewError = DownloadEngineException(
+            DownloadErrorCode.AUTH_REQUIRED.message,
+            code = DownloadErrorCode.AUTH_REQUIRED,
+        )
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.preview)
+        assertEquals(DownloadErrorCode.AUTH_REQUIRED.message, viewModel.uiState.value.sessionNotice)
+        assertEquals(LINK, viewModel.uiState.value.url)
+        assertNull(viewModel.uiState.value.rejection)
+    }
+
+    @Test
+    fun `a read that fails for another reason says nothing`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.previewError = DownloadEngineException(
+            DownloadErrorCode.EXTRACTION_FAILED.message,
+            code = DownloadErrorCode.EXTRACTION_FAILED,
+        )
+        val viewModel = HomeViewModel(repository, settings)
+        observe(viewModel)
+
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.sessionNotice)
     }
 
     @Test
