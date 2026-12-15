@@ -16,6 +16,8 @@ import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.session.AuthMethod
 import com.musiclea.app.domain.session.AuthStatus
+import com.musiclea.app.domain.engine.ResolutionCap
+import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -465,6 +467,41 @@ class SettingsViewModelTest {
      * The state only flows while something is watching it, so reading the value once is not
      * enough to see what the action did.
      */
+    @Test
+    fun `the video ceiling starts at 1080p`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = SettingsViewModel(engine, settings, cookies, repository)
+
+        assertEquals(ResolutionCap.P1080, viewModel.uiState.value.downloadOptions.resolutionCap)
+    }
+
+    @Test
+    fun `the maximum simultaneous downloads is stored and shown`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = SettingsViewModel(engine, settings, cookies, repository)
+        val states = observe(viewModel)
+
+        viewModel.onMaxConcurrentDownloadsChange(MaxConcurrentDownloads.THREE)
+
+        assertEquals(MaxConcurrentDownloads.THREE, settings.current().maxConcurrentDownloads)
+        assertEquals(
+            MaxConcurrentDownloads.THREE,
+            states.last().downloadOptions.maxConcurrentDownloads,
+        )
+    }
+
+    @Test
+    fun `the video ceiling is stored and shown`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = SettingsViewModel(engine, settings, cookies, repository)
+        val states = observe(viewModel)
+
+        viewModel.onResolutionCapChange(ResolutionCap.P720)
+
+        assertEquals(ResolutionCap.P720, settings.current().resolutionCap)
+        assertEquals(ResolutionCap.P720, states.last().downloadOptions.resolutionCap)
+    }
+
     private fun TestScope.observe(viewModel: SettingsViewModel): List<SettingsUiState> {
         val states = mutableListOf<SettingsUiState>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {

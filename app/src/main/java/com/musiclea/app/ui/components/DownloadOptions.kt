@@ -20,7 +20,9 @@ import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import com.musiclea.app.domain.engine.NamePattern
+import com.musiclea.app.domain.engine.ResolutionCap
 
 /**
  * The changes the download settings section can make.
@@ -40,18 +42,47 @@ data class DownloadSettingsActions(
     val onDuplicatePolicyChange: (DuplicatePolicy) -> Unit = {},
     val onFolderLayoutChange: (FolderLayout) -> Unit = {},
     val onNamePatternChange: (NamePattern) -> Unit = {},
+    val onResolutionCapChange: (ResolutionCap) -> Unit = {},
+    val onMaxConcurrentDownloadsChange: (MaxConcurrentDownloads) -> Unit = {},
 )
 
 /**
- * Every choice that decides what a finished file is.
+ * The choices that decide what a video file is.
  *
- * The format comes first because it decides the container the cover and the tags travel in, and
- * the quality comes second because it decides how much of the source survives. The rest is what
- * the file carries and where it lands, and each one says what it does: a switch with an
- * unexplained label is a guess the user has to make.
+ * They live apart from the audio ones because they answer a different question: the audio panel
+ * says which container the sound is delivered in, and this one says how big the image is allowed
+ * to be. The video itself is chosen in the home screen, where the qualities the source really
+ * offers are listed.
  */
 @Composable
-fun DownloadSettingsPanel(
+fun VideoSettingsPanel(
+    options: DownloadOptions,
+    actions: DownloadSettingsActions,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        ChoiceRow(
+            title = "Maximum resolution",
+            description = "The video qualities the app offers never go over this height. The " +
+                "qualities you can pick are the ones the source really has, so a link with no " +
+                "1080p stream is never promised one.",
+            choices = ResolutionCap.entries,
+            selected = options.resolutionCap,
+            label = { it.label() },
+            onSelect = actions.onResolutionCapChange,
+        )
+    }
+}
+
+/**
+ * The choices that decide what the sound in a file is.
+ *
+ * They live apart from the general ones because they answer a different question: the container
+ * the sound is delivered in, how much of the source survives and which stream the source offers.
+ * The last one only makes sense for audio, so it belongs here too.
+ */
+@Composable
+fun AudioSettingsPanel(
     options: DownloadOptions,
     actions: DownloadSettingsActions,
     modifier: Modifier = Modifier,
@@ -110,7 +141,23 @@ fun DownloadSettingsPanel(
             checked = options.askQualityOnPaste,
             onCheckedChange = actions.onAskQualityChange,
         )
+    }
+}
 
+/**
+ * Every choice that decides what a finished file is, whatever the medium is.
+ *
+ * The cover, the tags and the name travel with both the music and the video, and so does how
+ * many downloads run at once. Each one says what it does: a switch with an unexplained label is
+ * a guess the user has to make.
+ */
+@Composable
+fun DownloadSettingsPanel(
+    options: DownloadOptions,
+    actions: DownloadSettingsActions,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SwitchRow(
             title = "Embed the cover",
             description = "The picture travels inside the file, so it is there even when the file " +
@@ -176,6 +223,17 @@ fun DownloadSettingsPanel(
             selected = options.namePattern,
             label = { it.label() },
             onSelect = actions.onNamePatternChange,
+        )
+
+        ChoiceRow(
+            title = "Maximum simultaneous downloads",
+            description = "How many downloads may run at the same time. The rest wait their turn, " +
+                "still queued, so the phone is not asked to do everything at once. A playlist " +
+                "already runs one entry at a time.",
+            choices = MaxConcurrentDownloads.entries,
+            selected = options.maxConcurrentDownloads,
+            label = { it.label() },
+            onSelect = actions.onMaxConcurrentDownloadsChange,
         )
     }
 }
@@ -286,6 +344,16 @@ fun NamePattern.label(): String = when (this) {
     NamePattern.INDEX_TITLE -> "01 - Title"
     NamePattern.TITLE -> "Title"
 }
+
+/** The resolution ceiling as a short label: the height, in the words people use. */
+fun ResolutionCap.label(): String = when (this) {
+    ResolutionCap.P480 -> "480p"
+    ResolutionCap.P720 -> "720p"
+    ResolutionCap.P1080 -> "1080p"
+}
+
+/** The number of downloads that may run at once, said the way the setting says it. */
+fun MaxConcurrentDownloads.label(): String = limit.toString()
 
 /**
  * Says what the format costs: both come from the source, and neither is rebuilt unless the source

@@ -52,9 +52,11 @@ import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.update.UpdateCheckInterval
+import com.musiclea.app.ui.components.AudioSettingsPanel
 import com.musiclea.app.ui.components.DownloadSettingsActions
 import com.musiclea.app.ui.components.DownloadSettingsPanel
 import com.musiclea.app.ui.components.TonalSection
+import com.musiclea.app.ui.components.VideoSettingsPanel
 import com.musiclea.app.ui.theme.MusicLeaTheme
 import com.musiclea.app.ui.update.UpdateUiState
 import com.musiclea.app.ui.update.UpdateViewModel
@@ -87,6 +89,8 @@ fun SettingsRoute(
             onDuplicatePolicyChange = viewModel::onDuplicatePolicyChange,
             onFolderLayoutChange = viewModel::onFolderLayoutChange,
             onNamePatternChange = viewModel::onNamePatternChange,
+            onResolutionCapChange = viewModel::onResolutionCapChange,
+            onMaxConcurrentDownloadsChange = viewModel::onMaxConcurrentDownloadsChange,
         ),
         onUpdateEngine = viewModel::onUpdateEngine,
         onImportCookies = viewModel::onImportCookies,
@@ -179,6 +183,22 @@ fun SettingsScreen(
         ) {
             TonalSection(title = "Downloads") {
                 DownloadSettingsPanel(
+                    options = state.downloadOptions,
+                    actions = downloadActions,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+
+            TonalSection(title = "Audio") {
+                AudioSettingsPanel(
+                    options = state.downloadOptions,
+                    actions = downloadActions,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+
+            TonalSection(title = "Video") {
+                VideoSettingsPanel(
                     options = state.downloadOptions,
                     actions = downloadActions,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

@@ -5,7 +5,9 @@ import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import com.musiclea.app.domain.engine.NamePattern
+import com.musiclea.app.domain.engine.ResolutionCap
 import kotlinx.coroutines.flow.Flow
 
 /** The download choices the user made, kept across launches. */
@@ -69,5 +71,15 @@ interface DownloadSettings {
     /** How the published file is named. */
     fun setNamePattern(pattern: NamePattern) {
         update { it.copy(namePattern = pattern) }
+    }
+
+    /** The resolution a video download never goes over. */
+    fun setResolutionCap(cap: ResolutionCap) {
+        update { it.copy(resolutionCap = cap) }
+    }
+
+    /** How many downloads may run at the same time. */
+    fun setMaxConcurrentDownloads(value: MaxConcurrentDownloads) {
+        update { it.copy(maxConcurrentDownloads = value) }
     }
 }

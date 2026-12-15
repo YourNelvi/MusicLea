@@ -13,7 +13,9 @@ import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.EngineUpdate
 import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import com.musiclea.app.domain.engine.NamePattern
+import com.musiclea.app.domain.engine.ResolutionCap
 import com.musiclea.app.domain.engine.cookieStoreIdFor
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
@@ -161,6 +163,16 @@ class SettingsViewModel(
 
     fun onNamePatternChange(pattern: NamePattern) {
         settings.setNamePattern(pattern)
+    }
+
+    /** The resolution a video download never goes over. */
+    fun onResolutionCapChange(cap: ResolutionCap) {
+        settings.setResolutionCap(cap)
+    }
+
+    /** How many downloads may run at the same time. */
+    fun onMaxConcurrentDownloadsChange(value: MaxConcurrentDownloads) {
+        settings.setMaxConcurrentDownloads(value)
     }
 
     /**

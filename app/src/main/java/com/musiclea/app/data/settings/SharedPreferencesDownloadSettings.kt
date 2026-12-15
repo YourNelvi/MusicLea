@@ -8,7 +8,9 @@ import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import com.musiclea.app.domain.engine.NamePattern
+import com.musiclea.app.domain.engine.ResolutionCap
 import com.musiclea.app.domain.settings.DownloadSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +50,8 @@ class SharedPreferencesDownloadSettings(
             putString(DUPLICATE_POLICY_KEY, next.duplicatePolicy.name)
             putString(FOLDER_LAYOUT_KEY, next.folderLayout.name)
             putString(NAME_PATTERN_KEY, next.namePattern.name)
+            putString(RESOLUTION_CAP_KEY, next.resolutionCap.name)
+            putString(MAX_CONCURRENT_KEY, next.maxConcurrentDownloads.name)
         }
         state.value = read()
     }
@@ -67,6 +71,8 @@ class SharedPreferencesDownloadSettings(
             duplicatePolicy = duplicatePolicy(),
             folderLayout = folderLayout(),
             namePattern = namePattern(),
+            resolutionCap = resolutionCap(),
+            maxConcurrentDownloads = maxConcurrentDownloads(),
         )
     }
 
@@ -110,6 +116,24 @@ class SharedPreferencesDownloadSettings(
     private fun namePattern(): NamePattern =
         enumOrDefault(preferences.getString(NAME_PATTERN_KEY, null), NamePattern.TITLE_ARTIST)
 
+    /**
+     * The resolution ceiling a stored value no longer names.
+     *
+     * The cap is a limit, so a value that is not one of the ceilings the app offers falls back
+     * to the highest one rather than to no limit at all.
+     */
+    private fun resolutionCap(): ResolutionCap =
+        enumOrDefault(preferences.getString(RESOLUTION_CAP_KEY, null), ResolutionCap.P1080)
+
+    /**
+     * How many downloads run at the same time.
+     *
+     * A stored value that names no limit the app offers falls back to four: a phone can carry
+     * that many, and an unknown value is never a reason to let the app run wide open.
+     */
+    private fun maxConcurrentDownloads(): MaxConcurrentDownloads =
+        enumOrDefault(preferences.getString(MAX_CONCURRENT_KEY, null), MaxConcurrentDownloads.FOUR)
+
     private inline fun <reified T : Enum<T>> enumOrDefault(stored: String?, fallback: T): T =
         enumValues<T>().firstOrNull { it.name == stored } ?: fallback
 
@@ -126,5 +150,7 @@ class SharedPreferencesDownloadSettings(
         const val DUPLICATE_POLICY_KEY = "duplicate_policy"
         const val FOLDER_LAYOUT_KEY = "folder_layout"
         const val NAME_PATTERN_KEY = "name_pattern"
+        const val RESOLUTION_CAP_KEY = "resolution_cap"
+        const val MAX_CONCURRENT_KEY = "max_concurrent_downloads"
     }
 }

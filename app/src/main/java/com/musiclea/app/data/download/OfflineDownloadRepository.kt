@@ -33,6 +33,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -64,6 +65,25 @@ class OfflineDownloadRepository(
     /** The questions waiting for an answer, and the signal each attempt is held on. */
     private val decisions = MutableStateFlow<List<DuplicateDecision>>(emptyList())
     private val decisionSignals = ConcurrentHashMap<String, CompletableDeferred<DuplicateResolution>>()
+
+    /**
+     * The slots the downloads may use at the same time.
+     *
+     * The limit is read from the settings every time a slot is taken, so raising or lowering it
+     * applies to the downloads that are still waiting.
+     */
+    private val gate = DownloadGate { settings.current().maxConcurrentDownloads.limit }
+
+    init {
+        // A limit that grows has to wake the downloads that are waiting for a slot, or they would
+        // stay queued until the next one finishes on its own.
+        applicationScope.scope.launch {
+            settings.options
+                .map { it.maxConcurrentDownloads.limit }
+                .distinctUntilChanged()
+                .collect { gate.wake() }
+        }
+    }
 
     override fun observeDownloads(): Flow<List<Download>> =
         downloadDao.observeAll().map { entities -> entities.map(DownloadEntity::toDomain) }
@@ -237,96 +257,105 @@ class OfflineDownloadRepository(
             )
             if (!settleDuplicate(id, resolved, options)) return
             val queued = downloadDao.findById(id) ?: return
-            downloadDao.upsert(
-                queued.copy(
-                    sourceId = resolved.sourceId,
-                    title = resolved.title,
-                    artist = resolved.artist,
-                    durationMs = resolved.durationMs,
-                    thumbnailUrl = resolved.thumbnailUrl,
-                    state = DownloadState.RUNNING,
-                ),
-            )
-
-            val directory = File(downloadRoot.directory, id)
-            var keepStaging = false
+            // The app does not carry more downloads than the user allowed: this one waits here,
+            // still queued, until a slot is free.
+            gate.acquire()
             try {
-                val downloaded = downloadWithRetry(
-                    url = url,
-                    directory = directory,
-                    options = options,
-                    processId = id,
+                downloadDao.upsert(
+                    queued.copy(
+                        sourceId = resolved.sourceId,
+                        title = resolved.title,
+                        artist = resolved.artist,
+                        durationMs = resolved.durationMs,
+                        thumbnailUrl = resolved.thumbnailUrl,
+                        state = DownloadState.RUNNING,
+                    ),
                 )
 
-                // The cover is embedded by the engine, so the only honest check is the produced
-                // file. It is inspected before publishing: the collection takes the bytes and the
-                // staging copy is deleted right after.
-                val coverMissing = options.embedCover && !coverInspector.hasEmbeddedCover(downloaded.file)
-                val warning = if (coverMissing) NO_COVER_WARNING else null
-
+                val directory = File(downloadRoot.directory, id)
+                var keepStaging = false
                 try {
-                    // The file name is the one thing the user asked to keep untouched by default,
-                    // so the readable name only replaces the source title when they opted in.
-                    val publishedTitle = if (options.cleanFileName) {
-                        cleanTitle(resolved.title).ifBlank { resolved.title }
-                    } else {
-                        resolved.title
-                    }
-                    val publishedArtist = resolved.artist?.let { artist ->
-                        if (options.cleanFileName) cleanArtist(artist).ifBlank { artist } else artist
-                    }
-                    val uri = publisher.publish(
-                        downloaded,
-                        PublishMetadata(
-                            title = publishedTitle,
-                            artist = publishedArtist,
-                            album = ALBUM,
-                            durationMs = resolved.durationMs,
-                            fileName = deliveryName(
-                                pattern = options.namePattern,
+                    val downloaded = downloadWithRetry(
+                        url = url,
+                        directory = directory,
+                        options = options,
+                        processId = id,
+                    )
+
+                    // The cover is embedded by the engine, so the only honest check is the produced
+                    // file. It is inspected before publishing: the collection takes the bytes and the
+                    // staging copy is deleted right after.
+                    val coverMissing = options.embedCover && !coverInspector.hasEmbeddedCover(downloaded.file)
+                    val warning = if (coverMissing) NO_COVER_WARNING else null
+
+                    try {
+                        // The file name is the one thing the user asked to keep untouched by default,
+                        // so the readable name only replaces the source title when they opted in.
+                        val publishedTitle = if (options.cleanFileName) {
+                            cleanTitle(resolved.title).ifBlank { resolved.title }
+                        } else {
+                            resolved.title
+                        }
+                        val publishedArtist = resolved.artist?.let { artist ->
+                            if (options.cleanFileName) cleanArtist(artist).ifBlank { artist } else artist
+                        }
+                        val uri = publisher.publish(
+                            downloaded,
+                            PublishMetadata(
                                 title = publishedTitle,
                                 artist = publishedArtist,
-                                // A single video has no position of its own; a playlist entry
-                                // carries the one the source listed it under.
-                                trackNumber = options.trackNumber,
-                                extension = downloaded.extension,
-                            ),
-                            folder = deliveryFolder(
-                                layout = options.folderLayout,
-                                artist = publishedArtist,
                                 album = ALBUM,
-                                playlist = options.playlistTitle,
+                                durationMs = resolved.durationMs,
+                                fileName = deliveryName(
+                                    pattern = options.namePattern,
+                                    title = publishedTitle,
+                                    artist = publishedArtist,
+                                    // A single video has no position of its own; a playlist entry
+                                    // carries the one the source listed it under.
+                                    trackNumber = options.trackNumber,
+                                    extension = downloaded.extension,
+                                ),
+                                folder = deliveryFolder(
+                                    layout = options.folderLayout,
+                                    artist = publishedArtist,
+                                    album = ALBUM,
+                                    playlist = options.playlistTitle,
+                                ),
+                                trackNumber = options.trackNumber,
                             ),
-                            trackNumber = options.trackNumber,
-                        ),
-                    )
-                    // The file is already in the user's collection at this point. Recording it has
-                    // to survive a cancellation that lands right here, or the collection keeps a
-                    // file no attempt points at, while the list shows a cancelled download that
-                    // left nothing.
-                    withContext(NonCancellable) {
-                        downloadDao.updateCompleted(
-                            id = id,
-                            state = DownloadState.COMPLETED,
-                            destinationUri = uri,
-                            bytesWritten = downloaded.bytes,
-                            warning = warning,
                         )
+                        // The file is already in the user's collection at this point. Recording it has
+                        // to survive a cancellation that lands right here, or the collection keeps a
+                        // file no attempt points at, while the list shows a cancelled download that
+                        // left nothing.
+                        withContext(NonCancellable) {
+                            downloadDao.updateCompleted(
+                                id = id,
+                                state = DownloadState.COMPLETED,
+                                destinationUri = uri,
+                                bytesWritten = downloaded.bytes,
+                                warning = warning,
+                            )
+                        }
+                        progress.update { it + (id to 1f) }
+                    } catch (failure: Exception) {
+                        // S7: a finished file that the collection rejected stays in app-private
+                        // storage. A cancellation is not a rejected file, so it does not keep it.
+                        keepStaging = failure !is CancellationException
+                        throw failure
                     }
-                    progress.update { it + (id to 1f) }
-                } catch (failure: Exception) {
-                    // S7: a finished file that the collection rejected stays in app-private
-                    // storage. A cancellation is not a rejected file, so it does not keep it.
-                    keepStaging = failure !is CancellationException
-                    throw failure
+                } finally {
+                    // The staging copy is scratch unless S7 just claimed it; leaving it behind after
+                    // every other outcome fills the app's own storage with a second copy of files it
+                    // already holds or could never use.
+                    if (!keepStaging) {
+                        withContext(NonCancellable) { directory.deleteRecursively() }
+                    }
                 }
             } finally {
-                // The staging copy is scratch unless S7 just claimed it; leaving it behind after
-                // every other outcome fills the app's own storage with a second copy of files it
-                // already holds or could never use.
-                if (!keepStaging) {
-                    withContext(NonCancellable) { directory.deleteRecursively() }
-                }
+                // The slot goes back even when the download was cancelled, or the app would keep
+                // waiting for a download that is never going to run.
+                withContext(NonCancellable) { gate.release() }
             }
         } catch (cancellation: CancellationException) {
             withContext(NonCancellable) {

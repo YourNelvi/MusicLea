@@ -80,6 +80,20 @@ enum class NamePattern {
     TITLE,
 }
 
+/**
+ * How many downloads may run at the same time.
+ *
+ * Every download takes a process, a network connection and a decoder, so a handful of them at
+ * once is already a lot for a phone. The rest wait their turn, still queued, instead of starting
+ * and making the app crawl.
+ */
+enum class MaxConcurrentDownloads(val limit: Int) {
+    TWO(2),
+    THREE(3),
+    FOUR(4),
+    FIVE(5),
+}
+
 /** What the user asked a download to produce, and how it is delivered. */
 data class DownloadOptions(
     val format: AudioFormat = AudioFormat.OPUS,
@@ -91,6 +105,8 @@ data class DownloadOptions(
      * the engine reported for that link, never one above this height.
      */
     val resolutionCap: ResolutionCap = ResolutionCap.P1080,
+    /** How many downloads may run at the same time. */
+    val maxConcurrentDownloads: MaxConcurrentDownloads = MaxConcurrentDownloads.FOUR,
     /** Ask which of the available audio streams to use right after the link resolves. */
     val askQualityOnPaste: Boolean = true,
     /** Embed the cover in the file. */

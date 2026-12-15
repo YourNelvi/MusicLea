@@ -8,6 +8,7 @@ import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import com.musiclea.app.domain.engine.NamePattern
 import com.musiclea.app.domain.engine.PlaylistEntry
 import com.musiclea.app.domain.engine.ResolvedLink
@@ -51,6 +52,27 @@ class OfflineDownloadRepositoryTest {
     fun tearDown() {
         scope?.cancel()
         root.deleteRecursively()
+    }
+
+    @Test
+    fun `only the allowed number of downloads run at once`() = runTest {
+        val hold = CompletableDeferred<Unit>()
+        engine.downloadGate = hold
+        settings.update { it.copy(maxConcurrentDownloads = MaxConcurrentDownloads.TWO) }
+        val repository = repository()
+
+        repository.start("https://example.com/one", null)
+        repository.start("https://example.com/two", null)
+        repository.start("https://example.com/three", null)
+        advanceUntilIdle()
+
+        assertEquals(2, engine.downloadCount)
+        assertEquals(DownloadState.QUEUED, dao.snapshot().first { it.sourceUrl.endsWith("three") }.state)
+
+        hold.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(3, engine.downloadCount)
     }
 
     @Test
