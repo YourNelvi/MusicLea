@@ -31,11 +31,11 @@ Branch: `feat/download-options` (base for this feature; pushed through `dfcb819`
 
 | ID | Spec | Route | Status |
 | --- | --- | --- | --- |
-| T1 | S2 - `CookieStoreId`, explicit service routing and store status model | inline | pending |
-| T2 | S2, S3, S4 - multi-store `FileCookieStore`, Netscape parser, atomic import with rollback, legacy jar left untouched | inline | pending |
-| T3 | S5 - engine passes only the routed service jar | inline | pending |
-| T4 | S2, S8 - Settings cookie management per service (minimal per-service surface before the full Cuentas y sesiones UI) | inline | pending |
-| T5 | S10 - Step 2 verification, docs and feature log | inline | pending |
+| T1 | S2 - `CookieStoreId`, explicit service routing and store status model | inline | done - `9e12a12` |
+| T2 | S2, S3, S4 - multi-store `FileCookieStore`, Netscape parser, atomic import with rollback, legacy jar left untouched | inline | done - `3457758` |
+| T3 | S5 - engine passes only the routed service jar | inline | done - `3457758` |
+| T4 | S2, S8 - Settings cookie management per service (minimal per-service surface before the full Cuentas y sesiones UI) | inline | done - `3457758`, `d5b5806` |
+| T5 | S10 - Step 2 verification, docs and feature log | inline | done |
 | T6 | S6 - authentication requirement detection and error codes (Step 3) | inline | planned |
 | T7 | S7 - OAuth PKCE + Keystore only where supported (Step 4) | inline | planned |
 | T8 | S8 - Settings → Cuentas y sesiones (Step 5) | inline | planned |
@@ -58,3 +58,11 @@ Route evidence: every task runs inline; no writer trigger applies (no two indepe
 - Plan: leave `files/cookies/cookies.txt` untouched and ignored by code (no fallback); create `cookies/<service>/cookies.txt` per `CookieStoreId`; route each URL to its service (explicit YouTube Music vs YouTube rule); parse and validate strictly; import atomically with rollback; update the minimal Settings section so each service has its own import/remove.
 - Video: Home already shows the AUDIO/VIDEO switch, but VIDEO is a placeholder; the pipeline is audio-only. Video will be split into the separate sections the user asked for in upcoming tasks.
 - Untracked user files remain untracked: `Gemini_Generated_Image_i8ogmdi8ogmdi8og.jpg`, `documentacion_yt2.md`, `especificaci_n_t_cnica_descargador_multimedia_multiplataforma_para_android.md`, `formulario_configuracion.md`, `session-0ebde4a5-874d-4b04-b87d-a4c1d6a6228c.md`.
+
+**L5 - 2026-12-15** - Step 2 implementation landed in `9e12a12` (routing model and tests) and `3457758` (per-service jars, Netscape import/rollback, routed engine arguments and per-service Settings UI). Observed before the review: focused suites green, the full JVM suite green (27 suites / 291 tests, no failures or errors), `:app:compileDebugAndroidTestKotlin` green and `:app:assembleDebug` green. The pre-existing global `files/cookies/cookies.txt` is still untouched and is not read or used as a fallback.
+
+**L6 - 2026-12-15** - Native review `review-0988b83de5cadd6b` ran with risk, resilience, readability and reliability lenses after user consent. Risk found nothing. Resilience reported CRITICAL `R4-1`: `SettingsScreen` held `importTarget` in plain `remember`, so activity recreation while the document picker was open dropped the selected file silently; the refuter corroborated it. The bounded correction is commit `d5b5806`: `importTarget` now uses `rememberSaveable`. The targeted validator confirmed both the original criterion and no correction regression; `:app:testDebugUnitTest` stayed green. Review was approved and acknowledged with authority burned for target `sha256:0e32fea063a0e2d8b299d85e4f6db9abb9c4c56b743f85c54b13b0947d643ddf`.
+
+**L7 - 2026-12-15** - Approved advisory findings stay as separate later work, not a reason to reopen this candidate: rollback restore failures are swallowed while the backup is deleted (`R2-1`, `R3-002`); `clear` resets its cache/deletes the backup on a failed target delete and `onClearCookies` ignores the Boolean result (`R3-003`, `R2-6`); KDoc/naming precision (`R2-2`, `R2-3`); `importedAtEpochMillis` currently reports filesystem modification time (`R2-4`); duplicated service-row default mapping (`R2-5`); exact `MAX_JAR_BYTES` boundary untested (`R3-004`). These warnings are tracked for the remaining Paso 6 isolation/regression work, where any new source change gets its own assessment.
+
+**L8 - 2026-12-15** - OpenCode relay note: a first-contact lens relay permanently reserves its `opencode-dispatch/<sha256(revision NUL target NUL lens)>` slot, so a completed-but-unsubmitted reviewer Task cannot be relaunched (`lens_already_in_progress`). The three completed reviewer JSON objects were recovered from their OpenCode child sessions and admitted with the exact collect-token `review capture-result --input` bindings; preflight and capture both succeeded. No review state was edited by hand.
