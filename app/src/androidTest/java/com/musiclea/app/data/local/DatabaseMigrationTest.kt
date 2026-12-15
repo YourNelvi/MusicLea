@@ -216,8 +216,9 @@ class DatabaseMigrationTest {
             "bytesWritten",
             "destinationUri",
             "errorMessage",
-            "warning",
             "createdAt",
+            // Version 3 to 4 appends the column, so on the upgrade path it sits last.
+            "warning",
         )
     }
 }
