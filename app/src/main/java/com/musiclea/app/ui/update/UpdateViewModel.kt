@@ -78,6 +78,7 @@ class UpdateViewModel(
     private val checking = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
     private val needsInstallPermission = MutableStateFlow(false)
+    private var checkJob: Job? = null
     private var downloadJob: Job? = null
 
     private val coreState: Flow<CoreUpdateState> =
@@ -129,9 +130,12 @@ class UpdateViewModel(
         checking.value = true
         message.value = null
 
-        viewModelScope.launch {
+        val job = viewModelScope.launch {
             when (val result = checker.check(force)) {
                 is UpdateCheckResult.Available -> {
+                    // The switch may have gone off while the question was in flight: a late
+                    // answer is not news.
+                    if (!enabled.value) return@launch
                     val shown = shouldShowUpdate(
                         releaseVersion = result.update.versionName,
                         currentVersion = checker.currentVersion,
@@ -153,8 +157,11 @@ class UpdateViewModel(
 
                 is UpdateCheckResult.Failed -> message.value = result.message
             }
-            checking.value = false
         }
+        checkJob = job
+        // A cancelled check never reaches the end of the body above: this is what clears the
+        // flag in that case, unless a newer check already owns it.
+        job.invokeOnCompletion { if (checkJob === job) checking.value = false }
     }
 
     /** Changes how often the app checks on its own. */
@@ -176,8 +183,13 @@ class UpdateViewModel(
         if (enabled) {
             check(force = true)
         } else {
+            // A check already in flight is cancelled: its answer arrives after the switch went
+            // off, and the switch is the first word.
+            checkJob?.cancel()
+            checkJob = null
+            checking.value = false
+            stopDownload()
             available.value = null
-            downloadState.value = UpdateDownloadState.Idle
             needsInstallPermission.value = false
             message.value = null
         }
@@ -195,6 +207,12 @@ class UpdateViewModel(
             }
             when (result) {
                 is ApkDownloadResult.Success -> {
+                    // The notice may be gone by the time the bytes arrive: nothing is installed
+                    // behind the user's back.
+                    if (available.value?.versionName != update.versionName) {
+                        result.file.delete()
+                        return@launch
+                    }
                     downloadState.value = UpdateDownloadState.Ready(result.file)
                     installDownloadedUpdate()
                 }
@@ -208,17 +226,23 @@ class UpdateViewModel(
 
     /** Stops a download that is on its way. */
     fun onCancelDownload() {
-        downloadJob?.cancel()
-        downloadJob = null
-        downloadState.value = UpdateDownloadState.Idle
+        stopDownload()
     }
 
     /** Sends the notice away, remembering the version so it is not repeated. */
     fun onDismiss() {
         available.value?.let { update -> checker.dismiss(update.versionName) }
         available.value = null
-        downloadState.value = UpdateDownloadState.Idle
+        stopDownload()
         needsInstallPermission.value = false
+    }
+
+    /** Cancels the download in flight and removes whatever it already wrote. */
+    private fun stopDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        (downloadState.value as? UpdateDownloadState.Ready)?.file?.delete()
+        downloadState.value = UpdateDownloadState.Idle
     }
 
     /** Opens the switch where Android lets an app install packages. */

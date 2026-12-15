@@ -4,6 +4,7 @@ import android.content.Context
 import com.musiclea.app.domain.update.ApkDownloadResult
 import com.musiclea.app.domain.update.AvailableUpdate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -47,6 +48,7 @@ class PublishedApkDownloader(
         directory.listFiles()?.forEach { it.delete() }
     }
 
+    @OptIn(InternalCoroutinesApi::class)
     override suspend fun download(
         update: AvailableUpdate,
         onProgress: (bytesRead: Long, totalBytes: Long) -> Unit,
@@ -71,9 +73,13 @@ class PublishedApkDownloader(
         val target = File(directory, fileName)
         val connection = openConnection(url)
 
-        // Cancel the socket as soon as the job is cancelled. Without this, a blocked read keeps
-        // the download alive until the read timeout, and "Cancel" looks broken for that long.
-        currentCoroutineContext()[Job]?.invokeOnCompletion { connection.disconnect() }
+        // Cancel the socket the moment cancellation starts, not when the body finally returns.
+        // Without this, a blocked read keeps the download alive until the read timeout, and
+        // "Cancel" looks broken for that long.
+        currentCoroutineContext()[Job]?.invokeOnCompletion(
+            onCancelling = true,
+            invokeImmediately = true,
+        ) { connection.disconnect() }
 
         try {
             currentCoroutineContext().ensureActive()

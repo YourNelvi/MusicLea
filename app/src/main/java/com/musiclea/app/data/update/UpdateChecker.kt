@@ -4,6 +4,7 @@ import android.content.Context
 import com.musiclea.app.domain.update.AppUpdateChecker
 import com.musiclea.app.domain.update.UpdateCheckInterval
 import com.musiclea.app.domain.update.UpdateCheckResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -89,6 +90,9 @@ class UpdateChecker(
             } else {
                 UpdateCheckResult.UpToDate
             }
+        } catch (error: CancellationException) {
+            // Cancelling the check is not a failure to report: the caller asked for it.
+            throw error
         } catch (error: UpdateHttpException) {
             UpdateCheckResult.Failed(error.message ?: "The update could not be looked up.")
         } catch (error: IOException) {

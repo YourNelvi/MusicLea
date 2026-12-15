@@ -8,6 +8,7 @@ import com.musiclea.app.domain.update.AppUpdateChecker
 import com.musiclea.app.domain.update.AvailableUpdate
 import com.musiclea.app.domain.update.UpdateCheckInterval
 import com.musiclea.app.domain.update.UpdateCheckResult
+import kotlinx.coroutines.CompletableDeferred
 import java.io.File
 
 /** The update service, held in memory instead of on the network. */
@@ -31,6 +32,9 @@ class FakeAppUpdateChecker(
     var lastForce: Boolean? = null
     val dismissed = mutableListOf<String>()
 
+    /** When set, the check waits on it before answering, the way the network does. */
+    var checkGate: CompletableDeferred<Unit>? = null
+
     override val dismissedVersion: String?
         get() = dismissed.lastOrNull()
 
@@ -45,6 +49,7 @@ class FakeAppUpdateChecker(
     override suspend fun check(force: Boolean): UpdateCheckResult {
         checkCount++
         lastForce = force
+        checkGate?.await()
         return result
     }
 
@@ -60,12 +65,16 @@ class FakeApkDownloader(
 
     var downloadCount = 0
 
+    /** When set, the download waits on it before answering, the way the network does. */
+    var downloadGate: CompletableDeferred<Unit>? = null
+
     override suspend fun download(
         update: AvailableUpdate,
         onProgress: (bytesRead: Long, totalBytes: Long) -> Unit,
     ): ApkDownloadResult {
         downloadCount++
         onProgress(50L, 100L)
+        downloadGate?.await()
         return result
     }
 }

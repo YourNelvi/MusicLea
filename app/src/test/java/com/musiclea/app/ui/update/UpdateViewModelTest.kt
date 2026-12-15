@@ -5,6 +5,7 @@ import com.musiclea.app.domain.update.ApkInstallResult
 import com.musiclea.app.domain.update.AvailableUpdate
 import com.musiclea.app.domain.update.UpdateCheckInterval
 import com.musiclea.app.domain.update.UpdateCheckResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -237,6 +238,48 @@ class UpdateViewModelTest {
         assertFalse(states.last().enabled)
         assertNull("the notice is gone", states.last().available)
         assertTrue("turning it off is not a dismissal", checker.dismissed.isEmpty())
+    }
+
+    @Test
+    fun `turning the update check off cancels a check in flight`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        checker.result = UpdateCheckResult.Available(release("1.1.0"))
+        checker.checkGate = CompletableDeferred()
+        val viewModel = UpdateViewModel(checker, downloader, installer)
+        val states = observe(viewModel)
+
+        advanceUntilIdle()
+        viewModel.onEnabledChange(false)
+        checker.checkGate?.complete(Unit)
+        advanceUntilIdle()
+
+        assertNull("the late answer is not news", states.last().available)
+        assertFalse("the check is over", states.last().checking)
+    }
+
+    @Test
+    fun `sending the notice away cancels a download in flight`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val apk = Files.createTempFile("musiclea-update", ".apk").toFile()
+        try {
+            checker.result = UpdateCheckResult.Available(release("1.1.0"))
+            downloader.result = ApkDownloadResult.Success(apk)
+            downloader.downloadGate = CompletableDeferred()
+            val viewModel = UpdateViewModel(checker, downloader, installer)
+            val states = observe(viewModel)
+
+            advanceUntilIdle()
+            viewModel.onDownload()
+            advanceUntilIdle()
+            viewModel.onDismiss()
+            downloader.downloadGate?.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals("nothing is installed behind the user's back", 0, installer.installCount)
+            assertNull(states.last().available)
+        } finally {
+            apk.delete()
+        }
     }
 
     @Test
