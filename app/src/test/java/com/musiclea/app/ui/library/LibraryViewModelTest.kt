@@ -134,6 +134,77 @@ class LibraryViewModelTest {
         assertFalse(granted.copy(scanFailed = true).videoEmpty)
         assertFalse(granted.copy(videos = listOf(sampleVideo)).videoEmpty)
     }
+
+    @Test
+    fun `the library opens on the name order with an empty query`() = runTest(dispatcher.scheduler) {
+        val state = LibraryViewModel(FakeLibraryRepository()).uiState.first()
+
+        assertEquals("", state.query)
+        assertEquals(LibrarySort.NAME, state.sort)
+    }
+
+    @Test
+    fun `typing a query narrows the section on screen`() = runTest(dispatcher.scheduler) {
+        val repository = FakeLibraryRepository(
+            tracks = listOf(
+                sampleTrack.copy(id = 1L, title = "Midnight City"),
+                sampleTrack.copy(id = 2L, title = "Teardrop"),
+            ),
+        )
+        val viewModel = LibraryViewModel(repository)
+
+        viewModel.onQueryChange("tear")
+
+        val state = viewModel.uiState.first { it.query == "tear" }
+        assertEquals(listOf(2L), state.visibleTracks.map { it.id })
+    }
+
+    @Test
+    fun `choosing an order rearranges the items`() = runTest(dispatcher.scheduler) {
+        val repository = FakeLibraryRepository(
+            tracks = listOf(
+                sampleTrack.copy(id = 1L, title = "Alpha", sizeBytes = 10L),
+                sampleTrack.copy(id = 2L, title = "Beta", sizeBytes = 90L),
+            ),
+        )
+        val viewModel = LibraryViewModel(repository)
+
+        viewModel.onSortChange(LibrarySort.SIZE)
+
+        val state = viewModel.uiState.first { it.sort == LibrarySort.SIZE }
+        assertEquals(listOf(2L, 1L), state.visibleTracks.map { it.id })
+    }
+
+    @Test
+    fun `the videos are searched and ordered with the same controls`() = runTest(dispatcher.scheduler) {
+        val repository = FakeLibraryRepository(
+            videos = listOf(
+                sampleVideo.copy(id = 1L, title = "Beta", sizeBytes = 10L),
+                sampleVideo.copy(id = 2L, title = "Alpha", sizeBytes = 90L),
+            ),
+        )
+        val viewModel = LibraryViewModel(repository)
+        viewModel.onMediumChange(LibraryMedium.VIDEO)
+
+        viewModel.onSortChange(LibrarySort.SIZE)
+
+        val state = viewModel.uiState.first { it.sort == LibrarySort.SIZE }
+        assertEquals(listOf(2L, 1L), state.visibleVideos.map { it.id })
+    }
+
+    @Test
+    fun `no matches is only reported when the section has items and the query hides them all`() {
+        val state = LibraryUiState(
+            tracks = listOf(sampleTrack),
+            videos = listOf(sampleVideo),
+        )
+
+        assertTrue(state.copy(query = "zzz").audioNoMatches)
+        assertTrue(state.copy(query = "zzz").videoNoMatches)
+        assertFalse(state.copy(query = "zzz").copy(tracks = emptyList()).audioNoMatches)
+        assertFalse(state.copy(query = "   ").audioNoMatches)
+        assertFalse(state.copy(query = "title").audioNoMatches)
+    }
 }
 
 private val sampleTrack = Track(
@@ -156,19 +227,21 @@ private val sampleVideo = Video(
 )
 
 private class FakeLibraryRepository(
+    tracks: List<Track> = emptyList(),
+    videos: List<Video> = emptyList(),
     var failure: Throwable? = null,
 ) : LibraryRepository {
-    private val tracks = MutableStateFlow<List<Track>>(emptyList())
-    private val videos = MutableStateFlow<List<Video>>(emptyList())
+    private val trackState = MutableStateFlow(tracks)
+    private val videoState = MutableStateFlow(videos)
 
     var refreshCount = 0
         private set
 
     val refreshes = mutableListOf<Pair<Boolean, Boolean>>()
 
-    override fun observeTracks(): Flow<List<Track>> = tracks
+    override fun observeTracks(): Flow<List<Track>> = trackState
 
-    override fun observeVideos(): Flow<List<Video>> = videos
+    override fun observeVideos(): Flow<List<Video>> = videoState
 
     override suspend fun refresh(audio: Boolean, video: Boolean) {
         refreshCount++

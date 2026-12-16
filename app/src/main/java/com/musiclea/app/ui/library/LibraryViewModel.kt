@@ -39,6 +39,10 @@ data class LibraryUiState(
     val medium: LibraryMedium = LibraryMedium.AUDIO,
     val tracks: List<Track> = emptyList(),
     val videos: List<Video> = emptyList(),
+    /** What the user typed to find a row; blank shows every row. */
+    val query: String = "",
+    /** The order the rows are shown in. */
+    val sort: LibrarySort = LibrarySort.NAME,
     val isScanning: Boolean = false,
     val hasScanned: Boolean = false,
     val scanFailed: Boolean = false,
@@ -51,6 +55,22 @@ data class LibraryUiState(
     val videoEmpty: Boolean
         get() = hasScanned && !isScanning && !scanFailed && videos.isEmpty() &&
             videoPermission == LibraryPermissionState.Granted
+
+    /** The audio rows left by the query, in the chosen order. */
+    val visibleTracks: List<Track>
+        get() = arrangeTracks(tracks, query, sort)
+
+    /** The video rows left by the query, in the chosen order. */
+    val visibleVideos: List<Video>
+        get() = arrangeVideos(videos, query, sort)
+
+    /** The library has music, but the query hides all of it. */
+    val audioNoMatches: Boolean
+        get() = tracks.isNotEmpty() && query.isNotBlank() && visibleTracks.isEmpty()
+
+    /** The library has videos, but the query hides all of them. */
+    val videoNoMatches: Boolean
+        get() = videos.isNotEmpty() && query.isNotBlank() && visibleVideos.isEmpty()
 }
 
 class LibraryViewModel(
@@ -61,6 +81,8 @@ class LibraryViewModel(
         val audioPermission: LibraryPermissionState = LibraryPermissionState.Unknown,
         val videoPermission: LibraryPermissionState = LibraryPermissionState.Unknown,
         val medium: LibraryMedium = LibraryMedium.AUDIO,
+        val query: String = "",
+        val sort: LibrarySort = LibrarySort.NAME,
         val isScanning: Boolean = false,
         val hasScanned: Boolean = false,
         val scanFailed: Boolean = false,
@@ -79,6 +101,8 @@ class LibraryViewModel(
             medium = current.medium,
             tracks = tracks,
             videos = videos,
+            query = current.query,
+            sort = current.sort,
             isScanning = current.isScanning,
             hasScanned = current.hasScanned,
             scanFailed = current.scanFailed,
@@ -118,6 +142,16 @@ class LibraryViewModel(
     /** Shows the other collection. The one left behind keeps its rows. */
     fun onMediumChange(medium: LibraryMedium) {
         controls.update { it.copy(medium = medium) }
+    }
+
+    /** Narrows both sections to the rows that mention [query]. */
+    fun onQueryChange(query: String) {
+        controls.update { it.copy(query = query) }
+    }
+
+    /** Orders both sections by the chosen field. */
+    fun onSortChange(sort: LibrarySort) {
+        controls.update { it.copy(sort = sort) }
     }
 
     fun refresh() {

@@ -17,12 +17,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -39,8 +44,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -55,6 +64,8 @@ import com.musiclea.app.domain.model.Video
 import com.musiclea.app.platform.MediaPermissions
 import com.musiclea.app.ui.components.Artwork
 import com.musiclea.app.ui.components.GlassChoice
+import com.musiclea.app.ui.components.GlassContainer
+import com.musiclea.app.ui.components.GlassMainShape
 import com.musiclea.app.ui.components.ScreenHeader
 import com.musiclea.app.ui.theme.MusicLeaTheme
 import org.koin.androidx.compose.koinViewModel
@@ -109,6 +120,8 @@ fun LibraryRoute(
         onRequestPermission = onRequestPermission,
         onRefresh = viewModel::refresh,
         onMediumChange = viewModel::onMediumChange,
+        onQueryChange = viewModel::onQueryChange,
+        onSortChange = viewModel::onSortChange,
         modifier = modifier,
     )
 }
@@ -119,6 +132,8 @@ fun LibraryScreen(
     onRequestPermission: () -> Unit,
     onRefresh: () -> Unit,
     onMediumChange: (LibraryMedium) -> Unit,
+    onQueryChange: (String) -> Unit,
+    onSortChange: (LibrarySort) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val canRescan = when (state.medium) {
@@ -151,9 +166,133 @@ fun LibraryScreen(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
 
+        // Finding and ordering a row only makes sense once there is something to look at, so the
+        // controls appear with the first row and leave with the last.
+        if (state.hasVisibleControls) {
+            SearchConsole(
+                value = state.query,
+                onValueChange = onQueryChange,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp),
+            )
+            SortRow(
+                sort = state.sort,
+                onSelect = onSortChange,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+
         when (state.medium) {
-            LibraryMedium.AUDIO -> AudioSection(state, onRequestPermission, onRefresh)
-            LibraryMedium.VIDEO -> VideoSection(state, onRequestPermission, onRefresh)
+            LibraryMedium.AUDIO -> AudioSection(state, onRequestPermission, onRefresh, onQueryChange)
+            LibraryMedium.VIDEO -> VideoSection(state, onRequestPermission, onRefresh, onQueryChange)
+        }
+    }
+}
+
+/** Whether the section on screen has rows the user can search and order. */
+private val LibraryUiState.hasVisibleControls: Boolean
+    get() = when (medium) {
+        LibraryMedium.AUDIO -> permission != LibraryPermissionState.Denied && tracks.isNotEmpty()
+        LibraryMedium.VIDEO -> videoPermission != LibraryPermissionState.Denied && videos.isNotEmpty()
+    }
+
+/**
+ * The search console: the same glass field as the home link console, so typing into the app looks
+ * the same wherever it happens.
+ */
+@Composable
+private fun SearchConsole(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+
+    GlassContainer(
+        modifier = modifier.fillMaxWidth(),
+        shape = GlassMainShape,
+        selected = focused,
+        contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Search,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { focused = it.isFocused },
+                decorationBox = { field ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (value.isEmpty()) {
+                            Text(
+                                text = "Search the library",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        field()
+                    }
+                },
+            )
+            if (value.isNotEmpty()) {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Clear search",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The order chips, the same chips the home and queue screens use for their choices. */
+@Composable
+private fun SortRow(
+    sort: LibrarySort,
+    onSelect: (LibrarySort) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "SORT",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LibrarySort.entries.forEach { option ->
+            GlassChoice(
+                label = option.label,
+                selected = option == sort,
+                onClick = { onSelect(option) },
+            )
         }
     }
 }
@@ -184,6 +323,7 @@ private fun ColumnScope.AudioSection(
     state: LibraryUiState,
     onRequestPermission: () -> Unit,
     onRefresh: () -> Unit,
+    onQueryChange: (String) -> Unit,
 ) {
     when {
         state.permission == LibraryPermissionState.Denied -> MessagePane(
@@ -195,12 +335,19 @@ private fun ColumnScope.AudioSection(
         )
 
         // A failed refresh must not hide a library that is still stored on disk.
-        state.tracks.isNotEmpty() -> TrackList(
-            tracks = state.tracks,
+        state.visibleTracks.isNotEmpty() -> TrackList(
+            tracks = state.visibleTracks,
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 12.dp),
+        )
+
+        state.audioNoMatches -> MessagePane(
+            title = "No matches",
+            body = "No song or artist mentions that text.",
+            actionLabel = "Clear search",
+            onAction = { onQueryChange("") },
         )
 
         state.scanFailed -> MessagePane(
@@ -232,6 +379,7 @@ private fun ColumnScope.VideoSection(
     state: LibraryUiState,
     onRequestPermission: () -> Unit,
     onRefresh: () -> Unit,
+    onQueryChange: (String) -> Unit,
 ) {
     when {
         state.videoPermission == LibraryPermissionState.Denied -> MessagePane(
@@ -243,12 +391,19 @@ private fun ColumnScope.VideoSection(
         )
 
         // A failed refresh must not hide a library that is still stored on disk.
-        state.videos.isNotEmpty() -> VideoList(
-            videos = state.videos,
+        state.visibleVideos.isNotEmpty() -> VideoList(
+            videos = state.visibleVideos,
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 12.dp),
+        )
+
+        state.videoNoMatches -> MessagePane(
+            title = "No matches",
+            body = "No video or channel mentions that text.",
+            actionLabel = "Clear search",
+            onAction = { onQueryChange("") },
         )
 
         state.scanFailed -> MessagePane(
@@ -445,6 +600,7 @@ private fun LibraryUiState.summary(): String = when (medium) {
     LibraryMedium.AUDIO -> when {
         isScanning -> "Scanning"
         scanFailed && tracks.isNotEmpty() -> "Scan failed · ${tracks.size} tracks"
+        query.isNotBlank() && tracks.isNotEmpty() -> "${visibleTracks.size} of ${tracks.size} tracks"
         tracks.size == 1 -> "1 track"
         else -> "${tracks.size} tracks"
     }
@@ -452,6 +608,7 @@ private fun LibraryUiState.summary(): String = when (medium) {
         videoPermission == LibraryPermissionState.Denied -> "Video access needed"
         isScanning -> "Scanning"
         scanFailed && videos.isNotEmpty() -> "Scan failed · ${videos.size} videos"
+        query.isNotBlank() && videos.isNotEmpty() -> "${visibleVideos.size} of ${videos.size} videos"
         videos.size == 1 -> "1 video"
         else -> "${videos.size} videos"
     }
@@ -505,6 +662,8 @@ private fun LibraryScreenPreview() {
             onRequestPermission = {},
             onRefresh = {},
             onMediumChange = {},
+            onQueryChange = {},
+            onSortChange = {},
         )
     }
 }

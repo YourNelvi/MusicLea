@@ -1,9 +1,11 @@
 package com.musiclea.app.ui.library
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.musiclea.app.domain.model.Track
 import com.musiclea.app.domain.model.Video
@@ -94,9 +96,74 @@ class LibraryScreenTest {
         compose.onNodeWithText("Channel · 1080p").assertIsDisplayed()
     }
 
+    @Test
+    fun theSearchNarrowsTheVisibleRows() {
+        show(
+            LibraryUiState(
+                permission = LibraryPermissionState.Granted,
+                hasScanned = true,
+                tracks = listOf(song, otherSong),
+                query = "tear",
+            ),
+        )
+
+        compose.onNodeWithText("Teardrop").assertIsDisplayed()
+        compose.onNodeWithText("Midnight City").assertDoesNotExist()
+    }
+
+    @Test
+    fun typingInTheSearchFieldReportsTheQuery() {
+        var typed: String? = null
+        show(
+            LibraryUiState(
+                permission = LibraryPermissionState.Granted,
+                hasScanned = true,
+                tracks = listOf(song),
+            ),
+            onQueryChange = { typed = it },
+        )
+
+        compose.onNode(hasSetTextAction()).performTextInput("tear")
+
+        assertEquals("tear", typed)
+    }
+
+    @Test
+    fun choosingAnOrderReportsIt() {
+        var chosen: LibrarySort? = null
+        show(
+            LibraryUiState(
+                permission = LibraryPermissionState.Granted,
+                hasScanned = true,
+                tracks = listOf(song),
+            ),
+            onSortChange = { chosen = it },
+        )
+
+        compose.onNodeWithText("Size").performClick()
+
+        assertEquals(LibrarySort.SIZE, chosen)
+    }
+
+    @Test
+    fun aQueryThatHidesEverythingSaysSo() {
+        show(
+            LibraryUiState(
+                permission = LibraryPermissionState.Granted,
+                hasScanned = true,
+                tracks = listOf(song),
+                query = "zzz",
+            ),
+        )
+
+        compose.onNodeWithText("No matches").assertIsDisplayed()
+    }
+
     private fun show(
         state: LibraryUiState,
         onMediumChange: (LibraryMedium) -> Unit = {},
+        onQueryChange: (String) -> Unit = {},
+        onSortChange: (LibrarySort) -> Unit = {},
     ) {
         compose.setContent {
             MusicLeaTheme {
@@ -105,6 +172,8 @@ class LibraryScreenTest {
                     onRequestPermission = {},
                     onRefresh = {},
                     onMediumChange = onMediumChange,
+                    onQueryChange = onQueryChange,
+                    onSortChange = onSortChange,
                 )
             }
         }
@@ -118,6 +187,15 @@ private val song = Track(
     album = "Album",
     durationMs = 180_000L,
     uri = "content://media/external/audio/media/1",
+)
+
+private val otherSong = Track(
+    id = 2L,
+    title = "Teardrop",
+    artist = "Massive Attack",
+    album = "Mezzanine",
+    durationMs = 330_000L,
+    uri = "content://media/external/audio/media/2",
 )
 
 private val clip = Video(
