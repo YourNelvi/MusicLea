@@ -8,7 +8,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +53,8 @@ fun MusicLeaApp(
     modifier: Modifier = Modifier,
     viewModel: AppViewModel = koinViewModel(),
     updateViewModel: UpdateViewModel = koinViewModel(),
+    sharedLink: String? = null,
+    onSharedLinkConsumed: () -> Unit = {},
 ) {
     val activeDownloads by viewModel.activeDownloads.collectAsStateWithLifecycle()
     val updateState by updateViewModel.uiState.collectAsStateWithLifecycle()
@@ -56,6 +62,16 @@ fun MusicLeaApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+
+    // A link shared from another app waits here until the home screen asks the user about it. It
+    // is held in saveable state so a rotation while the dialog is on screen does not lose it.
+    var pendingSharedLink by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(sharedLink) {
+        val link = sharedLink ?: return@LaunchedEffect
+        pendingSharedLink = link
+        onSharedLinkConsumed()
+        navController.navigateToTab(MusicLeaDestination.Home)
+    }
 
     StudioBackdrop(modifier = modifier) {
         Scaffold(
@@ -90,6 +106,8 @@ fun MusicLeaApp(
                     composable(MusicLeaDestination.Home.route) {
                         HomeRoute(
                             onOpenSettings = { navController.navigate(SETTINGS_ROUTE) },
+                            sharedLink = pendingSharedLink,
+                            onSharedLinkHandled = { pendingSharedLink = null },
                         )
                     }
                     composable(MusicLeaDestination.Library.route) { LibraryRoute() }

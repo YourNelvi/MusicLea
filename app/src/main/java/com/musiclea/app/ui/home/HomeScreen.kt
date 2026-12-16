@@ -85,6 +85,8 @@ fun HomeRoute(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = koinViewModel(),
+    sharedLink: String? = null,
+    onSharedLinkHandled: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -105,6 +107,19 @@ fun HomeRoute(
             modifier = modifier,
         )
 
+        // A link handed over by another app enters the field only after the user says yes. It is
+        // not downloaded either: confirming just fills the field, as if it had been pasted.
+        sharedLink?.let { link ->
+            SharedLinkDialog(
+                link = link,
+                onAccept = {
+                    viewModel.onUrlChange(link)
+                    onSharedLinkHandled()
+                },
+                onDismiss = onSharedLinkHandled,
+            )
+        }
+
         state.duplicate?.let { decision ->
             DuplicateDialog(
                 decision = decision,
@@ -115,6 +130,43 @@ fun HomeRoute(
             )
         }
     }
+}
+
+/**
+ * Asks before a link shared by another app fills the field.
+ *
+ * The dialog says what the link is and that nothing goes down until the user starts it, so the
+ * share sheet of another app can never start a download on its own.
+ */
+@Composable
+internal fun SharedLinkDialog(
+    link: String,
+    onAccept: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Open shared link?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = link,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = "Nothing downloads until you press START DOWNLOAD.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onAccept) { Text("Use link") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 /**

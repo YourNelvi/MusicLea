@@ -59,6 +59,49 @@ class HomeScreenTest {
     }
 
     @Test
+    fun aSharedLinkIsConfirmedBeforeItEntersTheField() {
+        var accepted: String? = null
+        var dismissed = 0
+        compose.setContent {
+            MusicLeaTheme {
+                SharedLinkDialog(
+                    link = "https://youtu.be/abc",
+                    onAccept = { accepted = "https://youtu.be/abc" },
+                    onDismiss = { dismissed++ },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Open shared link?").assertIsDisplayed()
+        compose.onNodeWithText("https://youtu.be/abc").assertIsDisplayed()
+        compose.onNodeWithText("Nothing downloads until you press START DOWNLOAD.").assertIsDisplayed()
+        compose.onNodeWithText("Use link").performClick()
+
+        assertEquals("https://youtu.be/abc", accepted)
+        assertEquals(0, dismissed)
+    }
+
+    @Test
+    fun cancellingASharedLinkLeavesTheFieldAlone() {
+        var accepted = 0
+        var dismissed = 0
+        compose.setContent {
+            MusicLeaTheme {
+                SharedLinkDialog(
+                    link = "https://youtu.be/abc",
+                    onAccept = { accepted++ },
+                    onDismiss = { dismissed++ },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Cancel").performClick()
+
+        assertEquals(0, accepted)
+        assertEquals(1, dismissed)
+    }
+
+    @Test
     fun startDownloadIsReadyOnceThereIsALink() {
         show(HomeUiState(url = "https://www.youtube.com/watch?v=jNQXAC9IVRw"))
 
