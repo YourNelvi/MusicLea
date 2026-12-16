@@ -1,8 +1,11 @@
 package com.musiclea.app.ui.home
 
 import com.musiclea.app.data.download.FakeDownloadRepository
+import com.musiclea.app.data.engine.FakeCookieStore
 import com.musiclea.app.data.settings.FakeDownloadSettings
 import com.musiclea.app.domain.engine.AudioStream
+import com.musiclea.app.domain.engine.CookieImport
+import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadErrorCode
 import com.musiclea.app.domain.engine.OutputType
@@ -34,6 +37,7 @@ class HomeViewModelTest {
 
     private val repository = FakeDownloadRepository()
     private val settings = FakeDownloadSettings()
+    private val cookies = FakeCookieStore()
 
     @After
     fun tearDown() {
@@ -43,7 +47,7 @@ class HomeViewModelTest {
     @Test
     fun `a settled link is read and its track is shown`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
 
         viewModel.onUrlChange(LINK)
@@ -56,7 +60,7 @@ class HomeViewModelTest {
     @Test
     fun `text that is not a link leaves no card`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
 
         viewModel.onUrlChange("a song I like")
@@ -70,7 +74,7 @@ class HomeViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val firstRead = CompletableDeferred<Unit>()
         repository.previewGate = firstRead
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
 
         viewModel.onUrlChange(LINK)
@@ -99,7 +103,7 @@ class HomeViewModelTest {
     fun `a read that fails leaves no card and no rejection`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         repository.previewError = IllegalStateException("The source refused the read")
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
 
         viewModel.onUrlChange(LINK)
@@ -116,7 +120,7 @@ class HomeViewModelTest {
             DownloadErrorCode.AUTH_REQUIRED.message,
             code = DownloadErrorCode.AUTH_REQUIRED,
         )
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
 
         viewModel.onUrlChange(LINK)
@@ -135,7 +139,7 @@ class HomeViewModelTest {
             DownloadErrorCode.EXTRACTION_FAILED.message,
             code = DownloadErrorCode.EXTRACTION_FAILED,
         )
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
 
         viewModel.onUrlChange(LINK)
@@ -147,7 +151,7 @@ class HomeViewModelTest {
     @Test
     fun `starting the download hands the card over to the running download`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
@@ -163,7 +167,7 @@ class HomeViewModelTest {
     fun `a rejected link keeps the rejection and the card`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         repository.startResult = StartDownload.Rejected("That link is already downloading")
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
@@ -178,7 +182,7 @@ class HomeViewModelTest {
     @Test
     fun `a slow read says it is reading before the card arrives`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
         val gate = CompletableDeferred<Unit>()
         repository.previewGate = gate
@@ -199,7 +203,7 @@ class HomeViewModelTest {
     @Test
     fun `a stale read touches nothing the newer one owns`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
         val first = CompletableDeferred<Unit>()
         val second = CompletableDeferred<Unit>()
@@ -236,7 +240,7 @@ class HomeViewModelTest {
     @Test
     fun `a read that answers before the hint never shows it`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         val states = observe(viewModel)
 
         viewModel.onUrlChange(LINK)
@@ -258,7 +262,7 @@ class HomeViewModelTest {
             thumbnailUrl = null,
             audioStreams = listOf(AudioStream("251", "opus", 142)),
         )
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
@@ -273,7 +277,7 @@ class HomeViewModelTest {
     @Test
     fun `editing the link drops the stream pinned for the old one`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
 
         viewModel.onStreamChange("251")
@@ -285,7 +289,7 @@ class HomeViewModelTest {
     @Test
     fun `a duplicate question walks through both steps and is answered once`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
 
         repository.askAbout("download-1", "Song")
@@ -311,7 +315,7 @@ class HomeViewModelTest {
     @Test
     fun `closing the duplicate question stops the attempt`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
         repository.askAbout("download-1", "Song")
         advanceUntilIdle()
@@ -329,7 +333,7 @@ class HomeViewModelTest {
     fun `the video mode offers the qualities the engine reported under the ceiling`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         repository.source = sourceWithVideo()
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
@@ -346,7 +350,7 @@ class HomeViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         settings.update { it.copy(resolutionCap = ResolutionCap.P720) }
         repository.source = sourceWithVideo()
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
@@ -363,7 +367,7 @@ class HomeViewModelTest {
     fun `a video download asks for the quality the user picked`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         repository.source = sourceWithVideo()
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
@@ -383,7 +387,7 @@ class HomeViewModelTest {
     fun `an audio download stays audio and pins no quality`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         repository.source = sourceWithVideo()
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
@@ -398,7 +402,7 @@ class HomeViewModelTest {
     @Test
     fun `the mode belongs to the screen and not to the field`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
 
         viewModel.onModeChange(HomeMode.VIDEO)
@@ -410,7 +414,7 @@ class HomeViewModelTest {
     fun `editing the link drops the quality pinned for the old one`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         repository.source = sourceWithVideo()
-        val viewModel = HomeViewModel(repository, settings)
+        val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
@@ -421,6 +425,127 @@ class HomeViewModelTest {
 
         assertNull(viewModel.uiState.value.selectedVideoQuality)
     }
+
+    @Test
+    fun `a link that needs a session names the service to import cookies for`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.previewError = authRequired()
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+
+        viewModel.onUrlChange(INSTAGRAM_LINK)
+        advanceUntilIdle()
+
+        assertEquals(CookieStoreId.INSTAGRAM, viewModel.uiState.value.sessionService)
+        assertEquals(DownloadErrorCode.AUTH_REQUIRED.message, viewModel.uiState.value.sessionNotice)
+    }
+
+    @Test
+    fun `a read that fails for another reason names no service`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.previewError = DownloadEngineException(
+            DownloadErrorCode.EXTRACTION_FAILED.message,
+            code = DownloadErrorCode.EXTRACTION_FAILED,
+        )
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+
+        viewModel.onUrlChange(INSTAGRAM_LINK)
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.sessionService)
+    }
+
+    @Test
+    fun `a link on an unknown service names no service`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.previewError = authRequired()
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+
+        viewModel.onUrlChange("https://example.com/clip")
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.sessionService)
+    }
+
+    @Test
+    fun `importing cookies from the notice stores them for the link's service and reads it again`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.previewError = authRequired()
+        cookies.importResult = CookieImport.Imported(3)
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+        viewModel.onUrlChange(INSTAGRAM_LINK)
+        advanceUntilIdle()
+        assertEquals(1, repository.previewCount)
+
+        // The platform accepts the jar the user just picked, so the next read answers.
+        repository.previewError = null
+        viewModel.onImportCookies("jar")
+        advanceUntilIdle()
+
+        assertEquals(CookieStoreId.INSTAGRAM, cookies.lastImportId)
+        assertEquals(1, cookies.importCount)
+        assertEquals(2, repository.previewCount)
+        assertEquals("Song", viewModel.uiState.value.preview?.title)
+        assertNull(viewModel.uiState.value.sessionNotice)
+        assertNull(viewModel.uiState.value.sessionService)
+    }
+
+    @Test
+    fun `a rejected jar says why and keeps the service on offer`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.previewError = authRequired()
+        cookies.importResult = CookieImport.NotNetscape
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+        viewModel.onUrlChange(INSTAGRAM_LINK)
+        advanceUntilIdle()
+
+        viewModel.onImportCookies("nothing")
+        advanceUntilIdle()
+
+        assertEquals("That file is not a Netscape cookies.txt", viewModel.uiState.value.sessionNotice)
+        assertEquals(CookieStoreId.INSTAGRAM, viewModel.uiState.value.sessionService)
+        assertEquals(1, repository.previewCount)
+    }
+
+    @Test
+    fun `an unreadable jar says so without touching the store`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.previewError = authRequired()
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+        viewModel.onUrlChange(INSTAGRAM_LINK)
+        advanceUntilIdle()
+
+        viewModel.onImportCookies(null)
+        advanceUntilIdle()
+
+        assertEquals("The file could not be read", viewModel.uiState.value.sessionNotice)
+        assertEquals(0, cookies.importCount)
+    }
+
+    @Test
+    fun `editing the link drops the service named by the old notice`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.previewError = authRequired()
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+        viewModel.onUrlChange(INSTAGRAM_LINK)
+        advanceUntilIdle()
+
+        viewModel.onUrlChange(LINK)
+
+        assertNull(viewModel.uiState.value.sessionService)
+        assertNull(viewModel.uiState.value.sessionNotice)
+    }
+
+    private fun authRequired() = DownloadEngineException(
+        DownloadErrorCode.AUTH_REQUIRED.message,
+        code = DownloadErrorCode.AUTH_REQUIRED,
+    )
 
     /** The state only flows while something watches it, so reading it once is not enough. */
     private fun TestScope.observe(viewModel: HomeViewModel): List<HomeUiState> {
@@ -457,5 +582,6 @@ class HomeViewModelTest {
     private companion object {
         const val LINK = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
         const val LINK_TWO = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+        const val INSTAGRAM_LINK = "https://www.instagram.com/p/abc/"
     }
 }

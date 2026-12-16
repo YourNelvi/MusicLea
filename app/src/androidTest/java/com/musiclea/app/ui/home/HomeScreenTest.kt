@@ -18,6 +18,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.AudioStream
+import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedSource
@@ -380,6 +381,35 @@ class HomeScreenTest {
         VideoQuality("135", 480, "mp4", hasVideo = true, hasAudio = false, sizeBytes = null),
     )
 
+    @Test
+    fun aSessionNoticeOffersTheImportForItsService() {
+        var imports = 0
+        show(
+            HomeUiState(
+                url = "https://www.instagram.com/p/abc/",
+                sessionNotice = "This content needs a session",
+                sessionService = CookieStoreId.INSTAGRAM,
+            ),
+            onImportCookies = { imports++ },
+        )
+
+        compose.onNodeWithText("Import cookies for Instagram").performScrollTo().performClick()
+
+        assertEquals(1, imports)
+    }
+
+    @Test
+    fun aSessionNoticeWithoutAServiceOffersNoImport() {
+        show(
+            HomeUiState(
+                url = "https://example.com/clip",
+                sessionNotice = "This content needs a session",
+            ),
+        )
+
+        compose.onNodeWithText("Import cookies", substring = true).assertDoesNotExist()
+    }
+
     private fun show(
         state: HomeUiState,
         onPaste: () -> Unit = {},
@@ -387,6 +417,7 @@ class HomeScreenTest {
         onQualityChange: (AudioQuality) -> Unit = {},
         onStreamChange: (String?) -> Unit = {},
         onVideoQualityChange: (VideoQuality) -> Unit = {},
+        onImportCookies: () -> Unit = {},
     ) {
         compose.setContent {
             MusicLeaTheme(darkTheme = true) {
@@ -402,6 +433,7 @@ class HomeScreenTest {
                     onModeChange = {},
                     onVideoQualityChange = onVideoQualityChange,
                     onOpenSettings = {},
+                    onImportCookies = onImportCookies,
                 )
             }
         }

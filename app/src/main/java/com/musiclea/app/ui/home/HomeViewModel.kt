@@ -4,10 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.CookieImport
+import com.musiclea.app.domain.engine.CookieStore
+import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.VideoQuality
+import com.musiclea.app.domain.engine.cookieStoreIdFor
 import com.musiclea.app.domain.engine.selectVideoQualities
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.repository.DownloadRepository
@@ -32,6 +36,13 @@ data class HomeUiState(
     val rejection: String? = null,
     /** What the screen says when the link needs a session the user has not configured yet. */
     val sessionNotice: String? = null,
+    /**
+     * The service whose jar the link needs, when the link belongs to a known one.
+     *
+     * It is null for a link on a service the app does not know: there is no jar to offer there,
+     * so the screen only says what the engine said.
+     */
+    val sessionService: CookieStoreId? = null,
     val options: DownloadOptions = DownloadOptions(),
     val preview: ResolvedLink? = null,
     val previewReading: Boolean = false,
@@ -58,11 +69,13 @@ enum class DuplicateStep {
 class HomeViewModel(
     private val repository: DownloadRepository,
     private val settings: DownloadSettings,
+    private val cookies: CookieStore,
 ) : ViewModel() {
 
     private val url = MutableStateFlow("")
     private val rejection = MutableStateFlow<String?>(null)
     private val sessionNotice = MutableStateFlow<String?>(null)
+    private val sessionService = MutableStateFlow<CookieStoreId?>(null)
     private val preview = MutableStateFlow<ResolvedLink?>(null)
     private val previewReading = MutableStateFlow(false)
     private val chosenStreamId = MutableStateFlow<String?>(null)
@@ -83,7 +96,9 @@ class HomeViewModel(
      * needs from the user.
      */
     private val notices =
-        combine(rejection, sessionNotice) { rejected, session -> Notices(rejected, session) }
+        combine(rejection, sessionNotice, sessionService) { rejected, session, service ->
+            Notices(rejected, session, service)
+        }
 
     /** The read the current link asked for, cancelled when the link changes under it. */
     private var previewJob: Job? = null
@@ -110,6 +125,7 @@ class HomeViewModel(
             progress = current?.let { progress[it.id] } ?: 0f,
             rejection = notices.rejection,
             sessionNotice = notices.session,
+            sessionService = notices.service,
             options = options,
         )
     }
@@ -156,6 +172,8 @@ class HomeViewModel(
         // The notice belongs to the link it was read from: a new link starts with nothing said
         // about it until the read answers.
         sessionNotice.value = null
+        // The service named by the notice belonged to the previous link too.
+        sessionService.value = null
         // The card belongs to the link it was read from. Dropping it here means a title from the
         // previous link is never shown under a new one while the new read is still in flight.
         preview.value = null
@@ -193,7 +211,13 @@ class HomeViewModel(
                     val notice = (error as? DownloadEngineException)
                         ?.takeIf { it.code?.needsSession == true }
                         ?.message
-                    if (generation == previewGeneration) sessionNotice.value = notice
+                    if (generation == previewGeneration) {
+                        sessionNotice.value = notice
+                        // The jar that can answer this link is the one of the service the link
+                        // belongs to. A link on a service the app does not know names none, so
+                        // no jar of another platform is ever offered for it.
+                        sessionService.value = if (notice != null) cookieStoreIdFor(value) else null
+                    }
                     null
                 }
                 // An abandoned read answers late, after the link changed under it; its track
@@ -248,6 +272,28 @@ class HomeViewModel(
 
                 is StartDownload.Rejected -> rejection.value = result.reason
             }
+        }
+    }
+
+    /**
+     * Stores the jar the user picked for the service the link needs.
+     *
+     * The jar goes only to the service the notice named, never to another one. A jar that was
+     * accepted makes the link read again, so the user sees whether the session worked instead of
+     * having to guess. A jar that was rejected says why and keeps the offer on screen: the file
+     * the user picked was wrong, not the link.
+     */
+    fun onImportCookies(text: String?) {
+        val service = sessionService.value ?: return
+        if (text == null) {
+            sessionNotice.value = "The file could not be read"
+            return
+        }
+        when (val result = cookies.import(service, text)) {
+            is CookieImport.Imported -> onUrlChange(url.value)
+            CookieImport.NotNetscape -> sessionNotice.value = "That file is not a Netscape cookies.txt"
+            CookieImport.Empty -> sessionNotice.value = "The file held no cookies"
+            is CookieImport.Failed -> sessionNotice.value = result.reason
         }
     }
 
@@ -316,6 +362,7 @@ class HomeViewModel(
 private data class Notices(
     val rejection: String?,
     val session: String?,
+    val service: CookieStoreId?,
 )
 
 /** What the link was read as, and what the user pinned on it. */

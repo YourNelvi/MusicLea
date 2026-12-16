@@ -1,6 +1,8 @@
 package com.musiclea.app.ui.home
 
 import android.content.res.Configuration
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +39,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,9 +59,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.musiclea.app.data.engine.readJarText
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.AudioStream
+import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.ResolutionCap
 import com.musiclea.app.domain.engine.ResolvedLink
@@ -78,6 +84,9 @@ import com.musiclea.app.ui.components.label
 import com.musiclea.app.ui.downloads.downloadRow
 import com.musiclea.app.ui.downloads.formatDuration
 import com.musiclea.app.ui.theme.MusicLeaTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -90,6 +99,31 @@ fun HomeRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    // The jar the user picks is read off the main thread and stored for the service the notice
+    // named. The target is remembered because the picker answers later, and by then the link may
+    // have changed: a jar picked for Instagram never lands in another service's jar.
+    var importTarget by rememberSaveable { mutableStateOf<CookieStoreId?>(null) }
+    val cookiePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val target = importTarget
+        importTarget = null
+        if (uri == null || target == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { it.readJarText() }
+                }.getOrNull()
+            }
+            // The link may have changed while the picker was open; the jar belongs to the service
+            // the notice named at that moment, and nowhere else.
+            if (viewModel.uiState.value.sessionService == target) {
+                viewModel.onImportCookies(text)
+            }
+        }
+    }
 
     Box {
         HomeScreen(
@@ -104,6 +138,12 @@ fun HomeRoute(
             onModeChange = viewModel::onModeChange,
             onVideoQualityChange = viewModel::onVideoQualityChange,
             onOpenSettings = onOpenSettings,
+            onImportCookies = {
+                state.sessionService?.let { service ->
+                    importTarget = service
+                    cookiePicker.launch(arrayOf("*/*"))
+                }
+            },
             modifier = modifier,
         )
 
@@ -167,6 +207,33 @@ internal fun SharedLinkDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
+}
+
+/**
+ * What the screen says when the link needs a session, and the way out of it.
+ *
+ * The offer names the service the link belongs to, because a jar belongs to one service and is
+ * useless for another one. A link on a service the app does not know offers nothing: the app
+ * never lends another platform's jar to a link it does not own.
+ */
+@Composable
+private fun SessionNotice(
+    state: HomeUiState,
+    onImportCookies: () -> Unit,
+) {
+    val notice = state.sessionNotice ?: return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = notice,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        state.sessionService?.let { service ->
+            TextButton(onClick = onImportCookies) {
+                Text("Import cookies for ${service.displayName}")
+            }
+        }
+    }
 }
 
 /**
@@ -248,6 +315,7 @@ fun HomeScreen(
     onModeChange: (HomeMode) -> Unit,
     onVideoQualityChange: (VideoQuality) -> Unit,
     onOpenSettings: () -> Unit,
+    onImportCookies: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val mode = state.mode
@@ -298,6 +366,7 @@ fun HomeScreen(
                 onFormatChange = onFormatChange,
                 onQualityChange = onQualityChange,
                 onStreamChange = onStreamChange,
+                onImportCookies = onImportCookies,
             )
 
             HomeMode.VIDEO -> VideoCommandCenter(
@@ -306,6 +375,7 @@ fun HomeScreen(
                 onPaste = onPaste,
                 onDownload = onDownload,
                 onVideoQualityChange = onVideoQualityChange,
+                onImportCookies = onImportCookies,
             )
         }
 
@@ -391,6 +461,7 @@ private fun AudioCommandCenter(
     onFormatChange: (AudioFormat) -> Unit,
     onQualityChange: (AudioQuality) -> Unit,
     onStreamChange: (String?) -> Unit,
+    onImportCookies: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         UrlConsole(
@@ -410,13 +481,10 @@ private fun AudioCommandCenter(
 
         // The content asked for a session the user has not configured yet. It is not an error:
         // the link stays in the field and the app keeps working on everything else.
-        state.sessionNotice?.let { notice ->
-            Text(
-                text = notice,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        SessionNotice(
+            state = state,
+            onImportCookies = onImportCookies,
+        )
 
         // The first read of a process starts the engine, so the card can take half a minute. The
         // line says the app is working instead of leaving the field looking dead.
@@ -501,6 +569,7 @@ private fun VideoCommandCenter(
     onPaste: () -> Unit,
     onDownload: () -> Unit,
     onVideoQualityChange: (VideoQuality) -> Unit,
+    onImportCookies: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         UrlConsole(
@@ -520,13 +589,10 @@ private fun VideoCommandCenter(
 
         // The content asked for a session the user has not configured yet. It is not an error:
         // the link stays in the field and the app keeps working on everything else.
-        state.sessionNotice?.let { notice ->
-            Text(
-                text = notice,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        SessionNotice(
+            state = state,
+            onImportCookies = onImportCookies,
+        )
 
         if (state.previewReading && state.preview == null) {
             Text(
