@@ -365,14 +365,19 @@ class DatabaseMigrationTest {
                 "`album` TEXT, `durationMs` INTEGER NOT NULL, `uri` TEXT NOT NULL, " +
                 "`albumId` INTEGER, PRIMARY KEY(`id`))"
 
-        /** The version 4 downloads table, which gained `warning` at the end. */
+        /**
+         * The version 4 downloads table, which gained `warning`.
+         *
+         * The columns keep the order the exported schema 4 has, so the fixture is the table a
+         * device really shipped and not an approximation of it.
+         */
         const val VERSION_FOUR_DOWNLOADS =
             "CREATE TABLE IF NOT EXISTS `downloads` (" +
                 "`id` TEXT NOT NULL, `sourceUrl` TEXT NOT NULL, `sourceId` TEXT, " +
                 "`title` TEXT NOT NULL, `artist` TEXT, `durationMs` INTEGER, " +
                 "`thumbnailUrl` TEXT, `state` TEXT NOT NULL, `bytesWritten` INTEGER NOT NULL, " +
-                "`destinationUri` TEXT, `errorMessage` TEXT, `createdAt` INTEGER NOT NULL, " +
-                "`warning` TEXT, PRIMARY KEY(`id`))"
+                "`destinationUri` TEXT, `errorMessage` TEXT, `warning` TEXT, " +
+                "`createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))"
 
         /** The version 5 downloads table, which gained `outputType` at the end. */
         const val VERSION_FIVE_DOWNLOADS =
@@ -405,6 +410,8 @@ class DatabaseMigrationTest {
             "createdAt",
             // Version 3 to 4 appends the column, so on the upgrade path it sits last.
             "warning",
+            // Version 4 to 5 appends the medium of the download, so it follows the warning.
+            "outputType",
         )
     }
 }
