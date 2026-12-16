@@ -154,6 +154,21 @@ class LibraryViewModel(
         controls.update { it.copy(sort = sort) }
     }
 
+    /**
+     * Forgets an item after the device confirmed its file was deleted.
+     *
+     * The system dialog owns the file itself; the row leaves the library as soon as the device
+     * says yes, and the next scan cannot bring it back because the file is gone.
+     */
+    fun onDeleted(medium: LibraryMedium, id: Long) {
+        viewModelScope.launch {
+            when (medium) {
+                LibraryMedium.AUDIO -> repository.removeTrack(id)
+                LibraryMedium.VIDEO -> repository.removeVideo(id)
+            }
+        }
+    }
+
     fun refresh() {
         if (controls.value.isScanning) return
         viewModelScope.launch {

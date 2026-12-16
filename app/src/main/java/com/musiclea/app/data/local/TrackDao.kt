@@ -17,6 +17,9 @@ abstract class TrackDao {
     @Query("DELETE FROM tracks")
     abstract suspend fun deleteAll()
 
+    @Query("DELETE FROM tracks WHERE id = :id")
+    abstract suspend fun deleteById(id: Long)
+
     /**
      * Replaces the stored library with [tracks] in one transaction.
      *

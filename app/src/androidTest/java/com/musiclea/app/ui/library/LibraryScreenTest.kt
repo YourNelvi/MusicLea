@@ -159,11 +159,140 @@ class LibraryScreenTest {
         compose.onNodeWithText("No matches").assertIsDisplayed()
     }
 
+    @Test
+    fun tappingARowOpensItsDetails() {
+        show(
+            LibraryUiState(
+                permission = LibraryPermissionState.Granted,
+                hasScanned = true,
+                tracks = listOf(song),
+            ),
+        )
+
+        compose.onNodeWithText("Song").performClick()
+
+        compose.onNodeWithText("Details").assertIsDisplayed()
+        compose.onNodeWithText("Size 4.0 MB").assertIsDisplayed()
+        compose.onNodeWithText("content://media/external/audio/media/1").assertIsDisplayed()
+    }
+
+    @Test
+    fun openingFromTheDetailsReportsTheItem() {
+        var opened: Pair<String, LibraryMedium>? = null
+        show(
+            LibraryUiState(
+                permission = LibraryPermissionState.Granted,
+                hasScanned = true,
+                tracks = listOf(song),
+            ),
+            onOpen = { uri, medium -> opened = uri to medium },
+        )
+
+        compose.onNodeWithText("Song").performClick()
+        compose.onNodeWithText("Open").performClick()
+
+        assertEquals("content://media/external/audio/media/1" to LibraryMedium.AUDIO, opened)
+    }
+
+    @Test
+    fun sharingFromTheDetailsReportsTheItem() {
+        var shared: Pair<String, LibraryMedium>? = null
+        show(
+            LibraryUiState(
+                permission = LibraryPermissionState.Granted,
+                hasScanned = true,
+                tracks = listOf(song),
+            ),
+            onShare = { uri, medium -> shared = uri to medium },
+        )
+
+        compose.onNodeWithText("Song").performClick()
+        compose.onNodeWithText("Share").performClick()
+
+        assertEquals("content://media/external/audio/media/1" to LibraryMedium.AUDIO, shared)
+    }
+
+    @Test
+    fun deletingAsksBeforeRemovingAnything() {
+        var deleted: Pair<LibraryMedium, Long>? = null
+        show(
+            LibraryUiState(
+                permission = LibraryPermissionState.Granted,
+                hasScanned = true,
+                tracks = listOf(song),
+            ),
+            onDeleteItem = { medium, id, _ -> deleted = medium to id },
+        )
+
+        compose.onNodeWithText("Song").performClick()
+        compose.onNodeWithText("Delete").performClick()
+
+        compose.onNodeWithText("Delete this track?").assertIsDisplayed()
+        assertEquals(null, deleted)
+    }
+
+    @Test
+    fun confirmingDeletionReportsTheItem() {
+        var deleted: Pair<LibraryMedium, Long>? = null
+        show(
+            LibraryUiState(
+                permission = LibraryPermissionState.Granted,
+                hasScanned = true,
+                tracks = listOf(song),
+            ),
+            onDeleteItem = { medium, id, _ -> deleted = medium to id },
+        )
+
+        compose.onNodeWithText("Song").performClick()
+        compose.onNodeWithText("Delete").performClick()
+        compose.onNodeWithText("Delete").performClick()
+
+        assertEquals(LibraryMedium.AUDIO to 1L, deleted)
+    }
+
+    @Test
+    fun cancellingDeletionRemovesNothing() {
+        var deleted: Pair<LibraryMedium, Long>? = null
+        show(
+            LibraryUiState(
+                permission = LibraryPermissionState.Granted,
+                hasScanned = true,
+                tracks = listOf(song),
+            ),
+            onDeleteItem = { medium, id, _ -> deleted = medium to id },
+        )
+
+        compose.onNodeWithText("Song").performClick()
+        compose.onNodeWithText("Delete").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+
+        assertEquals(null, deleted)
+    }
+
+    @Test
+    fun aVideoDetailsShowItsResolution() {
+        show(
+            LibraryUiState(
+                videoPermission = LibraryPermissionState.Granted,
+                medium = LibraryMedium.VIDEO,
+                hasScanned = true,
+                videos = listOf(clip),
+            ),
+        )
+
+        compose.onNodeWithText("Clip").performClick()
+
+        compose.onNodeWithText("Resolution 1920 × 1080").assertIsDisplayed()
+    }
+
     private fun show(
         state: LibraryUiState,
         onMediumChange: (LibraryMedium) -> Unit = {},
         onQueryChange: (String) -> Unit = {},
         onSortChange: (LibrarySort) -> Unit = {},
+        onOpen: (String, LibraryMedium) -> Unit = { _, _ -> },
+        onShare: (String, LibraryMedium) -> Unit = { _, _ -> },
+        onDeleteItem: (LibraryMedium, Long, String) -> Unit = { _, _, _ -> },
     ) {
         compose.setContent {
             MusicLeaTheme {
@@ -174,6 +303,9 @@ class LibraryScreenTest {
                     onMediumChange = onMediumChange,
                     onQueryChange = onQueryChange,
                     onSortChange = onSortChange,
+                    onOpen = onOpen,
+                    onShare = onShare,
+                    onDeleteItem = onDeleteItem,
                 )
             }
         }
@@ -187,6 +319,8 @@ private val song = Track(
     album = "Album",
     durationMs = 180_000L,
     uri = "content://media/external/audio/media/1",
+    sizeBytes = 4_194_304L,
+    dateAddedMs = 1_700_000_000_000L,
 )
 
 private val otherSong = Track(

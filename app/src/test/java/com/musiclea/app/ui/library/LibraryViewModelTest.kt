@@ -205,6 +205,42 @@ class LibraryViewModelTest {
         assertFalse(state.copy(query = "   ").audioNoMatches)
         assertFalse(state.copy(query = "title").audioNoMatches)
     }
+
+    @Test
+    fun `a deleted track leaves the list`() = runTest(dispatcher.scheduler) {
+        val repository = FakeLibraryRepository(
+            tracks = listOf(
+                sampleTrack.copy(id = 1L, title = "Kept"),
+                sampleTrack.copy(id = 2L, title = "Gone"),
+            ),
+            videos = listOf(sampleVideo),
+        )
+        val viewModel = LibraryViewModel(repository)
+
+        viewModel.onDeleted(LibraryMedium.AUDIO, 2L)
+
+        val state = viewModel.uiState.first { it.tracks.size == 1 }
+        assertEquals(listOf(1L), state.tracks.map { it.id })
+        assertEquals(listOf(2L), state.videos.map { it.id })
+    }
+
+    @Test
+    fun `a deleted video leaves the list`() = runTest(dispatcher.scheduler) {
+        val repository = FakeLibraryRepository(
+            tracks = listOf(sampleTrack),
+            videos = listOf(
+                sampleVideo.copy(id = 1L, title = "Kept"),
+                sampleVideo.copy(id = 2L, title = "Gone"),
+            ),
+        )
+        val viewModel = LibraryViewModel(repository)
+
+        viewModel.onDeleted(LibraryMedium.VIDEO, 2L)
+
+        val state = viewModel.uiState.first { it.videos.size == 1 }
+        assertEquals(listOf(1L), state.videos.map { it.id })
+        assertEquals(listOf(1L), state.tracks.map { it.id })
+    }
 }
 
 private val sampleTrack = Track(
@@ -247,5 +283,13 @@ private class FakeLibraryRepository(
         refreshCount++
         refreshes.add(audio to video)
         failure?.let { throw it }
+    }
+
+    override suspend fun removeTrack(id: Long) {
+        trackState.value = trackState.value.filterNot { it.id == id }
+    }
+
+    override suspend fun removeVideo(id: Long) {
+        videoState.value = videoState.value.filterNot { it.id == id }
     }
 }

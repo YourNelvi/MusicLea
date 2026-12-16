@@ -1,14 +1,19 @@
 package com.musiclea.app.ui.library
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,12 +34,14 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -80,6 +88,8 @@ fun LibraryRoute(
     val audioPermission = remember { MediaPermissions.audioReadPermission(Build.VERSION.SDK_INT) }
     val videoPermission = remember { MediaPermissions.videoReadPermission(Build.VERSION.SDK_INT) }
     var hasRequested by rememberSaveable { mutableStateOf(false) }
+    var handoffError by remember { mutableStateOf<String?>(null) }
+    var pendingDelete by remember { mutableStateOf<DeleteRequest?>(null) }
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -88,6 +98,23 @@ fun LibraryRoute(
             audioGranted = context.hasPermission(audioPermission),
             videoGranted = context.hasPermission(videoPermission),
         )
+    }
+
+    // The system owns the file and asks the user itself; the app only learns whether it happened.
+    val deleteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val target = pendingDelete
+        pendingDelete = null
+        if (result.resultCode == Activity.RESULT_OK) {
+            if (target != null) {
+                viewModel.onDeleted(target.medium, target.id)
+            } else {
+                // The request survived an activity rebuild without its target, so the library is
+                // resynchronised with the device instead of trusting a row that may be gone.
+                viewModel.refresh()
+            }
+        }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -122,9 +149,39 @@ fun LibraryRoute(
         onMediumChange = viewModel::onMediumChange,
         onQueryChange = viewModel::onQueryChange,
         onSortChange = viewModel::onSortChange,
+        onOpen = { uri, medium ->
+            handoffError = if (context.openLibraryItem(uri, medium)) {
+                null
+            } else {
+                "No app on this device can open that file"
+            }
+        },
+        onShare = { uri, medium ->
+            handoffError = if (context.shareLibraryItem(uri, medium)) {
+                null
+            } else {
+                "No app on this device can share that file"
+            }
+        },
+        onDeleteItem = { medium, id, uri ->
+            pendingDelete = DeleteRequest(medium, id)
+            try {
+                val request = MediaStore.createDeleteRequest(
+                    context.contentResolver,
+                    listOf(uri.toUri()),
+                )
+                deleteLauncher.launch(IntentSenderRequest.Builder(request).build())
+            } catch (_: Exception) {
+                pendingDelete = null
+                handoffError = "This file could not be removed"
+            }
+        },
+        handoffError = handoffError,
         modifier = modifier,
     )
 }
+
+private data class DeleteRequest(val medium: LibraryMedium, val id: Long)
 
 @Composable
 fun LibraryScreen(
@@ -134,8 +191,14 @@ fun LibraryScreen(
     onMediumChange: (LibraryMedium) -> Unit,
     onQueryChange: (String) -> Unit,
     onSortChange: (LibrarySort) -> Unit,
+    onOpen: (String, LibraryMedium) -> Unit,
+    onShare: (String, LibraryMedium) -> Unit,
+    onDeleteItem: (LibraryMedium, Long, String) -> Unit,
     modifier: Modifier = Modifier,
+    handoffError: String? = null,
 ) {
+    var details by remember { mutableStateOf<LibraryDetails?>(null) }
+    var pendingDelete by remember { mutableStateOf<LibraryDetails?>(null) }
     val canRescan = when (state.medium) {
         LibraryMedium.AUDIO -> state.permission == LibraryPermissionState.Granted
         LibraryMedium.VIDEO -> state.videoPermission == LibraryPermissionState.Granted
@@ -166,6 +229,15 @@ fun LibraryScreen(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
 
+        handoffError?.let { error ->
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+        }
+
         // Finding and ordering a row only makes sense once there is something to look at, so the
         // controls appear with the first row and leave with the last.
         if (state.hasVisibleControls) {
@@ -184,10 +256,150 @@ fun LibraryScreen(
         }
 
         when (state.medium) {
-            LibraryMedium.AUDIO -> AudioSection(state, onRequestPermission, onRefresh, onQueryChange)
-            LibraryMedium.VIDEO -> VideoSection(state, onRequestPermission, onRefresh, onQueryChange)
+            LibraryMedium.AUDIO -> AudioSection(
+                state = state,
+                onRequestPermission = onRequestPermission,
+                onRefresh = onRefresh,
+                onQueryChange = onQueryChange,
+                onSelect = { track -> details = track.toDetails() },
+            )
+            LibraryMedium.VIDEO -> VideoSection(
+                state = state,
+                onRequestPermission = onRequestPermission,
+                onRefresh = onRefresh,
+                onQueryChange = onQueryChange,
+                onSelect = { video -> details = video.toDetails() },
+            )
         }
     }
+
+    details?.let { selected ->
+        DetailsDialog(
+            details = selected,
+            onOpen = {
+                details = null
+                onOpen(selected.uri, selected.medium)
+            },
+            onShare = {
+                details = null
+                onShare(selected.uri, selected.medium)
+            },
+            onDelete = {
+                details = null
+                pendingDelete = selected
+            },
+            onDismiss = { details = null },
+        )
+    }
+
+    pendingDelete?.let { target ->
+        DeleteConfirmDialog(
+            details = target,
+            onConfirm = {
+                pendingDelete = null
+                onDeleteItem(target.medium, target.id, target.uri)
+            },
+            onDismiss = { pendingDelete = null },
+        )
+    }
+}
+
+/** The details of one row with the three things the user can do with it. */
+@Composable
+private fun DetailsDialog(
+    details: LibraryDetails,
+    onOpen: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Details") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = details.title,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = details.subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "Length ${details.length()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (details.medium == LibraryMedium.VIDEO) {
+                    Text(
+                        text = "Resolution ${details.resolution()}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Text(
+                    text = "Size ${details.size()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = "Added ${details.dateAdded()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = "Location",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = details.uri,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = onShare) { Text("Share") }
+                TextButton(onClick = onOpen) { Text("Open") }
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDelete) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+                TextButton(onClick = onDismiss) { Text("Close") }
+            }
+        },
+    )
+}
+
+/** Asks before anything leaves the device; the system then asks again over the file itself. */
+@Composable
+private fun DeleteConfirmDialog(
+    details: LibraryDetails,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (details.medium == LibraryMedium.AUDIO) "Delete this track?" else "Delete this video?",
+            )
+        },
+        text = {
+            Text("\"${details.title}\" will be removed from this device.")
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Delete", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 /** Whether the section on screen has rows the user can search and order. */
@@ -324,6 +536,7 @@ private fun ColumnScope.AudioSection(
     onRequestPermission: () -> Unit,
     onRefresh: () -> Unit,
     onQueryChange: (String) -> Unit,
+    onSelect: (Track) -> Unit,
 ) {
     when {
         state.permission == LibraryPermissionState.Denied -> MessagePane(
@@ -337,6 +550,7 @@ private fun ColumnScope.AudioSection(
         // A failed refresh must not hide a library that is still stored on disk.
         state.visibleTracks.isNotEmpty() -> TrackList(
             tracks = state.visibleTracks,
+            onClick = onSelect,
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 16.dp)
@@ -380,6 +594,7 @@ private fun ColumnScope.VideoSection(
     onRequestPermission: () -> Unit,
     onRefresh: () -> Unit,
     onQueryChange: (String) -> Unit,
+    onSelect: (Video) -> Unit,
 ) {
     when {
         state.videoPermission == LibraryPermissionState.Denied -> MessagePane(
@@ -393,6 +608,7 @@ private fun ColumnScope.VideoSection(
         // A failed refresh must not hide a library that is still stored on disk.
         state.visibleVideos.isNotEmpty() -> VideoList(
             videos = state.visibleVideos,
+            onClick = onSelect,
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 16.dp)
@@ -440,6 +656,7 @@ private fun ColumnScope.VideoSection(
 internal fun TrackList(
     tracks: List<Track>,
     modifier: Modifier = Modifier,
+    onClick: (Track) -> Unit = {},
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -448,17 +665,18 @@ internal fun TrackList(
     ) {
         LazyColumn(contentPadding = PaddingValues(vertical = 6.dp)) {
             items(items = tracks, key = { track -> track.id }) { track ->
-                TrackRow(track)
+                TrackRow(track, onClick = { onClick(track) })
             }
         }
     }
 }
 
 @Composable
-private fun TrackRow(track: Track) {
+private fun TrackRow(track: Track, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -500,6 +718,7 @@ private fun TrackRow(track: Track) {
 internal fun VideoList(
     videos: List<Video>,
     modifier: Modifier = Modifier,
+    onClick: (Video) -> Unit = {},
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -508,17 +727,18 @@ internal fun VideoList(
     ) {
         LazyColumn(contentPadding = PaddingValues(vertical = 6.dp)) {
             items(items = videos, key = { video -> video.id }) { video ->
-                VideoRow(video)
+                VideoRow(video, onClick = { onClick(video) })
             }
         }
     }
 }
 
 @Composable
-private fun VideoRow(video: Video) {
+private fun VideoRow(video: Video, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -614,15 +834,45 @@ private fun LibraryUiState.summary(): String = when (medium) {
     }
 }
 
-private fun Long.asDuration(): String {
-    val totalSeconds = this / 1_000
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return "%d:%02d".format(minutes, seconds)
-}
-
 private fun Context.hasPermission(permission: String): Boolean =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+/**
+ * Hands the file to whichever app the user wants to read it with.
+ *
+ * The kind of media decides the kind of app, so a video is offered to the gallery and video
+ * players, never to a music player.
+ */
+private fun Context.openLibraryItem(uri: String, medium: LibraryMedium): Boolean {
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri.toUri(), medium.mimeType())
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    return try {
+        startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+}
+
+/** Offers the file to the share sheet with the media type of its collection. */
+private fun Context.shareLibraryItem(uri: String, medium: LibraryMedium): Boolean {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = medium.mimeType()
+        putExtra(Intent.EXTRA_STREAM, uri.toUri())
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    return try {
+        startActivity(Intent.createChooser(send, "Share"))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+}
+
+private fun LibraryMedium.mimeType(): String =
+    if (this == LibraryMedium.AUDIO) "audio/*" else "video/*"
 
 private fun Context.openAppSettings() {
     val intent = Intent(
@@ -664,6 +914,9 @@ private fun LibraryScreenPreview() {
             onMediumChange = {},
             onQueryChange = {},
             onSortChange = {},
+            onOpen = { _, _ -> },
+            onShare = { _, _ -> },
+            onDeleteItem = { _, _, _ -> },
         )
     }
 }

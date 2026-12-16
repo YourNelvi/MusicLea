@@ -30,6 +30,14 @@ class OfflineLibraryRepository(
         tracks?.let { trackDao.replaceAll(it) }
         videos?.let { videoDao.replaceAll(it) }
     }
+
+    override suspend fun removeTrack(id: Long) {
+        trackDao.deleteById(id)
+    }
+
+    override suspend fun removeVideo(id: Long) {
+        videoDao.deleteById(id)
+    }
 }
 
 internal fun TrackEntity.toDomain(): Track = Track(

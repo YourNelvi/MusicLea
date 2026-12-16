@@ -167,6 +167,30 @@ class OfflineLibraryRepositoryTest {
         assertEquals(listOf(1L), trackDao.current.map { it.id })
         assertEquals(listOf(2L), videoDao.current.map { it.id })
     }
+
+    @Test
+    fun `removing a track deletes only that row and leaves the videos alone`() = runTest {
+        val trackDao = FakeTrackDao(listOf(storedTrack(id = 1), storedTrack(id = 2)))
+        val videoDao = FakeVideoDao(listOf(storedVideo(id = 5)))
+        val repository = repositoryWith(trackDao = trackDao, videoDao = videoDao)
+
+        repository.removeTrack(1L)
+
+        assertEquals(listOf(2L), trackDao.current.map { it.id })
+        assertEquals(listOf(5L), videoDao.current.map { it.id })
+    }
+
+    @Test
+    fun `removing a video deletes only that row and leaves the tracks alone`() = runTest {
+        val trackDao = FakeTrackDao(listOf(storedTrack(id = 1)))
+        val videoDao = FakeVideoDao(listOf(storedVideo(id = 5), storedVideo(id = 6)))
+        val repository = repositoryWith(trackDao = trackDao, videoDao = videoDao)
+
+        repository.removeVideo(5L)
+
+        assertEquals(listOf(6L), videoDao.current.map { it.id })
+        assertEquals(listOf(1L), trackDao.current.map { it.id })
+    }
 }
 
 private fun repositoryWith(
@@ -246,6 +270,10 @@ private class FakeTrackDao(
     override suspend fun deleteAll() {
         tracks.value = emptyList()
     }
+
+    override suspend fun deleteById(id: Long) {
+        tracks.value = tracks.value.filterNot { it.id == id }
+    }
 }
 
 private class FakeVideoDao(
@@ -265,5 +293,9 @@ private class FakeVideoDao(
 
     override suspend fun deleteAll() {
         videos.value = emptyList()
+    }
+
+    override suspend fun deleteById(id: Long) {
+        videos.value = videos.value.filterNot { it.id == id }
     }
 }

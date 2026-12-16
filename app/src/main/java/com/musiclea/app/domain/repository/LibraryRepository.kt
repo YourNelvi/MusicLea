@@ -18,4 +18,15 @@ interface LibraryRepository {
      * for must not wipe the videos it could not read this time.
      */
     suspend fun refresh(audio: Boolean, video: Boolean)
+
+    /**
+     * Forgets a track once the device confirmed its file was deleted.
+     *
+     * The row mirrors the device collection, so a file the user removed must leave the library
+     * here as well instead of waiting for the next scan.
+     */
+    suspend fun removeTrack(id: Long)
+
+    /** Forgets a video once the device confirmed its file was deleted. */
+    suspend fun removeVideo(id: Long)
 }

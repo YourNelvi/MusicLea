@@ -17,6 +17,9 @@ abstract class VideoDao {
     @Query("DELETE FROM videos")
     abstract suspend fun deleteAll()
 
+    @Query("DELETE FROM videos WHERE id = :id")
+    abstract suspend fun deleteById(id: Long)
+
     /**
      * Replaces the stored video library with [videos] in one transaction.
      *
