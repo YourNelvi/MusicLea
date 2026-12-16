@@ -40,6 +40,8 @@ internal fun TrackEntity.toDomain(): Track = Track(
     durationMs = durationMs,
     uri = uri,
     albumId = albumId,
+    sizeBytes = sizeBytes,
+    dateAddedMs = dateAddedMs,
 )
 
 internal fun VideoEntity.toDomain(): Video = Video(
@@ -50,4 +52,6 @@ internal fun VideoEntity.toDomain(): Video = Video(
     width = width,
     height = height,
     uri = uri,
+    sizeBytes = sizeBytes,
+    dateAddedMs = dateAddedMs,
 )

@@ -25,6 +25,8 @@ class MediaStoreLibraryScanner(
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.SIZE,
+            MediaStore.Audio.Media.DATE_ADDED,
         )
 
         contentResolver.query(
@@ -44,6 +46,8 @@ class MediaStoreLibraryScanner(
             MediaStore.Video.Media.DURATION,
             MediaStore.Video.Media.WIDTH,
             MediaStore.Video.Media.HEIGHT,
+            MediaStore.Video.Media.SIZE,
+            MediaStore.Video.Media.DATE_ADDED,
         )
 
         contentResolver.query(
@@ -63,6 +67,8 @@ private fun Cursor.readRows(): List<TrackEntity> {
     val albumIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
     val durationIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
     val albumIdIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+    val sizeIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+    val dateAddedIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
 
     return buildList {
         while (moveToNext()) {
@@ -74,6 +80,8 @@ private fun Cursor.readRows(): List<TrackEntity> {
                     album = getString(albumIndex),
                     durationMs = getLong(durationIndex),
                     albumId = getLong(albumIdIndex),
+                    sizeBytes = getLong(sizeIndex),
+                    dateAddedSeconds = getLong(dateAddedIndex),
                 ).toTrackEntity(),
             )
         }
@@ -87,6 +95,8 @@ private fun Cursor.readVideoRows(): List<VideoEntity> {
     val durationIndex = getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
     val widthIndex = getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH)
     val heightIndex = getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
+    val sizeIndex = getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+    val dateAddedIndex = getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
 
     return buildList {
         while (moveToNext()) {
@@ -98,6 +108,8 @@ private fun Cursor.readVideoRows(): List<VideoEntity> {
                     durationMs = getLong(durationIndex),
                     width = getInt(widthIndex),
                     height = getInt(heightIndex),
+                    sizeBytes = getLong(sizeIndex),
+                    dateAddedSeconds = getLong(dateAddedIndex),
                 ).toVideoEntity(),
             )
         }

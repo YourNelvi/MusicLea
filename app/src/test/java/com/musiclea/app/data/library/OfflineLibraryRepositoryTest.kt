@@ -63,6 +63,8 @@ class OfflineLibraryRepositoryTest {
         assertEquals(1920, video.width)
         assertEquals(1080, video.height)
         assertEquals("content://video/9", video.uri)
+        assertEquals(9_000L, video.sizeBytes)
+        assertEquals(1_700_000_000_000L, video.dateAddedMs)
     }
 
     @Test
@@ -199,6 +201,8 @@ private fun storedVideo(
     width = 1920,
     height = 1080,
     uri = "content://video/$id",
+    sizeBytes = 9_000L,
+    dateAddedMs = 1_700_000_000_000L,
 )
 
 private class FakeScanner(

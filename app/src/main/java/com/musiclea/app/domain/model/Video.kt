@@ -8,6 +8,9 @@ package com.musiclea.app.domain.model
  * @property width frame width in pixels, or null when the device does not report one.
  * @property height frame height in pixels, or null when the device does not report one.
  * @property uri location the player resolves: a content:// or file:// URI.
+ * @property sizeBytes size of the file in bytes, or zero when the device does not report one.
+ * @property dateAddedMs when the device added the file to its collection, in epoch milliseconds,
+ *   or zero when the device did not say.
  */
 data class Video(
     val id: Long,
@@ -17,4 +20,6 @@ data class Video(
     val width: Int? = null,
     val height: Int? = null,
     val uri: String,
+    val sizeBytes: Long = 0L,
+    val dateAddedMs: Long = 0L,
 )

@@ -85,3 +85,20 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
         )
     }
 }
+
+/**
+ * Version 7 records the size and the date the device reports for every item of both libraries.
+ *
+ * The library can be ordered by date, name or size and a row can show its details, so the two
+ * numbers have to be stored next to the item instead of being asked for one by one. The columns
+ * start at zero: nothing was measured before this version, and zero means "unknown" rather than
+ * an empty file or a date in 1970. The next scan fills them in.
+ */
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `tracks` ADD COLUMN `sizeBytes` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `tracks` ADD COLUMN `dateAddedMs` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `videos` ADD COLUMN `sizeBytes` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `videos` ADD COLUMN `dateAddedMs` INTEGER NOT NULL DEFAULT 0")
+    }
+}

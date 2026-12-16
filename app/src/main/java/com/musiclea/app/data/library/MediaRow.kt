@@ -12,6 +12,9 @@ data class MediaRow(
     val album: String?,
     val durationMs: Long,
     val albumId: Long? = null,
+    val sizeBytes: Long = 0L,
+    /** MediaStore reports the date in seconds; the app keeps milliseconds everywhere else. */
+    val dateAddedSeconds: Long = 0L,
 )
 
 fun MediaRow.toTrackEntity(): TrackEntity = TrackEntity(
@@ -23,4 +26,6 @@ fun MediaRow.toTrackEntity(): TrackEntity = TrackEntity(
     uri = "content://media/external/audio/media/$id",
     // MediaStore reports 0 when the device knows no album, and 0 addresses no picture.
     albumId = albumId?.takeIf { it > 0 },
+    sizeBytes = sizeBytes.coerceAtLeast(0L),
+    dateAddedMs = dateAddedSeconds.coerceAtLeast(0L) * 1_000L,
 )

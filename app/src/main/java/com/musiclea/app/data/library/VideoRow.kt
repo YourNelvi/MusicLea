@@ -12,6 +12,9 @@ data class VideoRow(
     val durationMs: Long,
     val width: Int? = null,
     val height: Int? = null,
+    val sizeBytes: Long = 0L,
+    /** MediaStore reports the date in seconds; the app keeps milliseconds everywhere else. */
+    val dateAddedSeconds: Long = 0L,
 )
 
 fun VideoRow.toVideoEntity(): VideoEntity = VideoEntity(
@@ -23,4 +26,6 @@ fun VideoRow.toVideoEntity(): VideoEntity = VideoEntity(
     width = width?.takeIf { it > 0 },
     height = height?.takeIf { it > 0 },
     uri = "content://media/external/video/media/$id",
+    sizeBytes = sizeBytes.coerceAtLeast(0L),
+    dateAddedMs = dateAddedSeconds.coerceAtLeast(0L) * 1_000L,
 )

@@ -46,6 +46,22 @@ class VideoRowMapperTest {
             row().toVideoEntity().uri,
         )
     }
+
+    @Test
+    fun `keeps the size and turns the reported date into milliseconds`() {
+        val entity = row(sizeBytes = 9_000_000L, dateAddedSeconds = 1_700_000_000L).toVideoEntity()
+
+        assertEquals(9_000_000L, entity.sizeBytes)
+        assertEquals(1_700_000_000_000L, entity.dateAddedMs)
+    }
+
+    @Test
+    fun `rejects a negative size and date`() {
+        val entity = row(sizeBytes = -1L, dateAddedSeconds = -5L).toVideoEntity()
+
+        assertEquals(0L, entity.sizeBytes)
+        assertEquals(0L, entity.dateAddedMs)
+    }
 }
 
 private fun row(
@@ -55,6 +71,8 @@ private fun row(
     durationMs: Long = 180_000L,
     width: Int? = 1920,
     height: Int? = 1080,
+    sizeBytes: Long = 0L,
+    dateAddedSeconds: Long = 0L,
 ): VideoRow = VideoRow(
     id = id,
     title = title,
@@ -62,4 +80,6 @@ private fun row(
     durationMs = durationMs,
     width = width,
     height = height,
+    sizeBytes = sizeBytes,
+    dateAddedSeconds = dateAddedSeconds,
 )
