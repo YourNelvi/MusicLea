@@ -152,7 +152,7 @@ class OfflineDownloadRepository(
             val changed = downloadDao.failInStates(
                 id = id,
                 fromStates = ACTIVE_STATES,
-                state = DownloadState.FAILED,
+                state = DownloadState.CANCELED,
                 errorMessage = CANCELLED_MESSAGE,
             )
             if (changed > 0) progress.update { it - id }
@@ -185,6 +185,9 @@ class OfflineDownloadRepository(
         outputType: OutputType,
         videoQuality: VideoQuality?,
     ) {
+        // The row says what the attempt is doing: first it reads the link, and only then does it
+        // wait its turn or come down.
+        markInspecting(id)
         val link = try {
             engine.resolve(url)
         } catch (cancellation: CancellationException) {
@@ -194,6 +197,9 @@ class OfflineDownloadRepository(
             markFailed(id, error)
             return
         }
+        // The link is read: the attempt now waits for its turn, or for the answer to the question
+        // the screen may have to ask about it.
+        markQueued(id)
         when (link) {
             is ResolvedLink.Track ->
                 attempt(
@@ -209,6 +215,18 @@ class OfflineDownloadRepository(
 
             is ResolvedLink.Playlist -> downloadPlaylist(id, link.playlist, outputType)
         }
+    }
+
+    /** Records that the attempt is reading the link the user pasted. */
+    private suspend fun markInspecting(id: String) {
+        val row = downloadDao.findById(id) ?: return
+        downloadDao.upsert(row.copy(state = DownloadState.INSPECTING))
+    }
+
+    /** Records that the link is read and the attempt is waiting for its turn. */
+    private suspend fun markQueued(id: String) {
+        val row = downloadDao.findById(id) ?: return
+        downloadDao.upsert(row.copy(state = DownloadState.QUEUED))
     }
 
     /**
@@ -299,7 +317,7 @@ class OfflineDownloadRepository(
                         artist = resolved.artist,
                         durationMs = resolved.durationMs,
                         thumbnailUrl = resolved.thumbnailUrl,
-                        state = DownloadState.RUNNING,
+                        state = DownloadState.DOWNLOADING,
                     ),
                 )
 
@@ -320,6 +338,13 @@ class OfflineDownloadRepository(
                     val warning = if (coverMissing) NO_COVER_WARNING else null
 
                     try {
+                        // The file is there and the app is still working on it: the cover is
+                        // checked and the file is delivered to the collection.
+                        downloadDao.updateProgress(
+                            id = id,
+                            state = DownloadState.POST_PROCESSING,
+                            bytesWritten = downloaded.bytes,
+                        )
                         // The file name is the one thing the user asked to keep untouched by default,
                         // so the readable name only replaces the source title when they opted in.
                         val publishedTitle = if (options.cleanFileName) {
@@ -395,7 +420,7 @@ class OfflineDownloadRepository(
                 val changed = downloadDao.failInStates(
                     id = id,
                     fromStates = ACTIVE_STATES,
-                    state = DownloadState.FAILED,
+                    state = DownloadState.CANCELED,
                     errorMessage = CANCELLED_MESSAGE,
                 )
                 if (changed > 0) progress.update { it - id }
@@ -419,7 +444,7 @@ class OfflineDownloadRepository(
             val changed = downloadDao.failInStates(
                 id = id,
                 fromStates = ACTIVE_STATES,
-                state = DownloadState.FAILED,
+                state = DownloadState.CANCELED,
                 errorMessage = CANCELLED_MESSAGE,
             )
             if (changed > 0) progress.update { it - id }
@@ -532,9 +557,16 @@ class OfflineDownloadRepository(
         }
     }
 
+    /**
+     * Closes an attempt the user did not let through.
+     *
+     * Backing out of the question is a cancellation, so the row says so: the user stopped it,
+     * nothing failed. The skip answer is a decision about the file, and it keeps the reason it
+     * carries.
+     */
     private suspend fun stopDuplicate(id: String, message: String) {
         withContext(NonCancellable) {
-            downloadDao.updateFailed(id, DownloadState.FAILED, message)
+            downloadDao.updateFailed(id, DownloadState.CANCELED, message)
         }
         progress.update { it - id }
     }
@@ -600,7 +632,18 @@ private fun DownloadEntity.toDomain(): Download = Download(
 
 private const val ALBUM = "MusicLea"
 private const val NO_COVER_WARNING = "Saved without the cover art"
-private val ACTIVE_STATES = listOf(DownloadState.QUEUED, DownloadState.RUNNING)
+/**
+ * The states an attempt can still move on from.
+ *
+ * A cancelled attempt is not one of them: it frees the link at once and the user can start it
+ * again. A finished one is not either: it is the file the user asked for.
+ */
+private val ACTIVE_STATES = listOf(
+    DownloadState.QUEUED,
+    DownloadState.INSPECTING,
+    DownloadState.DOWNLOADING,
+    DownloadState.POST_PROCESSING,
+)
 private const val CANCELLED_MESSAGE = "Cancelled"
 private const val DUPLICATE_MESSAGE = "That song is already in your collection"
 private const val INTERRUPTED_MESSAGE = "The app closed before the download finished"

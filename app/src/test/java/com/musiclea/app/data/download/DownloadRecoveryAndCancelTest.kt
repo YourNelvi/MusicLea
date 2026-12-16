@@ -62,7 +62,7 @@ class DownloadRecoveryAndCancelTest {
         val failed = row("failed", DownloadState.FAILED, url = "https://example.com/failed")
             .copy(errorMessage = "HTTP Error 403")
         dao.upsert(queued)
-        dao.upsert(row("running", DownloadState.RUNNING))
+        dao.upsert(row("running", DownloadState.DOWNLOADING))
         dao.upsert(completed)
         dao.upsert(failed)
 
@@ -100,7 +100,7 @@ class DownloadRecoveryAndCancelTest {
 
     @Test
     fun `recovery frees the link and a second recovery is a no-op`() = runTest {
-        dao.upsert(row("stuck", DownloadState.RUNNING))
+        dao.upsert(row("stuck", DownloadState.DOWNLOADING))
         val repository = repository()
 
         assertEquals(1, repository.recoverInterrupted())
@@ -119,7 +119,7 @@ class DownloadRecoveryAndCancelTest {
 
         val row = dao.snapshot().single()
         assertEquals(started.id, row.id)
-        assertEquals(DownloadState.FAILED, row.state)
+        assertEquals(DownloadState.CANCELED, row.state)
         assertEquals("Cancelled", row.errorMessage)
         assertEquals(0, engine.resolveCalls)
         assertEquals(listOf(started.id), engine.cancelled)
@@ -132,13 +132,13 @@ class DownloadRecoveryAndCancelTest {
         val repository = repository()
         val started = repository.start("https://example.com/song") as StartDownload.Started
         advanceUntilIdle()
-        assertEquals(DownloadState.QUEUED, dao.snapshot().single().state)
+        assertEquals(DownloadState.INSPECTING, dao.snapshot().single().state)
 
         repository.cancel(started.id)
         advanceUntilIdle()
 
         val row = dao.snapshot().single()
-        assertEquals(DownloadState.FAILED, row.state)
+        assertEquals(DownloadState.CANCELED, row.state)
         assertEquals("Cancelled", row.errorMessage)
     }
 
@@ -148,13 +148,13 @@ class DownloadRecoveryAndCancelTest {
         val repository = repository()
         val started = repository.start("https://example.com/song") as StartDownload.Started
         advanceUntilIdle()
-        assertEquals(DownloadState.RUNNING, dao.snapshot().single().state)
+        assertEquals(DownloadState.DOWNLOADING, dao.snapshot().single().state)
 
         repository.cancel(started.id)
         advanceUntilIdle()
 
         val row = dao.snapshot().single()
-        assertEquals(DownloadState.FAILED, row.state)
+        assertEquals(DownloadState.CANCELED, row.state)
         assertEquals("Cancelled", row.errorMessage)
         assertEquals(listOf(started.id), engine.cancelled)
         assertTrue(repository.observeProgress().first().isEmpty())
@@ -197,7 +197,7 @@ class DownloadRecoveryAndCancelTest {
 
     @Test
     fun `cancel of a recovered attempt keeps the recovery message`() = runTest {
-        dao.upsert(row("stuck", DownloadState.RUNNING))
+        dao.upsert(row("stuck", DownloadState.DOWNLOADING))
         val repository = repository()
         repository.recoverInterrupted()
 
@@ -232,7 +232,7 @@ class DownloadRecoveryAndCancelTest {
         advanceUntilIdle()
 
         val row = dao.snapshot().single()
-        assertEquals(DownloadState.FAILED, row.state)
+        assertEquals(DownloadState.CANCELED, row.state)
         assertEquals("Cancelled", row.errorMessage)
     }
 
@@ -248,9 +248,9 @@ class DownloadRecoveryAndCancelTest {
         advanceUntilIdle()
 
         val rows = dao.snapshot().associateBy { it.id }
-        assertEquals(DownloadState.FAILED, rows.getValue(a.id).state)
+        assertEquals(DownloadState.CANCELED, rows.getValue(a.id).state)
         assertEquals("Cancelled", rows.getValue(a.id).errorMessage)
-        assertEquals(DownloadState.RUNNING, rows.getValue(b.id).state)
+        assertEquals(DownloadState.DOWNLOADING, rows.getValue(b.id).state)
         assertNull(rows.getValue(b.id).errorMessage)
 
         engine.downloadGate?.complete(Unit)

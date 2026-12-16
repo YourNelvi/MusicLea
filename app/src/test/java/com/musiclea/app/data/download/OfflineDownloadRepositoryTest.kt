@@ -189,7 +189,7 @@ class OfflineDownloadRepositoryTest {
     @Test
     fun `attempts left active by a previous process are recovered as failed`() = runTest {
         dao.upsert(row("queued", DownloadState.QUEUED))
-        dao.upsert(row("running", DownloadState.RUNNING))
+        dao.upsert(row("running", DownloadState.DOWNLOADING))
         val repository = repository()
 
         val recovered = repository.recoverInterrupted()
@@ -202,7 +202,7 @@ class OfflineDownloadRepositoryTest {
 
     @Test
     fun `a recovered attempt no longer blocks its link`() = runTest {
-        dao.upsert(row("stuck", DownloadState.RUNNING))
+        dao.upsert(row("stuck", DownloadState.DOWNLOADING))
         val repository = repository()
         repository.recoverInterrupted()
 
@@ -221,7 +221,7 @@ class OfflineDownloadRepositoryTest {
         advanceUntilIdle()
 
         val attempt = dao.snapshot().single()
-        assertEquals(DownloadState.FAILED, attempt.state)
+        assertEquals(DownloadState.CANCELED, attempt.state)
         assertEquals("Cancelled", attempt.errorMessage)
         assertEquals(started.id, engine.cancelledProcess)
     }
@@ -237,7 +237,7 @@ class OfflineDownloadRepositoryTest {
         advanceUntilIdle()
 
         val attempt = dao.snapshot().single()
-        assertEquals(DownloadState.FAILED, attempt.state)
+        assertEquals(DownloadState.CANCELED, attempt.state)
         assertEquals("Cancelled", attempt.errorMessage)
         assertTrue(repository.start("https://example.com/song") is StartDownload.Started)
     }
@@ -295,7 +295,7 @@ class OfflineDownloadRepositoryTest {
         advanceUntilIdle()
 
         assertEquals(1, engine.downloadCount)
-        assertEquals(DownloadState.FAILED, dao.snapshot().single().state)
+        assertEquals(DownloadState.CANCELED, dao.snapshot().single().state)
     }
 
     @Test
@@ -514,14 +514,14 @@ class OfflineDownloadRepositoryTest {
         val started = repository.start("https://example.com/song") as StartDownload.Started
         val staging = File(root, started.id)
         advanceUntilIdle()
-        assertEquals(DownloadState.RUNNING, dao.snapshot().single().state)
+        assertEquals(DownloadState.DOWNLOADING, dao.snapshot().single().state)
         assertTrue("the engine had written into the staging directory", staging.exists())
 
         repository.cancel(started.id)
         advanceUntilIdle()
 
         val attempt = dao.snapshot().single()
-        assertEquals(DownloadState.FAILED, attempt.state)
+        assertEquals(DownloadState.CANCELED, attempt.state)
         assertEquals("Cancelled", attempt.errorMessage)
         assertNull(attempt.destinationUri)
         assertNull(publisher.publishedFile)
@@ -648,7 +648,8 @@ class OfflineDownloadRepositoryTest {
         advanceUntilIdle()
 
         val attempt = dao.snapshot().first { it.id == started.id }
-        assertEquals(DownloadState.FAILED, attempt.state)
+        // The attempt was stopped on purpose by the policy the user set, so it did not fail.
+        assertEquals(DownloadState.CANCELED, attempt.state)
         assertEquals("That song is already in your collection", attempt.errorMessage)
         assertNull(engine.requestedOptions)
         assertTrue(repository.observeDecisions().first().isEmpty())
@@ -707,7 +708,7 @@ class OfflineDownloadRepositoryTest {
         advanceUntilIdle()
 
         val attempt = dao.snapshot().first { it.id == started.id }
-        assertEquals(DownloadState.FAILED, attempt.state)
+        assertEquals(DownloadState.CANCELED, attempt.state)
         assertEquals("Cancelled", attempt.errorMessage)
         assertNull(engine.requestedOptions)
     }

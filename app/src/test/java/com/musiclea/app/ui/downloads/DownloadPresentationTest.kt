@@ -19,7 +19,7 @@ class DownloadPresentationTest {
 
     @Test
     fun `a running download says it is running and carries the fraction`() {
-        val row = downloadRow(download(state = DownloadState.RUNNING), progress = 0.42f)
+        val row = downloadRow(download(state = DownloadState.DOWNLOADING), progress = 0.42f)
 
         assertEquals("Downloading", row.detail)
         assertEquals(0.42f, row.progress!!, 0.001f)
@@ -28,7 +28,7 @@ class DownloadPresentationTest {
 
     @Test
     fun `a running download without a report has no percentage and no bar`() {
-        val row = downloadRow(download(state = DownloadState.RUNNING), progress = null)
+        val row = downloadRow(download(state = DownloadState.DOWNLOADING), progress = null)
 
         assertEquals("Downloading", row.detail)
         assertNull(row.progress)
@@ -37,7 +37,35 @@ class DownloadPresentationTest {
 
     @Test
     fun `a running download never reports more than all of it`() {
-        assertEquals(1f, downloadRow(download(state = DownloadState.RUNNING), progress = 1.4f).progress!!, 0.001f)
+        assertEquals(1f, downloadRow(download(state = DownloadState.DOWNLOADING), progress = 1.4f).progress!!, 0.001f)
+    }
+
+    @Test
+    fun `a download reading the link says so and carries no fraction`() {
+        val row = downloadRow(download(state = DownloadState.INSPECTING), progress = 0.42f)
+
+        assertEquals("Reading the link", row.detail)
+        assertEquals("Reading", row.label)
+        assertNull(row.progress)
+    }
+
+    @Test
+    fun `a download being finished says so and carries no fraction`() {
+        val row = downloadRow(download(state = DownloadState.POST_PROCESSING), progress = 0.42f)
+
+        assertEquals("Finishing the file", row.detail)
+        assertEquals("Finishing", row.label)
+        assertNull(row.progress)
+    }
+
+    @Test
+    fun `a canceled download says it was canceled and not that it failed`() {
+        val row = downloadRow(
+            download(state = DownloadState.CANCELED, errorMessage = "Cancelled"),
+        )
+
+        assertEquals("Cancelled", row.detail)
+        assertEquals("Canceled", row.label)
     }
 
     @Test
@@ -118,9 +146,12 @@ class DownloadPresentationTest {
     @Test
     fun `every state carries the word that names it`() {
         assertEquals("Starting", downloadRow(download(state = DownloadState.QUEUED)).label)
-        assertEquals("Downloading", downloadRow(download(state = DownloadState.RUNNING)).label)
+        assertEquals("Reading", downloadRow(download(state = DownloadState.INSPECTING)).label)
+        assertEquals("Downloading", downloadRow(download(state = DownloadState.DOWNLOADING)).label)
+        assertEquals("Finishing", downloadRow(download(state = DownloadState.POST_PROCESSING)).label)
         assertEquals("Saved", downloadRow(download(state = DownloadState.COMPLETED)).label)
         assertEquals("Failed", downloadRow(download(state = DownloadState.FAILED)).label)
+        assertEquals("Canceled", downloadRow(download(state = DownloadState.CANCELED)).label)
     }
 
     @Test

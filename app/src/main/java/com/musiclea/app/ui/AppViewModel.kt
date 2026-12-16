@@ -20,9 +20,7 @@ class AppViewModel(repository: DownloadRepository) : ViewModel() {
 
     val activeDownloads: StateFlow<Int> = repository.observeDownloads()
         .map { downloads ->
-            downloads.count { download ->
-                download.state == DownloadState.QUEUED || download.state == DownloadState.RUNNING
-            }
+            downloads.count { download -> download.state in ACTIVE_STATES }
         }
         .stateIn(
             scope = viewModelScope,
@@ -30,3 +28,11 @@ class AppViewModel(repository: DownloadRepository) : ViewModel() {
             initialValue = 0,
         )
 }
+
+/** The states an attempt can still move on from, so it is work in flight. */
+private val ACTIVE_STATES = listOf(
+    DownloadState.QUEUED,
+    DownloadState.INSPECTING,
+    DownloadState.DOWNLOADING,
+    DownloadState.POST_PROCESSING,
+)

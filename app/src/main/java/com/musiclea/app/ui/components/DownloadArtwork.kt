@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -70,7 +71,7 @@ fun DownloadArtwork(
         ) { current ->
             Box(modifier = Modifier.fillMaxSize()) {
                 when (current) {
-                    DownloadState.RUNNING -> Box(
+                    DownloadState.DOWNLOADING -> Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(RoundedCornerShape(corner))
@@ -88,6 +89,26 @@ fun DownloadArtwork(
                         )
                     }
 
+                    // The file is coming down but the percentage is not known yet: the ring turns
+                    // without a fraction instead of pretending to be stuck at zero.
+                    DownloadState.INSPECTING,
+                    DownloadState.POST_PROCESSING,
+                    -> Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(corner))
+                            .background(Color.Black.copy(alpha = SCRIM_ALPHA)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(RING_INSET),
+                            color = Color.White,
+                            strokeWidth = 2.5.dp,
+                        )
+                    }
+
                     DownloadState.COMPLETED -> StateBadge(
                         icon = Icons.Filled.Check,
                         tint = MaterialTheme.colorScheme.onPrimary,
@@ -101,6 +122,16 @@ fun DownloadArtwork(
                         icon = Icons.Filled.Warning,
                         tint = MaterialTheme.colorScheme.onError,
                         container = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = BADGE_OVERHANG, y = BADGE_OVERHANG),
+                    )
+
+                    // The user stopped it, so the mark says so instead of blaming the source.
+                    DownloadState.CANCELED -> StateBadge(
+                        icon = Icons.Filled.Close,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        container = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .offset(x = BADGE_OVERHANG, y = BADGE_OVERHANG),

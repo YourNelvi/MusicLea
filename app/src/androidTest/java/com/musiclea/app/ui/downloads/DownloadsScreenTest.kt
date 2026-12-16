@@ -48,7 +48,7 @@ class DownloadsScreenTest {
 
     @Test
     fun runningDownloadShowsHowFarItGot() {
-        show(download(state = DownloadState.RUNNING), progress = 0.42f)
+        show(download(state = DownloadState.DOWNLOADING), progress = 0.42f)
 
         compose.onNodeWithText("Downloading").assertIsDisplayed()
         compose.onNodeWithContentDescription("Downloading").assertIsDisplayed()
@@ -73,7 +73,7 @@ class DownloadsScreenTest {
     @Test
     fun runningDownloadOffersCancel() {
         var cancelled: Download? = null
-        show(download(state = DownloadState.RUNNING), progress = 0.42f, onCancel = { cancelled = it })
+        show(download(state = DownloadState.DOWNLOADING), progress = 0.42f, onCancel = { cancelled = it })
 
         compose.onNodeWithContentDescription("Cancel download").assertIsDisplayed()
         compose.onNodeWithContentDescription("Cancel download").performClick()

@@ -30,7 +30,7 @@ data class DownloadRow(
 fun downloadRow(download: Download, progress: Float? = null): DownloadRow {
     val state = download.state
     val fraction = progress
-        ?.takeIf { state == DownloadState.RUNNING }
+        ?.takeIf { state == DownloadState.DOWNLOADING }
         ?.coerceIn(0f, 1f)
     val percent = fraction?.let { (it * 100).roundToInt() }
 
@@ -42,18 +42,26 @@ fun downloadRow(download: Download, progress: Float? = null): DownloadRow {
             ?: "Resolving the link",
         detail = when (state) {
             DownloadState.QUEUED -> "Waiting to start"
+            DownloadState.INSPECTING -> "Reading the link"
             // The ring over the artwork carries the fraction; the line stays a word.
-            DownloadState.RUNNING -> "Downloading"
+            DownloadState.DOWNLOADING -> "Downloading"
+            DownloadState.POST_PROCESSING -> "Finishing the file"
             DownloadState.COMPLETED -> download.finishedDetail()
             DownloadState.FAILED -> download.errorMessage
                 ?.takeIf { it.isNotBlank() }
                 ?: "The download failed"
+            DownloadState.CANCELED -> download.errorMessage
+                ?.takeIf { it.isNotBlank() }
+                ?: "The download was canceled"
         },
         label = when (state) {
             DownloadState.QUEUED -> "Starting"
-            DownloadState.RUNNING -> "Downloading"
+            DownloadState.INSPECTING -> "Reading"
+            DownloadState.DOWNLOADING -> "Downloading"
+            DownloadState.POST_PROCESSING -> "Finishing"
             DownloadState.COMPLETED -> "Saved"
             DownloadState.FAILED -> "Failed"
+            DownloadState.CANCELED -> "Canceled"
         },
         state = state,
         progress = fraction,

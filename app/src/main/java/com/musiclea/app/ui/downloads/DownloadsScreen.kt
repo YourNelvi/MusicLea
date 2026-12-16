@@ -161,8 +161,8 @@ private fun DownloadRowCard(
 ) {
     val row = downloadRow(download, progress)
     val failed = row.state == DownloadState.FAILED
-    val active = row.state == DownloadState.RUNNING
-    val cancellable = row.state == DownloadState.QUEUED || row.state == DownloadState.RUNNING
+    val active = row.state == DownloadState.DOWNLOADING
+    val cancellable = row.state in CANCELLABLE_STATES
 
     val open: (() -> Unit)? =
         if (download.state == DownloadState.COMPLETED && download.destinationUri != null) {
@@ -257,6 +257,14 @@ private fun EmptyDownloads(
     }
 }
 
+/** The states an attempt can still be stopped from. */
+private val CANCELLABLE_STATES = listOf(
+    DownloadState.QUEUED,
+    DownloadState.INSPECTING,
+    DownloadState.DOWNLOADING,
+    DownloadState.POST_PROCESSING,
+)
+
 /** The count under the title, in the words that fit it. */
 private fun DownloadsUiState.summary(): String = when (visibleDownloads.size) {
     0 -> when (filter) {
@@ -304,7 +312,7 @@ private fun DownloadsScreenPreview() {
                         artist = "Petit Biscuit",
                         durationMs = 238_000,
                         thumbnailUrl = null,
-                        state = DownloadState.RUNNING,
+                        state = DownloadState.DOWNLOADING,
                         bytesWritten = 1_400_000,
                         destinationUri = null,
                         errorMessage = null,

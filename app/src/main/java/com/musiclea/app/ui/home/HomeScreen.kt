@@ -1036,6 +1036,14 @@ private fun PlaylistPreviewCard(playlist: ResolvedPlaylist) {
     }
 }
 
+/** The states an attempt can still be stopped from. */
+private val CANCELLABLE_STATES = listOf(
+    DownloadState.QUEUED,
+    DownloadState.INSPECTING,
+    DownloadState.DOWNLOADING,
+    DownloadState.POST_PROCESSING,
+)
+
 /**
  * The one download the screen follows.
  *
@@ -1050,7 +1058,7 @@ private fun DownloadStatusCard(
 ) {
     val row = downloadRow(download, progress)
     val failed = row.state == DownloadState.FAILED
-    val cancellable = row.state == DownloadState.QUEUED || row.state == DownloadState.RUNNING
+    val cancellable = row.state in CANCELLABLE_STATES
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
