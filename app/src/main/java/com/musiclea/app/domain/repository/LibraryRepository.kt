@@ -1,12 +1,21 @@
 package com.musiclea.app.domain.repository
 
 import com.musiclea.app.domain.model.Track
+import com.musiclea.app.domain.model.Video
 import kotlinx.coroutines.flow.Flow
 
 interface LibraryRepository {
-    /** Emits the current library contents whenever they change. */
+    /** Emits the current audio library whenever it changes. */
     fun observeTracks(): Flow<List<Track>>
 
-    /** Re-reads the device library and replaces the stored contents with what it found. */
-    suspend fun refresh()
+    /** Emits the current video library whenever it changes. */
+    fun observeVideos(): Flow<List<Video>>
+
+    /**
+     * Re-reads the device library and replaces the stored contents with what it found.
+     *
+     * The two collections are read on their own: reading only the audio the app holds permission
+     * for must not wipe the videos it could not read this time.
+     */
+    suspend fun refresh(audio: Boolean, video: Boolean)
 }

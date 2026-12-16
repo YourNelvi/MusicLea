@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,8 +51,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.domain.model.Track
+import com.musiclea.app.domain.model.Video
 import com.musiclea.app.platform.MediaPermissions
 import com.musiclea.app.ui.components.Artwork
+import com.musiclea.app.ui.components.GlassChoice
 import com.musiclea.app.ui.components.ScreenHeader
 import com.musiclea.app.ui.theme.MusicLeaTheme
 import org.koin.androidx.compose.koinViewModel
@@ -63,18 +66,27 @@ fun LibraryRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val permission = remember { MediaPermissions.audioReadPermission(Build.VERSION.SDK_INT) }
+    val audioPermission = remember { MediaPermissions.audioReadPermission(Build.VERSION.SDK_INT) }
+    val videoPermission = remember { MediaPermissions.videoReadPermission(Build.VERSION.SDK_INT) }
     var hasRequested by rememberSaveable { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted -> viewModel.onPermissionChanged(granted) }
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        viewModel.onPermissionsChanged(
+            audioGranted = context.hasPermission(audioPermission),
+            videoGranted = context.hasPermission(videoPermission),
+        )
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, permission) {
+    DisposableEffect(lifecycleOwner, audioPermission, videoPermission) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.onPermissionChanged(context.hasPermission(permission))
+                viewModel.onPermissionsChanged(
+                    audioGranted = context.hasPermission(audioPermission),
+                    videoGranted = context.hasPermission(videoPermission),
+                )
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -86,7 +98,9 @@ fun LibraryRoute(
             context.openAppSettings()
         } else {
             hasRequested = true
-            launcher.launch(permission)
+            // Both collections are offered at once; the platform ignores the ones the user
+            // refuses and each section then says what it needs.
+            launcher.launch(listOf(audioPermission, videoPermission).distinct().toTypedArray())
         }
     }
 
@@ -94,6 +108,7 @@ fun LibraryRoute(
         state = state,
         onRequestPermission = onRequestPermission,
         onRefresh = viewModel::refresh,
+        onMediumChange = viewModel::onMediumChange,
         modifier = modifier,
     )
 }
@@ -103,13 +118,19 @@ fun LibraryScreen(
     state: LibraryUiState,
     onRequestPermission: () -> Unit,
     onRefresh: () -> Unit,
+    onMediumChange: (LibraryMedium) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val canRescan = when (state.medium) {
+        LibraryMedium.AUDIO -> state.permission == LibraryPermissionState.Granted
+        LibraryMedium.VIDEO -> state.videoPermission == LibraryPermissionState.Granted
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         ScreenHeader(
             title = "Library",
             subtitle = state.summary(),
-            trailing = if (state.permission == LibraryPermissionState.Granted) {
+            trailing = if (canRescan) {
                 {
                     IconButton(onClick = onRefresh, enabled = !state.isScanning) {
                         Icon(
@@ -124,46 +145,133 @@ fun LibraryScreen(
             },
         )
 
-        when {
-            state.permission == LibraryPermissionState.Denied -> MessagePane(
-                icon = Icons.Filled.Lock,
-                title = "Music access needed",
-                body = "MusicLea reads the audio already on this device. Without this permission the library stays empty.",
-                actionLabel = "Allow access",
-                onAction = onRequestPermission,
-            )
+        LibraryMediumRow(
+            medium = state.medium,
+            onSelect = onMediumChange,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
 
-            // A failed refresh must not hide a library that is still stored on disk.
-            state.tracks.isNotEmpty() -> TrackList(
-                tracks = state.tracks,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 12.dp),
-            )
-
-            state.scanFailed -> MessagePane(
-                icon = Icons.Filled.Warning,
-                title = "Scan failed",
-                body = "The device library could not be read.",
-                actionLabel = "Try again",
-                onAction = onRefresh,
-            )
-
-            state.isScanning -> MessagePane(
-                title = "Scanning your device",
-                body = "Reading the audio library. This only takes a moment.",
-            )
-
-            state.isEmpty -> MessagePane(
-                title = "No music found",
-                body = "This device reports no music tracks. Add audio files and rescan.",
-                actionLabel = "Rescan",
-                onAction = onRefresh,
-            )
-
-            else -> Box(modifier = Modifier.fillMaxSize())
+        when (state.medium) {
+            LibraryMedium.AUDIO -> AudioSection(state, onRequestPermission, onRefresh)
+            LibraryMedium.VIDEO -> VideoSection(state, onRequestPermission, onRefresh)
         }
+    }
+}
+
+/** The two sections of the library, as the home screen offers its two kinds of download. */
+@Composable
+private fun LibraryMediumRow(
+    medium: LibraryMedium,
+    onSelect: (LibraryMedium) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        LibraryMedium.entries.forEach { option ->
+            GlassChoice(
+                label = option.label,
+                selected = option == medium,
+                onClick = { onSelect(option) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.AudioSection(
+    state: LibraryUiState,
+    onRequestPermission: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    when {
+        state.permission == LibraryPermissionState.Denied -> MessagePane(
+            icon = Icons.Filled.Lock,
+            title = "Music access needed",
+            body = "MusicLea reads the audio already on this device. Without this permission the library stays empty.",
+            actionLabel = "Allow access",
+            onAction = onRequestPermission,
+        )
+
+        // A failed refresh must not hide a library that is still stored on disk.
+        state.tracks.isNotEmpty() -> TrackList(
+            tracks = state.tracks,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 12.dp),
+        )
+
+        state.scanFailed -> MessagePane(
+            icon = Icons.Filled.Warning,
+            title = "Scan failed",
+            body = "The device library could not be read.",
+            actionLabel = "Try again",
+            onAction = onRefresh,
+        )
+
+        state.isScanning -> MessagePane(
+            title = "Scanning your device",
+            body = "Reading the audio library. This only takes a moment.",
+        )
+
+        state.audioEmpty -> MessagePane(
+            title = "No music found",
+            body = "This device reports no music tracks. Add audio files and rescan.",
+            actionLabel = "Rescan",
+            onAction = onRefresh,
+        )
+
+        else -> Box(modifier = Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun ColumnScope.VideoSection(
+    state: LibraryUiState,
+    onRequestPermission: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    when {
+        state.videoPermission == LibraryPermissionState.Denied -> MessagePane(
+            icon = Icons.Filled.Lock,
+            title = "Video access needed",
+            body = "MusicLea reads the videos already on this device. Without this permission the video library stays empty.",
+            actionLabel = "Allow access",
+            onAction = onRequestPermission,
+        )
+
+        // A failed refresh must not hide a library that is still stored on disk.
+        state.videos.isNotEmpty() -> VideoList(
+            videos = state.videos,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 12.dp),
+        )
+
+        state.scanFailed -> MessagePane(
+            icon = Icons.Filled.Warning,
+            title = "Scan failed",
+            body = "The device library could not be read.",
+            actionLabel = "Try again",
+            onAction = onRefresh,
+        )
+
+        state.isScanning -> MessagePane(
+            title = "Scanning your device",
+            body = "Reading the video library. This only takes a moment.",
+        )
+
+        state.videoEmpty -> MessagePane(
+            title = "No videos found",
+            body = "This device reports no videos. Add video files and rescan.",
+            actionLabel = "Rescan",
+            onAction = onRefresh,
+        )
+
+        else -> Box(modifier = Modifier.fillMaxSize())
     }
 }
 
@@ -229,6 +337,67 @@ private fun TrackRow(track: Track) {
     }
 }
 
+/**
+ * The whole video library on one tonal sheet, the same shape the audio list has: the two
+ * sections are read the same way because they are two halves of the same screen.
+ */
+@Composable
+internal fun VideoList(
+    videos: List<Video>,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        LazyColumn(contentPadding = PaddingValues(vertical = 6.dp)) {
+            items(items = videos, key = { video -> video.id }) { video ->
+                VideoRow(video)
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoRow(video: Video) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Artwork(url = null, size = 48.dp, corner = 10.dp)
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = listOfNotNull(video.artist, video.height?.let { "${it}p" })
+                    .joinToString(separator = " · "),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Text(
+            text = video.durationMs.asDuration(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @Composable
 private fun MessagePane(
     title: String,
@@ -271,12 +440,21 @@ private fun MessagePane(
     }
 }
 
-/** The count under the title, in the words that fit it. */
-private fun LibraryUiState.summary(): String = when {
-    isScanning -> "Scanning"
-    scanFailed && tracks.isNotEmpty() -> "Scan failed · ${tracks.size} tracks"
-    tracks.size == 1 -> "1 track"
-    else -> "${tracks.size} tracks"
+/** The count under the title, in the words that fit the section on screen. */
+private fun LibraryUiState.summary(): String = when (medium) {
+    LibraryMedium.AUDIO -> when {
+        isScanning -> "Scanning"
+        scanFailed && tracks.isNotEmpty() -> "Scan failed · ${tracks.size} tracks"
+        tracks.size == 1 -> "1 track"
+        else -> "${tracks.size} tracks"
+    }
+    LibraryMedium.VIDEO -> when {
+        videoPermission == LibraryPermissionState.Denied -> "Video access needed"
+        isScanning -> "Scanning"
+        scanFailed && videos.isNotEmpty() -> "Scan failed · ${videos.size} videos"
+        videos.size == 1 -> "1 video"
+        else -> "${videos.size} videos"
+    }
 }
 
 private fun Long.asDuration(): String {
@@ -326,6 +504,7 @@ private fun LibraryScreenPreview() {
             ),
             onRequestPermission = {},
             onRefresh = {},
+            onMediumChange = {},
         )
     }
 }

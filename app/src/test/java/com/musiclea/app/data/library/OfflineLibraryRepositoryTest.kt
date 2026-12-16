@@ -2,6 +2,8 @@ package com.musiclea.app.data.library
 
 import com.musiclea.app.data.local.TrackDao
 import com.musiclea.app.data.local.TrackEntity
+import com.musiclea.app.data.local.VideoDao
+import com.musiclea.app.data.local.VideoEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -12,8 +14,8 @@ import org.junit.Test
 class OfflineLibraryRepositoryTest {
 
     @Test
-    fun `maps every stored field to the domain model`() = runTest {
-        val repository = repositoryWith(listOf(storedTrack(id = 7)))
+    fun `maps every stored track field to the domain model`() = runTest {
+        val repository = repositoryWith(tracks = listOf(storedTrack(id = 7)))
 
         val track = repository.observeTracks().first().single()
 
@@ -28,7 +30,7 @@ class OfflineLibraryRepositoryTest {
     @Test
     fun `preserves the order emitted by the dao`() = runTest {
         val repository = repositoryWith(
-            listOf(
+            tracks = listOf(
                 storedTrack(id = 2, title = "Zebra"),
                 storedTrack(id = 1, title = "Alpha"),
             ),
@@ -41,7 +43,7 @@ class OfflineLibraryRepositoryTest {
 
     @Test
     fun `emits an empty list for an empty library`() = runTest {
-        val repository = repositoryWith(emptyList())
+        val repository = repositoryWith(tracks = emptyList())
 
         val tracks = repository.observeTracks().first()
 
@@ -49,54 +51,130 @@ class OfflineLibraryRepositoryTest {
     }
 
     @Test
-    fun `refresh stores what the scanner reports`() = runTest {
-        val dao = FakeTrackDao(emptyList())
-        val repository = OfflineLibraryRepository(
-            dao,
-            LibraryScanner { listOf(storedTrack(id = 3, title = "Scanned")) },
+    fun `maps every stored video field to the domain model`() = runTest {
+        val repository = repositoryWith(videos = listOf(storedVideo(id = 9)))
+
+        val video = repository.observeVideos().first().single()
+
+        assertEquals(9L, video.id)
+        assertEquals("Clip", video.title)
+        assertEquals("Channel", video.artist)
+        assertEquals(120_000L, video.durationMs)
+        assertEquals(1920, video.width)
+        assertEquals(1080, video.height)
+        assertEquals("content://video/9", video.uri)
+    }
+
+    @Test
+    fun `refresh stores the audio the scanner reports`() = runTest {
+        val trackDao = FakeTrackDao(emptyList())
+        val repository = repositoryWith(
+            trackDao = trackDao,
+            scanner = FakeScanner(audio = listOf(storedTrack(id = 3, title = "Scanned"))),
         )
 
-        repository.refresh()
+        repository.refresh(audio = true, video = false)
 
-        assertEquals(listOf("Scanned"), dao.current.map { it.title })
+        assertEquals(listOf("Scanned"), trackDao.current.map { it.title })
+    }
+
+    @Test
+    fun `refresh stores the videos the scanner reports`() = runTest {
+        val videoDao = FakeVideoDao(emptyList())
+        val repository = repositoryWith(
+            videoDao = videoDao,
+            scanner = FakeScanner(video = listOf(storedVideo(id = 4, title = "Scanned clip"))),
+        )
+
+        repository.refresh(audio = false, video = true)
+
+        assertEquals(listOf("Scanned clip"), videoDao.current.map { it.title })
     }
 
     @Test
     fun `refresh drops tracks the device no longer reports`() = runTest {
-        val dao = FakeTrackDao(listOf(storedTrack(id = 99, title = "Removed")))
-        val repository = OfflineLibraryRepository(
-            dao,
-            LibraryScanner { listOf(storedTrack(id = 1, title = "Kept")) },
+        val trackDao = FakeTrackDao(listOf(storedTrack(id = 99, title = "Removed")))
+        val repository = repositoryWith(
+            trackDao = trackDao,
+            scanner = FakeScanner(audio = listOf(storedTrack(id = 1, title = "Kept"))),
         )
 
-        repository.refresh()
+        repository.refresh(audio = true, video = false)
 
-        assertEquals(listOf("Kept"), dao.current.map { it.title })
+        assertEquals(listOf("Kept"), trackDao.current.map { it.title })
     }
 
     @Test
     fun `refresh empties the library when the device reports nothing`() = runTest {
-        val dao = FakeTrackDao(listOf(storedTrack(id = 1)))
-        val repository = OfflineLibraryRepository(dao, LibraryScanner { emptyList() })
+        val trackDao = FakeTrackDao(listOf(storedTrack(id = 1)))
+        val repository = repositoryWith(trackDao = trackDao, scanner = FakeScanner(audio = emptyList()))
 
-        repository.refresh()
+        repository.refresh(audio = true, video = false)
 
-        assertEquals(emptyList<TrackEntity>(), dao.current)
+        assertEquals(emptyList<TrackEntity>(), trackDao.current)
+    }
+
+    @Test
+    fun `a refresh that read only audio leaves the stored videos alone`() = runTest {
+        val videoDao = FakeVideoDao(listOf(storedVideo(id = 5)))
+        val repository = repositoryWith(videoDao = videoDao, scanner = FakeScanner(video = emptyList()))
+
+        repository.refresh(audio = true, video = false)
+
+        assertEquals(listOf(5L), videoDao.current.map { it.id })
+    }
+
+    @Test
+    fun `a refresh that read only video leaves the stored tracks alone`() = runTest {
+        val trackDao = FakeTrackDao(listOf(storedTrack(id = 6)))
+        val repository = repositoryWith(trackDao = trackDao, scanner = FakeScanner(audio = emptyList()))
+
+        repository.refresh(audio = false, video = true)
+
+        assertEquals(listOf(6L), trackDao.current.map { it.id })
     }
 
     @Test
     fun `a failing scan leaves the stored library untouched`() = runTest {
-        val dao = FakeTrackDao(listOf(storedTrack(id = 1), storedTrack(id = 2)))
-        val repository = OfflineLibraryRepository(dao, LibraryScanner { error("unreadable") })
+        val trackDao = FakeTrackDao(listOf(storedTrack(id = 1), storedTrack(id = 2)))
+        val repository = repositoryWith(
+            trackDao = trackDao,
+            scanner = FakeScanner(failure = IllegalStateException("unreadable")),
+        )
 
-        runCatching { repository.refresh() }
+        runCatching { repository.refresh(audio = true, video = true) }
 
-        assertEquals(listOf(1L, 2L), dao.current.map { it.id })
+        assertEquals(listOf(1L, 2L), trackDao.current.map { it.id })
+    }
+
+    @Test
+    fun `a failing video scan leaves the tracks that were already read untouched`() = runTest {
+        val trackDao = FakeTrackDao(listOf(storedTrack(id = 1)))
+        val videoDao = FakeVideoDao(listOf(storedVideo(id = 2)))
+        val repository = repositoryWith(
+            trackDao = trackDao,
+            videoDao = videoDao,
+            scanner = FakeScanner(
+                audio = listOf(storedTrack(id = 9, title = "New")),
+                failureOnVideo = IllegalStateException("unreadable"),
+            ),
+        )
+
+        runCatching { repository.refresh(audio = true, video = true) }
+
+        assertEquals(listOf(1L), trackDao.current.map { it.id })
+        assertEquals(listOf(2L), videoDao.current.map { it.id })
     }
 }
 
-private fun repositoryWith(tracks: List<TrackEntity>): OfflineLibraryRepository =
-    OfflineLibraryRepository(FakeTrackDao(tracks), LibraryScanner { emptyList() })
+private fun repositoryWith(
+    tracks: List<TrackEntity> = emptyList(),
+    videos: List<VideoEntity> = emptyList(),
+    trackDao: FakeTrackDao = FakeTrackDao(tracks),
+    videoDao: FakeVideoDao = FakeVideoDao(videos),
+    scanner: FakeScanner = FakeScanner(),
+): OfflineLibraryRepository =
+    OfflineLibraryRepository(trackDao, videoDao, scanner)
 
 private fun storedTrack(
     id: Long,
@@ -109,6 +187,38 @@ private fun storedTrack(
     durationMs = 180_000L,
     uri = "content://track/$id",
 )
+
+private fun storedVideo(
+    id: Long,
+    title: String = "Clip",
+): VideoEntity = VideoEntity(
+    id = id,
+    title = title,
+    artist = "Channel",
+    durationMs = 120_000L,
+    width = 1920,
+    height = 1080,
+    uri = "content://video/$id",
+)
+
+private class FakeScanner(
+    private val audio: List<TrackEntity> = emptyList(),
+    private val video: List<VideoEntity> = emptyList(),
+    private val failure: Throwable? = null,
+    private val failureOnVideo: Throwable? = null,
+) : LibraryScanner {
+
+    override suspend fun scanAudio(): List<TrackEntity> {
+        failure?.let { throw it }
+        return audio
+    }
+
+    override suspend fun scanVideos(): List<VideoEntity> {
+        failure?.let { throw it }
+        failureOnVideo?.let { throw it }
+        return video
+    }
+}
 
 private class FakeTrackDao(
     initial: List<TrackEntity>,
@@ -131,5 +241,25 @@ private class FakeTrackDao(
 
     override suspend fun deleteAll() {
         tracks.value = emptyList()
+    }
+}
+
+private class FakeVideoDao(
+    initial: List<VideoEntity>,
+) : VideoDao() {
+    private val videos = MutableStateFlow(initial)
+
+    val current: List<VideoEntity> get() = videos.value
+
+    override fun observeAll(): Flow<List<VideoEntity>> = videos
+
+    override suspend fun upsertAll(videos: List<VideoEntity>) {
+        val merged = this.videos.value.associateBy { it.id }.toMutableMap()
+        videos.forEach { entity -> merged[entity.id] = entity }
+        this.videos.value = merged.values.toList()
+    }
+
+    override suspend fun deleteAll() {
+        videos.value = emptyList()
     }
 }

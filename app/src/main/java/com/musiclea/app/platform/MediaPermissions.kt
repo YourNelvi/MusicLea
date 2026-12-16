@@ -25,4 +25,18 @@ object MediaPermissions {
         } else {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
+
+    /**
+     * The permission the app must hold to read videos from MediaStore on [sdkInt].
+     *
+     * It is a permission of its own from Android 13 on, because the video collection is not the
+     * music one: a user may let the app read the music and refuse the videos.
+     */
+    @SuppressLint("InlinedApi")
+    fun videoReadPermission(sdkInt: Int): String =
+        if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_VIDEO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
 }

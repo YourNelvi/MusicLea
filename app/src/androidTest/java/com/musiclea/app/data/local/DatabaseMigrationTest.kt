@@ -120,6 +120,33 @@ class DatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `an installed version five gains an empty video library`() {
+        writeVersionFiveDatabase(VIDEOS_DATABASE)
+
+        val database = openLatest(VIDEOS_DATABASE)
+        try {
+            database.openHelper.writableDatabase
+                .query("SELECT COUNT(*) FROM videos")
+                .use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    // Nothing was scanned before this version, and a video is not a song that
+                    // could be copied over from the audio table.
+                    assertEquals(0, cursor.getInt(0))
+                }
+            // The existing rows of both other tables survive the upgrade untouched.
+            database.openHelper.writableDatabase
+                .query("SELECT title FROM tracks WHERE id = 7")
+                .use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("Song", cursor.getString(0))
+                }
+            assertEquals(CURRENT_VERSION, readVersion(database))
+        } finally {
+            database.close()
+        }
+    }
+
     private fun readVersion(database: MusicLeaDatabase): Int =
         database.openHelper.writableDatabase
             .query("PRAGMA user_version")
@@ -210,10 +237,33 @@ class DatabaseMigrationTest {
         }
     }
 
+    /** Leaves a database in the shape version 5 shipped, with one scanned track and one download. */
+    private fun writeVersionFiveDatabase(name: String) {
+        val file = context.getDatabasePath(name)
+        file.parentFile?.mkdirs()
+        context.deleteDatabase(name)
+
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { database ->
+            database.execSQL(VERSION_THREE_TRACKS)
+            database.execSQL(VERSION_FIVE_DOWNLOADS)
+            database.execSQL(
+                "INSERT INTO tracks " +
+                    "(id, title, artist, album, durationMs, uri) " +
+                    "VALUES (7, 'Song', 'Artist', 'Album', 1000, 'content://track/7')",
+            )
+            database.execSQL(
+                "INSERT INTO downloads " +
+                    "(id, sourceUrl, title, state, bytesWritten, createdAt) " +
+                    "VALUES ('download-1', 'https://example.com/song', 'Song', 'COMPLETED', 5, 0)",
+            )
+            database.version = 5
+        }
+    }
+
     /** Opens the file the way the app does on launch, with every migration registered. */
     private fun openLatest(name: String): MusicLeaDatabase =
         Room.databaseBuilder(context, MusicLeaDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .allowMainThreadQueries()
             .build()
 
@@ -223,7 +273,8 @@ class DatabaseMigrationTest {
         const val ALBUM_DATABASE = "migration-album-test"
         const val WARNING_DATABASE = "migration-warning-test"
         const val MEDIUM_DATABASE = "migration-medium-test"
-        const val CURRENT_VERSION = 5
+        const val VIDEOS_DATABASE = "migration-videos-test"
+        const val CURRENT_VERSION = 6
 
         /** The version 1 schema exactly as Room created it. */
         const val VERSION_ONE_TRACKS =
@@ -256,6 +307,15 @@ class DatabaseMigrationTest {
                 "`thumbnailUrl` TEXT, `state` TEXT NOT NULL, `bytesWritten` INTEGER NOT NULL, " +
                 "`destinationUri` TEXT, `errorMessage` TEXT, `createdAt` INTEGER NOT NULL, " +
                 "`warning` TEXT, PRIMARY KEY(`id`))"
+
+        /** The version 5 downloads table, which gained `outputType` at the end. */
+        const val VERSION_FIVE_DOWNLOADS =
+            "CREATE TABLE IF NOT EXISTS `downloads` (" +
+                "`id` TEXT NOT NULL, `sourceUrl` TEXT NOT NULL, `sourceId` TEXT, " +
+                "`title` TEXT NOT NULL, `artist` TEXT, `durationMs` INTEGER, " +
+                "`thumbnailUrl` TEXT, `state` TEXT NOT NULL, `bytesWritten` INTEGER NOT NULL, " +
+                "`destinationUri` TEXT, `errorMessage` TEXT, `createdAt` INTEGER NOT NULL, " +
+                "`warning` TEXT, `outputType` TEXT NOT NULL DEFAULT 'AUDIO', PRIMARY KEY(`id`))"
 
         val EXPECTED_DOWNLOAD_COLUMNS = listOf(
             "id",

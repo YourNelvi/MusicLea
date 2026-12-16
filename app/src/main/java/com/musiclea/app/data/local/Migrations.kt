@@ -66,3 +66,22 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         )
     }
 }
+
+/**
+ * Version 6 gives the videos their own table.
+ *
+ * A video is not a song: it lands in the movies collection, it has no album art and it is read
+ * with its own permission. Keeping it in a table of its own is what lets the library show the
+ * two apart instead of mixing them in one list. The table starts empty and nothing that is
+ * already stored is touched; the next scan fills it.
+ */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `videos` (" +
+                "`id` INTEGER NOT NULL, `title` TEXT NOT NULL, `artist` TEXT NOT NULL, " +
+                "`durationMs` INTEGER NOT NULL, `width` INTEGER, `height` INTEGER, " +
+                "`uri` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        )
+    }
+}

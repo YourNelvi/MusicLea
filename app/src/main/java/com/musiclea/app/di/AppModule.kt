@@ -12,6 +12,7 @@ import com.musiclea.app.data.local.MIGRATION_1_2
 import com.musiclea.app.data.local.MIGRATION_2_3
 import com.musiclea.app.data.local.MIGRATION_3_4
 import com.musiclea.app.data.local.MIGRATION_4_5
+import com.musiclea.app.data.local.MIGRATION_5_6
 import com.musiclea.app.data.local.MusicLeaDatabase
 import com.musiclea.app.data.media.MediaMetadataCoverInspector
 import com.musiclea.app.data.publish.MediaStorePublisher
@@ -48,16 +49,17 @@ val appModule = module {
             MusicLeaDatabase::class.java,
             "musiclea.db",
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
     }
 
     single { get<MusicLeaDatabase>().trackDao() }
     single { get<MusicLeaDatabase>().downloadDao() }
+    single { get<MusicLeaDatabase>().videoDao() }
 
     single<LibraryScanner> { MediaStoreLibraryScanner(androidContext().contentResolver) }
 
-    single<LibraryRepository> { OfflineLibraryRepository(get(), get()) }
+    single<LibraryRepository> { OfflineLibraryRepository(get(), get(), get()) }
 
     single { ApplicationScope() }
 
