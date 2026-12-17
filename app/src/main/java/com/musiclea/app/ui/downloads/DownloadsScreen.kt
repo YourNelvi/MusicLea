@@ -208,6 +208,18 @@ private fun DownloadRowCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            // The facts of the attempt: the quality it was produced with and the day it was
+            // made. They are the same in every section of the queue.
+            val facts = listOfNotNull(row.quality, row.date).joinToString(" · ")
+            if (facts.isNotEmpty()) {
+                Text(
+                    text = facts,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
         if (cancellable) {

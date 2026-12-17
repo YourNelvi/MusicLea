@@ -6,6 +6,7 @@ import com.musiclea.app.domain.model.DownloadState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.ZoneId
 
 class DownloadPresentationTest {
 
@@ -177,6 +178,31 @@ class DownloadPresentationTest {
     }
 
     @Test
+    fun `a download carries the quality it was produced with`() {
+        val row = downloadRow(download(qualityLabel = "M4A · 128 kbps"))
+
+        assertEquals("M4A · 128 kbps", row.quality)
+    }
+
+    @Test
+    fun `a download without a quality says nothing about one`() {
+        assertNull(downloadRow(download(qualityLabel = null)).quality)
+        assertNull(downloadRow(download(qualityLabel = "   ")).quality)
+    }
+
+    @Test
+    fun `a download carries the date it was created`() {
+        val row = downloadRow(download(createdAt = 1_767_225_600_000), zone = ZoneId.of("UTC"))
+
+        assertEquals("2026-01-01", row.date)
+    }
+
+    @Test
+    fun `a download without a date shows no date`() {
+        assertNull(downloadRow(download(createdAt = 0L)).date)
+    }
+
+    @Test
     fun `lengths read as a clock`() {
         assertEquals("0:19", formatDuration(19_000))
         assertEquals("3:00", formatDuration(180_000))
@@ -202,6 +228,8 @@ private fun download(
     errorMessage: String? = null,
     warning: String? = null,
     outputType: OutputType = OutputType.AUDIO,
+    qualityLabel: String? = null,
+    createdAt: Long = 0L,
 ): Download = Download(
     id = "id",
     sourceUrl = sourceUrl,
@@ -216,5 +244,6 @@ private fun download(
     errorMessage = errorMessage,
     warning = warning,
     outputType = outputType,
-    createdAt = 0L,
+    qualityLabel = qualityLabel,
+    createdAt = createdAt,
 )

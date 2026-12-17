@@ -3,6 +3,8 @@ package com.musiclea.app.ui.downloads
 import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -15,6 +17,8 @@ import kotlin.math.roundToInt
  * @property state where the attempt stands, which the row draws as its own mark.
  * @property progress how much is done, between 0 and 1, only while the download runs.
  * @property percent the same amount as a whole percentage, only while the download runs.
+ * @property quality how the file was produced (`M4A · 128 kbps`, `720p · MP4`), when it is known.
+ * @property date the day the attempt was created, when it carries one.
  * @property thumbnailUrl cover art reported by the source, when it reported one.
  */
 data class DownloadRow(
@@ -24,10 +28,16 @@ data class DownloadRow(
     val state: DownloadState,
     val progress: Float?,
     val percent: Int?,
+    val quality: String?,
+    val date: String?,
     val thumbnailUrl: String?,
 )
 
-fun downloadRow(download: Download, progress: Float? = null): DownloadRow {
+fun downloadRow(
+    download: Download,
+    progress: Float? = null,
+    zone: ZoneId = ZoneId.systemDefault(),
+): DownloadRow {
     val state = download.state
     val fraction = progress
         ?.takeIf { state == DownloadState.DOWNLOADING }
@@ -66,8 +76,21 @@ fun downloadRow(download: Download, progress: Float? = null): DownloadRow {
         state = state,
         progress = fraction,
         percent = percent,
+        quality = download.qualityLabel?.takeIf { it.isNotBlank() },
+        date = formatDownloadDate(download.createdAt, zone),
         thumbnailUrl = download.thumbnailUrl?.takeIf { it.isNotBlank() },
     )
+}
+
+/**
+ * The day the attempt was created, or nothing when the row carries no date.
+ *
+ * The date is part of the attempt, so a download that was made weeks ago still says when it
+ * happened; a row without a date says nothing instead of showing a day in 1970.
+ */
+fun formatDownloadDate(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): String? {
+    if (epochMs <= 0L) return null
+    return Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate().toString()
 }
 
 /**
