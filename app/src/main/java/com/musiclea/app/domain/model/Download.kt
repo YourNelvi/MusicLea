@@ -20,6 +20,9 @@ import com.musiclea.app.domain.engine.OutputType
  *   missing from it. A finished download with a warning is still in the collection.
  * @property outputType which kind of media this attempt produces. It decides the collection the
  *   file lands in and the section of the queue the attempt belongs to.
+ * @property qualityLabel how the file was produced, as a short label (`M4A · 128 kbps`,
+ *   `720p · MP4`). It is stored with the attempt, because the settings may change once the file
+ *   is saved and a finished download has to keep saying how it was made.
  * @property createdAt wall clock time the attempt was created, in epoch milliseconds.
  */
 data class Download(
@@ -36,5 +39,6 @@ data class Download(
     val errorMessage: String?,
     val warning: String? = null,
     val outputType: OutputType = OutputType.AUDIO,
+    val qualityLabel: String? = null,
     val createdAt: Long,
 )

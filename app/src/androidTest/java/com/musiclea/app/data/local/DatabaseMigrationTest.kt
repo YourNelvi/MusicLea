@@ -4,6 +4,8 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.musiclea.app.domain.model.DownloadState
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -176,6 +178,66 @@ class DatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `an installed version seven keeps its legacy running row active`() {
+        writeVersionSevenDatabase(LEGACY_RUNNING_DATABASE)
+
+        val database = openLatest(LEGACY_RUNNING_DATABASE)
+        try {
+            // The row was written with the old name of the running state. The upgrade rewrites it
+            // in place, so the queue still knows it is an attempt that was running.
+            database.openHelper.writableDatabase
+                .query("SELECT state FROM downloads WHERE id = 'download-legacy'")
+                .use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("DOWNLOADING", cursor.getString(0))
+                }
+            assertEquals(
+                1,
+                runBlocking {
+                    database.downloadDao().countActiveForUrl(
+                        url = "https://example.com/legacy",
+                        states = ACTIVE_STATES,
+                    )
+                },
+            )
+            // The recovery the app runs when it opens closes it as failed, the way every other
+            // attempt left running by a closed app is closed.
+            assertEquals(
+                1,
+                runBlocking {
+                    database.downloadDao().failAllInStates(
+                        fromStates = ACTIVE_STATES,
+                        state = DownloadState.FAILED,
+                        errorMessage = "The app closed before the download finished",
+                    )
+                },
+            )
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun `an installed version seven gains the quality column empty`() {
+        writeVersionSevenDatabase(QUALITY_DATABASE)
+
+        val database = openLatest(QUALITY_DATABASE)
+        try {
+            database.openHelper.writableDatabase
+                .query("SELECT qualityLabel FROM downloads WHERE id = 'download-1'")
+                .use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    // Nothing was recorded about the quality before this version, so the column
+                    // starts empty instead of naming a quality the attempt never had.
+                    assertTrue(cursor.isNull(0))
+                }
+            assertEquals(CURRENT_VERSION, readVersion(database))
+        } finally {
+            database.close()
+        }
+    }
+
     private fun readVersion(database: MusicLeaDatabase): Int =
         database.openHelper.writableDatabase
             .query("PRAGMA user_version")
@@ -318,6 +380,48 @@ class DatabaseMigrationTest {
         }
     }
 
+    /**
+     * Leaves a database in the shape version 7 shipped, with a track, a download and a video.
+     *
+     * The two libraries gained their size and date at version 7, so the fixture carries those
+     * columns too: it is the table a device really left on disk, not an approximation. One of
+     * the downloads still carries the old name of the running state, the way a device that
+     * downloaded before the split left it.
+     */
+    private fun writeVersionSevenDatabase(name: String) {
+        val file = context.getDatabasePath(name)
+        file.parentFile?.mkdirs()
+        context.deleteDatabase(name)
+
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { database ->
+            database.execSQL(VERSION_SEVEN_TRACKS)
+            database.execSQL(VERSION_FIVE_DOWNLOADS)
+            database.execSQL(VERSION_SEVEN_VIDEOS)
+            database.execSQL(
+                "INSERT INTO tracks " +
+                    "(id, title, artist, album, durationMs, uri, sizeBytes, dateAddedMs) " +
+                    "VALUES (7, 'Song', 'Artist', 'Album', 1000, 'content://track/7', 5, 0)",
+            )
+            database.execSQL(
+                "INSERT INTO downloads " +
+                    "(id, sourceUrl, title, state, bytesWritten, createdAt) " +
+                    "VALUES ('download-1', 'https://example.com/song', 'Song', 'COMPLETED', 5, 0)",
+            )
+            database.execSQL(
+                "INSERT INTO downloads " +
+                    "(id, sourceUrl, title, state, bytesWritten, createdAt) " +
+                    "VALUES ('download-legacy', 'https://example.com/legacy', 'Legacy', " +
+                    "'RUNNING', 5, 0)",
+            )
+            database.execSQL(
+                "INSERT INTO videos " +
+                    "(id, title, artist, durationMs, uri, sizeBytes, dateAddedMs) " +
+                    "VALUES (8, 'Clip', 'Channel', 1000, 'content://video/8', 5, 0)",
+            )
+            database.version = 7
+        }
+    }
+
     /** Opens the file the way the app does on launch, with every migration registered. */
     private fun openLatest(name: String): MusicLeaDatabase =
         Room.databaseBuilder(context, MusicLeaDatabase::class.java, name)
@@ -328,6 +432,7 @@ class DatabaseMigrationTest {
                 MIGRATION_4_5,
                 MIGRATION_5_6,
                 MIGRATION_6_7,
+                MIGRATION_7_8,
             )
             .allowMainThreadQueries()
             .build()
@@ -340,7 +445,9 @@ class DatabaseMigrationTest {
         const val MEDIUM_DATABASE = "migration-medium-test"
         const val VIDEOS_DATABASE = "migration-videos-test"
         const val COLUMNS_DATABASE = "migration-columns-test"
-        const val CURRENT_VERSION = 7
+        const val LEGACY_RUNNING_DATABASE = "migration-legacy-running-test"
+        const val QUALITY_DATABASE = "migration-quality-test"
+        const val CURRENT_VERSION = 8
 
         /** The version 1 schema exactly as Room created it. */
         const val VERSION_ONE_TRACKS =
@@ -395,6 +502,22 @@ class DatabaseMigrationTest {
                 "`durationMs` INTEGER NOT NULL, `width` INTEGER, `height` INTEGER, " +
                 "`uri` TEXT NOT NULL, PRIMARY KEY(`id`))"
 
+        /** The version 7 tracks table, which gained the size and the date. */
+        const val VERSION_SEVEN_TRACKS =
+            "CREATE TABLE IF NOT EXISTS `tracks` (" +
+                "`id` INTEGER NOT NULL, `title` TEXT NOT NULL, `artist` TEXT NOT NULL, " +
+                "`album` TEXT, `durationMs` INTEGER NOT NULL, `uri` TEXT NOT NULL, " +
+                "`albumId` INTEGER, `sizeBytes` INTEGER NOT NULL DEFAULT 0, " +
+                "`dateAddedMs` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))"
+
+        /** The version 7 videos table, which gained the size and the date too. */
+        const val VERSION_SEVEN_VIDEOS =
+            "CREATE TABLE IF NOT EXISTS `videos` (" +
+                "`id` INTEGER NOT NULL, `title` TEXT NOT NULL, `artist` TEXT NOT NULL, " +
+                "`durationMs` INTEGER NOT NULL, `width` INTEGER, `height` INTEGER, " +
+                "`uri` TEXT NOT NULL, `sizeBytes` INTEGER NOT NULL DEFAULT 0, " +
+                "`dateAddedMs` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))"
+
         val EXPECTED_DOWNLOAD_COLUMNS = listOf(
             "id",
             "sourceUrl",
@@ -412,6 +535,16 @@ class DatabaseMigrationTest {
             "warning",
             // Version 4 to 5 appends the medium of the download, so it follows the warning.
             "outputType",
+            // Version 7 to 8 appends the quality the attempt was produced with.
+            "qualityLabel",
+        )
+
+        /** The states an attempt can still move on from, as the queue reads them. */
+        val ACTIVE_STATES = listOf(
+            DownloadState.QUEUED,
+            DownloadState.INSPECTING,
+            DownloadState.DOWNLOADING,
+            DownloadState.POST_PROCESSING,
         )
     }
 }

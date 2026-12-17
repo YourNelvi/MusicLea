@@ -15,6 +15,7 @@ import com.musiclea.app.domain.engine.PlaylistEntry
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.ResolutionCap
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.repository.DuplicateResolution
@@ -102,6 +103,46 @@ class OfflineDownloadRepositoryTest {
     }
 
     @Test
+    fun `an audio attempt records the quality it was produced with`() = runTest {
+        settings.update { it.copy(format = AudioFormat.M4A, quality = AudioQuality.Q128) }
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        assertEquals("M4A · 128 kbps", dao.snapshot().single().qualityLabel)
+    }
+
+    @Test
+    fun `a video attempt records the resolution and the container that were pinned`() = runTest {
+        val repository = repository()
+        val quality = VideoQuality(
+            formatId = "137",
+            height = 1080,
+            container = "mp4",
+            hasVideo = true,
+            hasAudio = false,
+            sizeBytes = null,
+        )
+
+        repository.start("https://example.com/clip", null, OutputType.VIDEO, quality)
+        advanceUntilIdle()
+
+        assertEquals("1080p · MP4", dao.snapshot().single().qualityLabel)
+    }
+
+    @Test
+    fun `a video attempt without a pinned resolution records the ceiling it chose under`() = runTest {
+        settings.update { it.copy(resolutionCap = ResolutionCap.P720) }
+        val repository = repository()
+
+        repository.start("https://example.com/clip", null, OutputType.VIDEO)
+        advanceUntilIdle()
+
+        assertEquals("Best up to 720p", dao.snapshot().single().qualityLabel)
+    }
+
+    @Test
     fun `a download that works ends completed and published`() = runTest {
         val repository = repository()
 
@@ -184,6 +225,24 @@ class OfflineDownloadRepositoryTest {
 
         gate.complete(Unit)
         advanceUntilIdle()
+    }
+
+    @Test
+    fun `the row says it is finishing while the cover is inspected`() = runTest {
+        val coverGate = CompletableDeferred<Unit>()
+        cover.gate = coverGate
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        // The check opens the produced file, and that is part of finishing it.
+        assertEquals(DownloadState.POST_PROCESSING, dao.snapshot().single().state)
+
+        coverGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(DownloadState.COMPLETED, dao.snapshot().single().state)
     }
 
     @Test

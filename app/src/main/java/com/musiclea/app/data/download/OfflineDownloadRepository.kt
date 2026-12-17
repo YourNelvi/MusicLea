@@ -18,6 +18,7 @@ import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
+import com.musiclea.app.domain.engine.downloadQualityLabel
 import com.musiclea.app.domain.media.CoverInspector
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
@@ -140,6 +141,11 @@ class OfflineDownloadRepository(
                 errorMessage = null,
                 warning = null,
                 outputType = outputType,
+                // The quality is decided now, so the row says how the file will be made even
+                // before the link is read.
+                qualityLabel = downloadQualityLabel(
+                    settings.current().copy(outputType = outputType, videoQuality = videoQuality),
+                ),
                 createdAt = System.currentTimeMillis(),
             ),
         )
@@ -262,7 +268,11 @@ class OfflineDownloadRepository(
             downloadDao.delete(placeholderId)
             val now = System.currentTimeMillis()
             playlist.entries.map { entry ->
-                entry.toEntity(createdAt = now - entry.index, outputType = outputType)
+                entry.toEntity(
+                    createdAt = now - entry.index,
+                    outputType = outputType,
+                    qualityLabel = downloadQualityLabel(settings.current().copy(outputType = outputType)),
+                )
                     .also { downloadDao.upsert(it) }
             }
         }
@@ -332,6 +342,9 @@ class OfflineDownloadRepository(
                         durationMs = resolved.durationMs,
                         thumbnailUrl = resolved.thumbnailUrl,
                         state = DownloadState.DOWNLOADING,
+                        // The settings may have moved since the row was written, so the quality
+                        // is taken from the options this attempt really downloads with.
+                        qualityLabel = downloadQualityLabel(options),
                     ),
                 )
 
@@ -345,6 +358,15 @@ class OfflineDownloadRepository(
                         processId = id,
                     )
 
+                    // The file is there and the app is still working on it: the cover is checked
+                    // and the file is delivered to the collection. The row says so before the
+                    // check starts, because opening the produced file is part of finishing it.
+                    downloadDao.updateProgress(
+                        id = id,
+                        state = DownloadState.POST_PROCESSING,
+                        bytesWritten = downloaded.bytes,
+                    )
+
                     // The cover is embedded by the engine, so the only honest check is the produced
                     // file. It is inspected before publishing: the collection takes the bytes and the
                     // staging copy is deleted right after.
@@ -352,13 +374,6 @@ class OfflineDownloadRepository(
                     val warning = if (coverMissing) NO_COVER_WARNING else null
 
                     try {
-                        // The file is there and the app is still working on it: the cover is
-                        // checked and the file is delivered to the collection.
-                        downloadDao.updateProgress(
-                            id = id,
-                            state = DownloadState.POST_PROCESSING,
-                            bytesWritten = downloaded.bytes,
-                        )
                         // The file name is the one thing the user asked to keep untouched by default,
                         // so the readable name only replaces the source title when they opted in.
                         val publishedTitle = if (options.cleanFileName) {
@@ -596,7 +611,11 @@ internal fun isSupportedUrl(url: String): Boolean =
     url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
 
 /** The row a playlist entry starts life as, before its first byte is asked for. */
-private fun PlaylistEntry.toEntity(createdAt: Long, outputType: OutputType): DownloadEntity = DownloadEntity(
+private fun PlaylistEntry.toEntity(
+    createdAt: Long,
+    outputType: OutputType,
+    qualityLabel: String?,
+): DownloadEntity = DownloadEntity(
     id = UUID.randomUUID().toString(),
     sourceUrl = url,
     sourceId = sourceId,
@@ -610,6 +629,7 @@ private fun PlaylistEntry.toEntity(createdAt: Long, outputType: OutputType): Dow
     errorMessage = null,
     warning = null,
     outputType = outputType,
+    qualityLabel = qualityLabel,
     createdAt = createdAt,
 )
 
@@ -641,6 +661,7 @@ private fun DownloadEntity.toDomain(): Download = Download(
     errorMessage = errorMessage,
     warning = warning,
     outputType = outputType,
+    qualityLabel = qualityLabel,
     createdAt = createdAt,
 )
 

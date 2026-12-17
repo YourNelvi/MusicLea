@@ -14,6 +14,7 @@ import com.musiclea.app.data.local.MIGRATION_3_4
 import com.musiclea.app.data.local.MIGRATION_4_5
 import com.musiclea.app.data.local.MIGRATION_5_6
 import com.musiclea.app.data.local.MIGRATION_6_7
+import com.musiclea.app.data.local.MIGRATION_7_8
 import com.musiclea.app.data.local.MusicLeaDatabase
 import com.musiclea.app.data.media.MediaMetadataCoverInspector
 import com.musiclea.app.data.publish.MediaStorePublisher
@@ -57,6 +58,7 @@ val appModule = module {
                 MIGRATION_4_5,
                 MIGRATION_5_6,
                 MIGRATION_6_7,
+                MIGRATION_7_8,
             )
             .build()
     }

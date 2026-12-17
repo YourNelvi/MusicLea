@@ -29,5 +29,12 @@ data class DownloadEntity(
      */
     @ColumnInfo(defaultValue = "AUDIO")
     val outputType: OutputType = OutputType.AUDIO,
+    /**
+     * How the file was produced, as a short label (`M4A · 128 kbps`, `720p · MP4`).
+     *
+     * The column starts empty: nothing was recorded about the quality before this version, and
+     * an attempt that says nothing is better than one that names a quality it never had.
+     */
+    val qualityLabel: String? = null,
     val createdAt: Long,
 )

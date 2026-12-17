@@ -102,3 +102,26 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
         db.execSQL("ALTER TABLE `videos` ADD COLUMN `dateAddedMs` INTEGER NOT NULL DEFAULT 0")
     }
 }
+
+/**
+ * Version 8 renames the running state in the rows that were already stored and records the
+ * quality every attempt was produced with.
+ *
+ * The queue reads the column by its raw name, so a row written before the split still said
+ * `RUNNING` and the new names did not match it: the attempt did not keep its link busy and the
+ * recovery did not close it. The old name is rewritten in place, so an upgraded app sees one
+ * active attempt again and closes it as failed when the app was closed under it.
+ *
+ * The quality column starts empty: nothing was recorded about the quality before this version,
+ * and an attempt that says nothing is better than one that names a quality it never had. The
+ * settings may change once a file is saved, so the quality an attempt used is kept with the
+ * attempt itself and the queue can keep saying how the file was made.
+ */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "UPDATE `downloads` SET `state` = 'DOWNLOADING' WHERE `state` = 'RUNNING'",
+        )
+        db.execSQL("ALTER TABLE `downloads` ADD COLUMN `qualityLabel` TEXT")
+    }
+}
