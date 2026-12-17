@@ -21,7 +21,22 @@ class TrackEntityMappingTest {
         assertNull(entity(albumId = null).toDomain().albumId)
     }
 
-    private fun entity(albumId: Long?) = TrackEntity(
+    @Test
+    fun `the size and date reach the domain model and default to zero`() {
+        val measured = entity(albumId = null, sizeBytes = 9_000L, dateAddedMs = 1_700_000_000_000L)
+            .toDomain()
+
+        assertEquals(9_000L, measured.sizeBytes)
+        assertEquals(1_700_000_000_000L, measured.dateAddedMs)
+        assertEquals(0L, entity(albumId = null).toDomain().sizeBytes)
+        assertEquals(0L, entity(albumId = null).toDomain().dateAddedMs)
+    }
+
+    private fun entity(
+        albumId: Long?,
+        sizeBytes: Long = 0L,
+        dateAddedMs: Long = 0L,
+    ) = TrackEntity(
         id = 17L,
         title = "Me at the zoo",
         artist = "jawed",
@@ -29,5 +44,7 @@ class TrackEntityMappingTest {
         durationMs = 19_000L,
         uri = "content://media/external/audio/media/17",
         albumId = albumId,
+        sizeBytes = sizeBytes,
+        dateAddedMs = dateAddedMs,
     )
 }

@@ -109,6 +109,14 @@ class MediaRowMapperTest {
         assertEquals(0L, entity.sizeBytes)
         assertEquals(0L, entity.dateAddedMs)
     }
+
+    @Test
+    fun `clamps the smallest negative value to zero instead of overflowing`() {
+        val entity = row(sizeBytes = Long.MIN_VALUE, dateAddedSeconds = Long.MIN_VALUE).toTrackEntity()
+
+        assertEquals(0L, entity.sizeBytes)
+        assertEquals(0L, entity.dateAddedMs)
+    }
 }
 
 private fun row(
