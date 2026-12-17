@@ -4,6 +4,7 @@ import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.repository.DownloadRepository
@@ -67,6 +68,18 @@ class FakeDownloadRepository : DownloadRepository {
     /** The video quality the last [start] pinned, so a test can check what the screen asked for. */
     var requestedVideoQuality: VideoQuality? = null
 
+    /** The subtitle language the last [start] pinned, so a test can check what the screen asked for. */
+    var requestedSubtitleLanguage: String? = null
+
+    /** What [listSubtitles] answers, or empty when the source has no subtitles. */
+    var subtitles: List<SubtitleTrack> = emptyList()
+
+    /** When set, [listSubtitles] fails with this, so the screen's answer can be observed. */
+    var subtitlesError: Exception? = null
+
+    var subtitleCount: Int = 0
+        private set
+
     private val decisions = MutableStateFlow<List<DuplicateDecision>>(emptyList())
 
     /** The answers given to duplicate questions, in order. */
@@ -97,15 +110,23 @@ class FakeDownloadRepository : DownloadRepository {
         }
     }
 
+    override suspend fun listSubtitles(url: String): List<SubtitleTrack> {
+        subtitleCount++
+        subtitlesError?.let { throw it }
+        return subtitles
+    }
+
     override suspend fun start(
         url: String,
         sourceStreamId: String?,
         outputType: OutputType,
         videoQuality: VideoQuality?,
+        subtitleLanguage: String?,
     ): StartDownload {
         requestedStreamId = sourceStreamId
         requestedOutputType = outputType
         requestedVideoQuality = videoQuality
+        requestedSubtitleLanguage = subtitleLanguage
         return startResult
     }
 

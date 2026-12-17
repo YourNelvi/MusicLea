@@ -61,6 +61,7 @@ class SharedPreferencesDownloadSettingsTest {
             duplicatePolicy = DuplicatePolicy.REPLACE,
             folderLayout = FolderLayout.ARTIST_ALBUM,
             namePattern = NamePattern.INDEX_TITLE,
+            downloadSubtitles = false,
         )
 
         SharedPreferencesDownloadSettings(context).update { chosen }

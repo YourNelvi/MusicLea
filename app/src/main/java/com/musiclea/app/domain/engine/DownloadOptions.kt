@@ -105,6 +105,13 @@ data class DownloadOptions(
      * the engine reported for that link, never one above this height.
      */
     val resolutionCap: ResolutionCap = ResolutionCap.P1080,
+    /**
+     * Whether the video section lists the subtitles a link has and can embed the one picked.
+     *
+     * Subtitles are never downloaded on their own: only the language the user asks for during a
+     * video download is written, and only when this setting allows it.
+     */
+    val downloadSubtitles: Boolean = true,
     /** How many downloads may run at the same time. */
     val maxConcurrentDownloads: MaxConcurrentDownloads = MaxConcurrentDownloads.FOUR,
     /** Ask which of the available audio streams to use right after the link resolves. */
@@ -155,4 +162,10 @@ data class DownloadOptions(
      * Like [sourceStreamId] it describes one attempt, so it is not stored.
      */
     val videoQuality: VideoQuality? = null,
+    /**
+     * The subtitle language the user picked in the preview, or null for no subtitles.
+     *
+     * Like [videoQuality] it describes one attempt, not a preference, so it is not stored.
+     */
+    val subtitleLanguage: String? = null,
 )

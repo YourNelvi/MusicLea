@@ -14,6 +14,7 @@ import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
@@ -60,6 +61,24 @@ class YtDlpDownloadEngine(
             } else {
                 ResolvedLink.Track(readTrack(url))
             }
+        }
+    }
+
+    override suspend fun listSubtitles(url: String): List<SubtitleTrack> {
+        ensureReady()
+        // A list has no subtitle set of its own: the entries are read one at a time and each one
+        // is asked about when it becomes a download of its own.
+        if (isPlaylistLink(url)) return emptyList()
+        return withContext(Dispatchers.IO) {
+            val auth = engineAuthFor(url, cookies)
+            val request = YoutubeDLRequest(url)
+                .applyArguments(listSubtitlesArguments(auth))
+            val response = try {
+                YoutubeDL.execute(request)
+            } catch (error: Exception) {
+                throw engineFailure(error, auth.hasSession)
+            }
+            buildSubtitleTracks(response.out)
         }
     }
 

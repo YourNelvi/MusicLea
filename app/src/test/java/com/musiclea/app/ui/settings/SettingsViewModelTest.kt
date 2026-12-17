@@ -502,6 +502,20 @@ class SettingsViewModelTest {
         assertEquals(ResolutionCap.P720, states.last().downloadOptions.resolutionCap)
     }
 
+    @Test
+    fun `the subtitles setting starts on and is stored and shown`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = SettingsViewModel(engine, settings, cookies, repository)
+        val states = observe(viewModel)
+
+        assertTrue(viewModel.uiState.value.downloadOptions.downloadSubtitles)
+
+        viewModel.onDownloadSubtitlesChange(false)
+
+        assertFalse(settings.current().downloadSubtitles)
+        assertFalse(states.last().downloadOptions.downloadSubtitles)
+    }
+
     private fun TestScope.observe(viewModel: SettingsViewModel): List<SettingsUiState> {
         val states = mutableListOf<SettingsUiState>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {

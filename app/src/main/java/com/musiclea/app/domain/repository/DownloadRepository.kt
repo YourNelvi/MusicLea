@@ -2,6 +2,7 @@ package com.musiclea.app.domain.repository
 
 import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.engine.ResolvedLink
+import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.model.Download
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +35,15 @@ interface DownloadRepository {
     suspend fun preview(url: String): ResolvedLink?
 
     /**
+     * Lists the subtitle languages the source offers for [url], without downloading anything.
+     *
+     * @return the languages the source reported, or an empty list when it is not a link this app
+     *   can ask about or the source has none.
+     * @throws com.musiclea.app.domain.engine.DownloadEngineException when the source cannot be read.
+     */
+    suspend fun listSubtitles(url: String): List<SubtitleTrack>
+
+    /**
      * Starts a download.
      *
      * @param sourceStreamId the source stream the user pinned in the preview, or null to let the
@@ -42,6 +52,8 @@ interface DownloadRepository {
      *   arguments, the collection the file lands in and the section of the queue it shows in.
      * @param videoQuality the video quality the user pinned in the preview, or null to let the
      *   engine choose the best one under the ceiling.
+     * @param subtitleLanguage the subtitle language the user picked for a video download, or
+     *   null for no subtitles.
      * @return [StartDownload.Started] when the attempt was accepted, [StartDownload.Rejected]
      *   with the reason when it was not.
      */
@@ -50,6 +62,7 @@ interface DownloadRepository {
         sourceStreamId: String? = null,
         outputType: OutputType = OutputType.AUDIO,
         videoQuality: VideoQuality? = null,
+        subtitleLanguage: String? = null,
     ): StartDownload
 
     /** Stops the attempt running under [id]. */

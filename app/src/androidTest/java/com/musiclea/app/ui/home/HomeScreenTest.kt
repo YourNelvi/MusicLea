@@ -22,6 +22,7 @@ import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.testing.seedCoroutinesTestExceptionCollector
 import com.musiclea.app.ui.components.label
@@ -349,6 +350,63 @@ class HomeScreenTest {
         compose.onNodeWithText("OPUS · 142 kbps").assertDoesNotExist()
     }
 
+    @Test
+    fun videoListsTheSubtitlesTheSourceOffers() {
+        var chosen: String? = "en"
+        showSwitchable(
+            HomeUiState(
+                preview = previewWithVideo(),
+                videoQualities = videoQualities(),
+                subtitles = listOf(
+                    SubtitleTrack("en", "English", listOf("vtt"), automatic = false),
+                    SubtitleTrack("es", null, listOf("vtt"), automatic = true),
+                ),
+                selectedSubtitleLanguage = "en",
+                subtitlesListed = true,
+            ),
+            onSubtitleChange = { chosen = it },
+        )
+        compose.onNodeWithText("VIDEO").performClick()
+
+        compose.onNodeWithText("SUBTITLES").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("English").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("es (auto)").performScrollTo().performClick()
+        assertEquals("es", chosen)
+        compose.onNodeWithText("Off").performScrollTo().performClick()
+        assertNull(chosen)
+    }
+
+    @Test
+    fun videoAsksBeforeListingSubtitles() {
+        var listed = 0
+        showSwitchable(
+            HomeUiState(
+                preview = previewWithVideo(),
+                videoQualities = videoQualities(),
+            ),
+            onListSubtitles = { listed++ },
+        )
+        compose.onNodeWithText("VIDEO").performClick()
+
+        compose.onNodeWithText("Check subtitles").performScrollTo().performClick()
+
+        assertEquals(1, listed)
+    }
+
+    @Test
+    fun hidesTheSubtitlesWhenTheSettingIsOff() {
+        showSwitchable(
+            HomeUiState(
+                preview = previewWithVideo(),
+                videoQualities = videoQualities(),
+                options = DownloadOptions(downloadSubtitles = false),
+            ),
+        )
+        compose.onNodeWithText("VIDEO").performClick()
+
+        compose.onNodeWithText("SUBTITLES").assertDoesNotExist()
+    }
+
     private fun previewWithStreams() = ResolvedLink.Track(
         ResolvedSource(
             sourceId = "source-1",
@@ -448,6 +506,8 @@ class HomeScreenTest {
     private fun showSwitchable(
         state: HomeUiState,
         onVideoQualityChange: (VideoQuality) -> Unit = {},
+        onListSubtitles: () -> Unit = {},
+        onSubtitleChange: (String?) -> Unit = {},
     ) {
         val current = mutableStateOf(state)
         compose.setContent {
@@ -464,6 +524,8 @@ class HomeScreenTest {
                     onModeChange = { current.value = current.value.copy(mode = it) },
                     onVideoQualityChange = onVideoQualityChange,
                     onOpenSettings = {},
+                    onListSubtitles = onListSubtitles,
+                    onSubtitleChange = onSubtitleChange,
                 )
             }
         }

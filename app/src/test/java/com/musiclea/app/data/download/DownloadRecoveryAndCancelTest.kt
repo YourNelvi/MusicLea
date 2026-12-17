@@ -10,6 +10,7 @@ import com.musiclea.app.domain.engine.DownloadedFile
 import com.musiclea.app.domain.engine.EngineUpdate
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.repository.StartDownload
 import kotlinx.coroutines.CompletableDeferred
@@ -332,6 +333,8 @@ private class GatedDownloadEngine : DownloadEngine {
             ),
         )
     }
+
+    override suspend fun listSubtitles(url: String): List<SubtitleTrack> = emptyList()
 
     override suspend fun download(
         url: String,

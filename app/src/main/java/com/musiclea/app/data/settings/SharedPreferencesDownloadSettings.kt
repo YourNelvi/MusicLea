@@ -51,6 +51,7 @@ class SharedPreferencesDownloadSettings(
             putString(FOLDER_LAYOUT_KEY, next.folderLayout.name)
             putString(NAME_PATTERN_KEY, next.namePattern.name)
             putString(RESOLUTION_CAP_KEY, next.resolutionCap.name)
+            putBoolean(DOWNLOAD_SUBTITLES_KEY, next.downloadSubtitles)
             putString(MAX_CONCURRENT_KEY, next.maxConcurrentDownloads.name)
         }
         state.value = read()
@@ -72,6 +73,10 @@ class SharedPreferencesDownloadSettings(
             folderLayout = folderLayout(),
             namePattern = namePattern(),
             resolutionCap = resolutionCap(),
+            downloadSubtitles = preferences.getBoolean(
+                DOWNLOAD_SUBTITLES_KEY,
+                fallback.downloadSubtitles,
+            ),
             maxConcurrentDownloads = maxConcurrentDownloads(),
         )
     }
@@ -151,6 +156,7 @@ class SharedPreferencesDownloadSettings(
         const val FOLDER_LAYOUT_KEY = "folder_layout"
         const val NAME_PATTERN_KEY = "name_pattern"
         const val RESOLUTION_CAP_KEY = "resolution_cap"
+        const val DOWNLOAD_SUBTITLES_KEY = "download_subtitles"
         const val MAX_CONCURRENT_KEY = "max_concurrent_downloads"
     }
 }

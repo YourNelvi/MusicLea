@@ -10,6 +10,7 @@ import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.ResolvedLink
+import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.engine.cookieStoreIdFor
 import com.musiclea.app.domain.engine.selectVideoQualities
@@ -58,6 +59,14 @@ data class HomeUiState(
     val videoQualities: List<VideoQuality> = emptyList(),
     /** The quality the next video download asks for, or null when the link has none. */
     val selectedVideoQuality: VideoQuality? = null,
+    /** The subtitle languages the source reported for this link, once asked for. */
+    val subtitles: List<SubtitleTrack> = emptyList(),
+    /** The subtitle language the next video download embeds, or null for none. */
+    val selectedSubtitleLanguage: String? = null,
+    /** Whether the source has already been asked which subtitles the link has. */
+    val subtitlesListed: Boolean = false,
+    /** Whether the listing the user asked for is still in flight. */
+    val subtitlesLoading: Boolean = false,
 )
 
 /** The two questions a duplicate asks: download again, then what to do with the old copy. */
@@ -80,6 +89,10 @@ class HomeViewModel(
     private val previewReading = MutableStateFlow(false)
     private val chosenStreamId = MutableStateFlow<String?>(null)
     private val chosenVideoQualityId = MutableStateFlow<String?>(null)
+    private val chosenSubtitleLanguage = MutableStateFlow<String?>(null)
+    private val subtitles = MutableStateFlow<List<SubtitleTrack>>(emptyList())
+    private val subtitlesListed = MutableStateFlow(false)
+    private val subtitlesLoading = MutableStateFlow(false)
     private val duplicateStep = MutableStateFlow(DuplicateStep.CONFIRM)
 
     /** Which kind of download the screen is set up for. */
@@ -102,6 +115,9 @@ class HomeViewModel(
 
     /** The read the current link asked for, cancelled when the link changes under it. */
     private var previewJob: Job? = null
+
+    /** The subtitle listing the user asked for, cancelled when the link changes under it. */
+    private var subtitlesJob: Job? = null
 
     /**
      * The generation of the link whose read owns the line and the card.
@@ -140,8 +156,19 @@ class HomeViewModel(
         PreviewState(source = source, reading = reading, streamId = streamId, qualityId = qualityId)
     }
 
+    /** The subtitles the link was asked about, and the language the user pinned. */
+    private val subtitleState = combine(
+        subtitles,
+        subtitlesListed,
+        subtitlesLoading,
+        chosenSubtitleLanguage,
+    ) { tracks, listed, loading, selected ->
+        SubtitleState(tracks = tracks, listed = listed, loading = loading, selected = selected)
+    }
+
     val uiState: StateFlow<HomeUiState> =
-        combine(screen, previewState, duplicatePrompt, mode) { state, read, prompt, currentMode ->
+        combine(screen, previewState, duplicatePrompt, mode, subtitleState) {
+                state, read, prompt, currentMode, subtitle ->
             // The qualities on offer are the ones this link really has, never more than the
             // ceiling allows. The best one is preselected, so the user can start without reading
             // the list and still change it.
@@ -159,6 +186,10 @@ class HomeViewModel(
                 selectedVideoQuality = selected,
                 duplicate = prompt.first,
                 duplicateStep = prompt.second,
+                subtitles = subtitle.tracks,
+                subtitlesListed = subtitle.listed,
+                subtitlesLoading = subtitle.loading,
+                selectedSubtitleLanguage = subtitle.selected,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -182,6 +213,12 @@ class HomeViewModel(
         chosenStreamId.value = null
         // The quality belonged to the previous link's video list.
         chosenVideoQualityId.value = null
+        // The subtitles listed for the old link, and the language picked from them, go too.
+        chosenSubtitleLanguage.value = null
+        subtitles.value = emptyList()
+        subtitlesListed.value = false
+        subtitlesLoading.value = false
+        subtitlesJob?.cancel()
         previewGeneration++
         previewJob?.cancel()
 
@@ -248,6 +285,11 @@ class HomeViewModel(
         // video one never falls back to the sound.
         val medium = mode.value
         val quality = if (medium == HomeMode.VIDEO) selectedVideoQuality() else null
+        val subtitle = if (medium == HomeMode.VIDEO && settings.current().downloadSubtitles) {
+            chosenSubtitleLanguage.value
+        } else {
+            null
+        }
         viewModelScope.launch {
             duplicateStep.value = DuplicateStep.CONFIRM
             when (
@@ -256,6 +298,7 @@ class HomeViewModel(
                     sourceStreamId = chosenStreamId.value,
                     outputType = medium.outputType,
                     videoQuality = quality,
+                    subtitleLanguage = subtitle,
                 )
             ) {
                 is StartDownload.Started -> {
@@ -268,6 +311,11 @@ class HomeViewModel(
                     previewReading.value = false
                     chosenStreamId.value = null
                     chosenVideoQualityId.value = null
+                    chosenSubtitleLanguage.value = null
+                    subtitles.value = emptyList()
+                    subtitlesListed.value = false
+                    subtitlesLoading.value = false
+                    subtitlesJob?.cancel()
                 }
 
                 is StartDownload.Rejected -> rejection.value = result.reason
@@ -321,6 +369,48 @@ class HomeViewModel(
     }
 
     /**
+     * Asks the source which subtitle languages the current link has.
+     *
+     * The listing is a second read of the source, so it only happens when the user asks for it.
+     * With the setting off, or with no link in the field, there is nothing to ask about.
+     */
+    fun onListSubtitles() {
+        if (!settings.current().downloadSubtitles) return
+        val target = url.value.trim()
+        if (target.isEmpty()) return
+        val generation = previewGeneration
+        subtitlesLoading.value = true
+        subtitlesJob?.cancel()
+        subtitlesJob = viewModelScope.launch {
+            try {
+                val listed = try {
+                    repository.listSubtitles(target)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: Exception) {
+                    if (generation == previewGeneration) {
+                        rejection.value = error.message ?: "The subtitles could not be listed"
+                    }
+                    null
+                }
+                // An abandoned listing answers late, after the link changed under it; its tracks
+                // belong to the old link and must not be shown under the new one.
+                if (generation == previewGeneration && listed != null) {
+                    subtitles.value = listed
+                    subtitlesListed.value = true
+                }
+            } finally {
+                if (generation == previewGeneration) subtitlesLoading.value = false
+            }
+        }
+    }
+
+    /** Pins the subtitle language the next video download embeds, or null for none. */
+    fun onSubtitleChange(language: String?) {
+        chosenSubtitleLanguage.value = language
+    }
+
+    /**
      * The quality the download asks for right now.
      *
      * It is read from the link and the pinned choice instead of from the screen state, so the
@@ -371,6 +461,14 @@ private data class PreviewState(
     val reading: Boolean,
     val streamId: String?,
     val qualityId: String?,
+)
+
+/** The subtitles the link was asked about, and the language the user pinned. */
+private data class SubtitleState(
+    val tracks: List<SubtitleTrack>,
+    val listed: Boolean,
+    val loading: Boolean,
+    val selected: String?,
 )
 
 /**

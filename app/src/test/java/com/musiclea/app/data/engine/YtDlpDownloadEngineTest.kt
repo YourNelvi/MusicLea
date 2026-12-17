@@ -4,6 +4,7 @@ import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.EngineAuthOptions
+import com.musiclea.app.domain.engine.OutputType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -147,6 +148,24 @@ class YtDlpDownloadEngineTest {
         val arguments = downloadArguments(audioPlan(DownloadOptions()), DownloadOptions(), createTempDirectory(), EngineAuthOptions(null))
 
         assertFalse(arguments.any { it.first == "--cookies" })
+    }
+
+    @Test
+    fun `the audio request ignores a subtitle language`() {
+        val options = DownloadOptions(outputType = OutputType.AUDIO, subtitleLanguage = "es")
+
+        val arguments = downloadArguments(
+            audioPlan(options),
+            options,
+            createTempDirectory(),
+            EngineAuthOptions(null),
+        )
+
+        assertFalse(
+            arguments.any {
+                it.first in setOf("--write-subs", "--write-auto-subs", "--sub-langs", "--embed-subs")
+            },
+        )
     }
 
     @Test

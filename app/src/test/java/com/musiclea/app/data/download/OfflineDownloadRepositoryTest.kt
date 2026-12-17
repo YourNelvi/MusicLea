@@ -350,6 +350,30 @@ class OfflineDownloadRepositoryTest {
     }
 
     @Test
+    fun `the subtitle language picked for the video travels with the attempt`() = runTest {
+        val repository = repository()
+
+        repository.start(
+            "https://example.com/video",
+            outputType = OutputType.VIDEO,
+            subtitleLanguage = "es",
+        )
+        advanceUntilIdle()
+
+        assertEquals("es", engine.requestedOptions?.subtitleLanguage)
+    }
+
+    @Test
+    fun `an attempt without a subtitle picked asks for none`() = runTest {
+        val repository = repository()
+
+        repository.start("https://example.com/video", outputType = OutputType.VIDEO)
+        advanceUntilIdle()
+
+        assertNull(engine.requestedOptions?.subtitleLanguage)
+    }
+
+    @Test
     fun `only http links are accepted`() {
         assertTrue(isSupportedUrl("https://example.com"))
         assertTrue(isSupportedUrl("http://example.com"))

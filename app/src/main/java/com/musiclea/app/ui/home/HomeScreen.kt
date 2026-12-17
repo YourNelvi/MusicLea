@@ -69,6 +69,7 @@ import com.musiclea.app.domain.engine.ResolutionCap
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
@@ -137,6 +138,8 @@ fun HomeRoute(
             onStreamChange = viewModel::onStreamChange,
             onModeChange = viewModel::onModeChange,
             onVideoQualityChange = viewModel::onVideoQualityChange,
+            onListSubtitles = viewModel::onListSubtitles,
+            onSubtitleChange = viewModel::onSubtitleChange,
             onOpenSettings = onOpenSettings,
             onImportCookies = {
                 state.sessionService?.let { service ->
@@ -316,6 +319,8 @@ fun HomeScreen(
     onVideoQualityChange: (VideoQuality) -> Unit,
     onOpenSettings: () -> Unit,
     onImportCookies: () -> Unit = {},
+    onListSubtitles: () -> Unit = {},
+    onSubtitleChange: (String?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val mode = state.mode
@@ -376,6 +381,8 @@ fun HomeScreen(
                 onDownload = onDownload,
                 onVideoQualityChange = onVideoQualityChange,
                 onImportCookies = onImportCookies,
+                onListSubtitles = onListSubtitles,
+                onSubtitleChange = onSubtitleChange,
             )
         }
 
@@ -570,6 +577,8 @@ private fun VideoCommandCenter(
     onDownload: () -> Unit,
     onVideoQualityChange: (VideoQuality) -> Unit,
     onImportCookies: () -> Unit,
+    onListSubtitles: () -> Unit,
+    onSubtitleChange: (String?) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         UrlConsole(
@@ -612,6 +621,16 @@ private fun VideoCommandCenter(
                         cap = state.options.resolutionCap,
                         onSelect = onVideoQualityChange,
                     )
+                    if (state.options.downloadSubtitles) {
+                        SubtitleChooser(
+                            tracks = state.subtitles,
+                            selected = state.selectedSubtitleLanguage,
+                            listed = state.subtitlesListed,
+                            loading = state.subtitlesLoading,
+                            onList = onListSubtitles,
+                            onSelect = onSubtitleChange,
+                        )
+                    }
                 }
 
                 // A list holds no format list of its own, so there is no quality to pin: every
@@ -685,6 +704,83 @@ private fun VideoQualityChooser(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/**
+ * The subtitle languages this link has, asked for only when the user wants them.
+ *
+ * Listing the subtitles is a second read of the source, so the section starts with a button
+ * instead of paying for it with every preview. Only the language picked here is embedded in the
+ * next video download; with the setting off the section is not drawn at all.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SubtitleChooser(
+    tracks: List<SubtitleTrack>,
+    selected: String?,
+    listed: Boolean,
+    loading: Boolean,
+    onList: () -> Unit,
+    onSelect: (String?) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "SUBTITLES",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        when {
+            loading -> {
+                Text(
+                    text = "Looking for subtitles…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            !listed -> {
+                TextButton(onClick = onList) {
+                    Text("Check subtitles")
+                }
+            }
+
+            tracks.isEmpty() -> {
+                Text(
+                    text = "This link has no subtitles.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            else -> {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassChoice(
+                        label = "Off",
+                        selected = selected == null,
+                        onClick = { onSelect(null) },
+                    )
+                    tracks.forEach { track ->
+                        GlassChoice(
+                            label = track.label(),
+                            selected = track.language == selected,
+                            onClick = { onSelect(track.language) },
+                        )
+                    }
+                }
+                Text(
+                    text = "Only the picked language is embedded in the video.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** A subtitle track as a short label: its readable name when the source gave one. */
+private fun SubtitleTrack.label(): String = when {
+    automatic -> "${name ?: language} (auto)"
+    else -> name ?: language
 }
 
 /**

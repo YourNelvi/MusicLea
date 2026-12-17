@@ -16,6 +16,7 @@ import com.musiclea.app.domain.engine.PlaylistEntry
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.media.CoverInspector
 import com.musiclea.app.domain.model.Download
@@ -98,11 +99,18 @@ class OfflineDownloadRepository(
         return engine.resolve(target)
     }
 
+    override suspend fun listSubtitles(url: String): List<SubtitleTrack> {
+        val target = url.trim()
+        if (!isSupportedUrl(target)) return emptyList()
+        return engine.listSubtitles(target)
+    }
+
     override suspend fun start(
         url: String,
         sourceStreamId: String?,
         outputType: OutputType,
         videoQuality: VideoQuality?,
+        subtitleLanguage: String?,
     ): StartDownload {
         val target = url.trim()
         if (!isSupportedUrl(target)) {
@@ -136,7 +144,7 @@ class OfflineDownloadRepository(
             ),
         )
         val job = applicationScope.scope.launch {
-            run(id, target, sourceStreamId, outputType, videoQuality)
+            run(id, target, sourceStreamId, outputType, videoQuality, subtitleLanguage)
         }
         jobs[id] = job
         job.invokeOnCompletion { jobs.remove(id) }
@@ -184,6 +192,7 @@ class OfflineDownloadRepository(
         sourceStreamId: String?,
         outputType: OutputType,
         videoQuality: VideoQuality?,
+        subtitleLanguage: String?,
     ) {
         // The row says what the attempt is doing: first it reads the link, and only then does it
         // wait its turn or come down.
@@ -211,6 +220,7 @@ class OfflineDownloadRepository(
                     playlistTitle = null,
                     outputType = outputType,
                     videoQuality = videoQuality,
+                    subtitleLanguage = subtitleLanguage,
                 )
 
             is ResolvedLink.Playlist -> downloadPlaylist(id, link.playlist, outputType)
@@ -271,8 +281,10 @@ class OfflineDownloadRepository(
                         playlistTitle = playlist.title,
                         outputType = outputType,
                         // A list has no format list of its own, so no quality was pinned for it:
-                        // every entry takes the best one the source sends under the ceiling.
+                        // every entry takes the best one the source sends under the ceiling. A
+                        // list has no subtitle set of its own either.
                         videoQuality = null,
+                        subtitleLanguage = null,
                     )
                 }
                 jobs[row.id] = child
@@ -291,6 +303,7 @@ class OfflineDownloadRepository(
         playlistTitle: String?,
         outputType: OutputType,
         videoQuality: VideoQuality?,
+        subtitleLanguage: String?,
     ) {
         try {
             // The choices are read when the attempt starts, so changing them later applies to
@@ -303,6 +316,7 @@ class OfflineDownloadRepository(
                 playlistTitle = playlistTitle,
                 outputType = outputType,
                 videoQuality = videoQuality,
+                subtitleLanguage = subtitleLanguage,
             )
             if (!settleDuplicate(id, resolved, options)) return
             val queued = downloadDao.findById(id) ?: return

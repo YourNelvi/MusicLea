@@ -7,6 +7,7 @@ import com.musiclea.app.domain.engine.EngineUpdate
 import com.musiclea.app.domain.engine.ResolvedLink
 import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.SubtitleTrack
 import kotlinx.coroutines.CompletableDeferred
 import java.io.File
 
@@ -29,6 +30,15 @@ class FakeDownloadEngine : DownloadEngine {
 
     /** Every URL [resolve] was asked about, in order. */
     val resolvedUrls = mutableListOf<String>()
+
+    /** What [listSubtitles] answers. */
+    var subtitles: List<SubtitleTrack> = emptyList()
+
+    /** Every URL [listSubtitles] was asked about, in order. */
+    val subtitleUrls = mutableListOf<String>()
+
+    /** When set, [listSubtitles] fails with this. */
+    var subtitleError: Exception? = null
 
     /** Blocks [resolve] until it is released, so a running attempt can be observed. */
     var gate: CompletableDeferred<Unit>? = null
@@ -65,6 +75,12 @@ class FakeDownloadEngine : DownloadEngine {
         resolvedUrls += url
         gate?.await()
         return playlist?.let(ResolvedLink::Playlist) ?: ResolvedLink.Track(resolved)
+    }
+
+    override suspend fun listSubtitles(url: String): List<SubtitleTrack> {
+        subtitleUrls += url
+        subtitleError?.let { throw it }
+        return subtitles
     }
 
     override suspend fun download(

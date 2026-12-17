@@ -97,6 +97,36 @@ class VideoPlanTest {
     }
 
     @Test
+    fun `a requested subtitle language is written and embedded in the video`() {
+        val arguments = videoArguments(
+            videoOptions(quality = quality("18", height = 360, hasAudio = true))
+                .copy(subtitleLanguage = "es"),
+        )
+
+        assertTrue(arguments.contains("--write-subs" to null))
+        assertTrue(arguments.contains("--write-auto-subs" to null))
+        assertTrue(arguments.contains("--embed-subs" to null))
+        assertEquals("es", arguments.first { it.first == "--sub-langs" }.second)
+    }
+
+    @Test
+    fun `no subtitles are asked for when none was picked`() {
+        val arguments = videoArguments(videoOptions(quality = quality("18", height = 360, hasAudio = true)))
+
+        assertFalse(arguments.any { it.first in SUBTITLE_ARGUMENTS })
+    }
+
+    @Test
+    fun `subtitles stay off when the setting does not allow them`() {
+        val arguments = videoArguments(
+            videoOptions(quality = quality("18", height = 360, hasAudio = true))
+                .copy(subtitleLanguage = "es", downloadSubtitles = false),
+        )
+
+        assertFalse(arguments.any { it.first in SUBTITLE_ARGUMENTS })
+    }
+
+    @Test
     fun `the qualities the engine reported become the choices, best first`() {
         val qualities = buildVideoQualities(
             listOf(
@@ -205,4 +235,8 @@ class VideoPlanTest {
     private fun createTempDirectory(): File =
         File(System.getProperty("java.io.tmpdir"), "musiclea-video-${System.nanoTime()}")
             .apply { mkdirs() }
+
+    private companion object {
+        val SUBTITLE_ARGUMENTS = setOf("--write-subs", "--write-auto-subs", "--sub-langs", "--embed-subs")
+    }
 }

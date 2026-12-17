@@ -91,6 +91,7 @@ fun SettingsRoute(
             onNamePatternChange = viewModel::onNamePatternChange,
             onResolutionCapChange = viewModel::onResolutionCapChange,
             onMaxConcurrentDownloadsChange = viewModel::onMaxConcurrentDownloadsChange,
+            onDownloadSubtitlesChange = viewModel::onDownloadSubtitlesChange,
         ),
         onUpdateEngine = viewModel::onUpdateEngine,
         onImportCookies = viewModel::onImportCookies,

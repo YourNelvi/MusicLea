@@ -44,6 +44,7 @@ data class DownloadSettingsActions(
     val onNamePatternChange: (NamePattern) -> Unit = {},
     val onResolutionCapChange: (ResolutionCap) -> Unit = {},
     val onMaxConcurrentDownloadsChange: (MaxConcurrentDownloads) -> Unit = {},
+    val onDownloadSubtitlesChange: (Boolean) -> Unit = {},
 )
 
 /**
@@ -70,6 +71,15 @@ fun VideoSettingsPanel(
             selected = options.resolutionCap,
             label = { it.label() },
             onSelect = actions.onResolutionCapChange,
+        )
+
+        SwitchRow(
+            title = "Download subtitles when requested",
+            description = "The video section lists the subtitle languages a link has and embeds " +
+                "the one you pick in the video file. With this off, no subtitle is listed or " +
+                "downloaded.",
+            checked = options.downloadSubtitles,
+            onCheckedChange = actions.onDownloadSubtitlesChange,
         )
     }
 }

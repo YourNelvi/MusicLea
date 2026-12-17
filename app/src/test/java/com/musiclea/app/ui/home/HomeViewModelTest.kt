@@ -11,6 +11,7 @@ import com.musiclea.app.domain.engine.DownloadErrorCode
 import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.engine.ResolutionCap
 import com.musiclea.app.domain.engine.ResolvedSource
+import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.domain.repository.StartDownload
@@ -540,6 +541,186 @@ class HomeViewModelTest {
 
         assertNull(viewModel.uiState.value.sessionService)
         assertNull(viewModel.uiState.value.sessionNotice)
+    }
+
+    @Test
+    fun `the video section lists the subtitles the link has`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.source = sourceWithVideo()
+        repository.subtitles = listOf(
+            SubtitleTrack("en", "English", listOf("vtt"), automatic = false),
+            SubtitleTrack("es", "Spanish", listOf("vtt"), automatic = true),
+        )
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+        viewModel.onModeChange(HomeMode.VIDEO)
+
+        viewModel.onListSubtitles()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf("en", "es"), state.subtitles.map { it.language })
+        assertTrue(state.subtitlesListed)
+        assertFalse(state.subtitlesLoading)
+        assertNull(state.selectedSubtitleLanguage)
+    }
+
+    @Test
+    fun `a link without subtitles reports that it has none`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.source = sourceWithVideo()
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+        viewModel.onModeChange(HomeMode.VIDEO)
+
+        viewModel.onListSubtitles()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.subtitlesListed)
+        assertTrue(state.subtitles.isEmpty())
+        assertNull(state.selectedSubtitleLanguage)
+    }
+
+    @Test
+    fun `a video download asks for the subtitle language the user picked`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.source = sourceWithVideo()
+        repository.subtitles = listOf(
+            SubtitleTrack("en", "English", listOf("vtt"), automatic = false),
+            SubtitleTrack("es", "Spanish", listOf("vtt"), automatic = false),
+        )
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+        viewModel.onModeChange(HomeMode.VIDEO)
+        viewModel.onListSubtitles()
+        advanceUntilIdle()
+
+        viewModel.onSubtitleChange("es")
+        viewModel.onDownload()
+        advanceUntilIdle()
+
+        assertEquals("es", repository.requestedSubtitleLanguage)
+    }
+
+    @Test
+    fun `a video download without a subtitle picked asks for none`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.source = sourceWithVideo()
+        repository.subtitles = listOf(
+            SubtitleTrack("es", "Spanish", listOf("vtt"), automatic = false),
+        )
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+        viewModel.onModeChange(HomeMode.VIDEO)
+        viewModel.onListSubtitles()
+        advanceUntilIdle()
+
+        viewModel.onDownload()
+        advanceUntilIdle()
+
+        assertNull(repository.requestedSubtitleLanguage)
+    }
+
+    @Test
+    fun `an audio download asks for no subtitles even after one was listed`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.source = sourceWithVideo()
+        repository.subtitles = listOf(
+            SubtitleTrack("es", "Spanish", listOf("vtt"), automatic = false),
+        )
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+        viewModel.onModeChange(HomeMode.VIDEO)
+        viewModel.onListSubtitles()
+        advanceUntilIdle()
+        viewModel.onSubtitleChange("es")
+        viewModel.onModeChange(HomeMode.AUDIO)
+
+        viewModel.onDownload()
+        advanceUntilIdle()
+
+        assertEquals(OutputType.AUDIO, repository.requestedOutputType)
+        assertNull(repository.requestedSubtitleLanguage)
+    }
+
+    @Test
+    fun `editing the link drops the subtitles listed for the old one`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.source = sourceWithVideo()
+        repository.subtitles = listOf(
+            SubtitleTrack("es", "Spanish", listOf("vtt"), automatic = false),
+        )
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+        viewModel.onModeChange(HomeMode.VIDEO)
+        viewModel.onListSubtitles()
+        advanceUntilIdle()
+        viewModel.onSubtitleChange("es")
+
+        viewModel.onUrlChange(LINK_TWO)
+
+        val state = viewModel.uiState.value
+        assertTrue(state.subtitles.isEmpty())
+        assertFalse(state.subtitlesListed)
+        assertNull(state.selectedSubtitleLanguage)
+    }
+
+    @Test
+    fun `with the subtitles setting off the link is not asked for any`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        settings.update { it.copy(downloadSubtitles = false) }
+        repository.source = sourceWithVideo()
+        repository.subtitles = listOf(
+            SubtitleTrack("es", "Spanish", listOf("vtt"), automatic = false),
+        )
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+        viewModel.onModeChange(HomeMode.VIDEO)
+
+        viewModel.onListSubtitles()
+        advanceUntilIdle()
+
+        assertEquals(0, repository.subtitleCount)
+        assertTrue(viewModel.uiState.value.subtitles.isEmpty())
+        assertFalse(viewModel.uiState.value.subtitlesListed)
+    }
+
+    @Test
+    fun `with the subtitles setting off a picked language is not carried`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.source = sourceWithVideo()
+        repository.subtitles = listOf(
+            SubtitleTrack("es", "Spanish", listOf("vtt"), automatic = false),
+        )
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+        viewModel.onModeChange(HomeMode.VIDEO)
+        viewModel.onListSubtitles()
+        advanceUntilIdle()
+        viewModel.onSubtitleChange("es")
+        settings.update { it.copy(downloadSubtitles = false) }
+
+        viewModel.onDownload()
+        advanceUntilIdle()
+
+        assertNull(repository.requestedSubtitleLanguage)
     }
 
     private fun authRequired() = DownloadEngineException(

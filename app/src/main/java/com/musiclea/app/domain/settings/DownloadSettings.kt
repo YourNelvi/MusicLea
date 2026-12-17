@@ -82,4 +82,9 @@ interface DownloadSettings {
     fun setMaxConcurrentDownloads(value: MaxConcurrentDownloads) {
         update { it.copy(maxConcurrentDownloads = value) }
     }
+
+    /** Whether the video section offers the subtitles a link has and embeds the one picked. */
+    fun setDownloadSubtitles(enabled: Boolean) {
+        update { it.copy(downloadSubtitles = enabled) }
+    }
 }

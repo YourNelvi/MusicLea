@@ -21,6 +21,18 @@ interface DownloadEngine {
     suspend fun resolve(url: String): ResolvedLink
 
     /**
+     * Lists the subtitle languages the source offers for [url], without downloading anything.
+     *
+     * The preview does not carry them because asking for them is a second read of the source:
+     * the screen only pays for it when the user asks which subtitles a video has.
+     *
+     * @return the languages the source reported, manual before automatic, or an empty list when
+     *   the source has none.
+     * @throws DownloadEngineException when the source cannot be read.
+     */
+    suspend fun listSubtitles(url: String): List<SubtitleTrack>
+
+    /**
      * Downloads one audio file into [destination], which must be an empty directory reserved for
      * this attempt.
      *

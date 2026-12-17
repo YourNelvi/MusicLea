@@ -175,6 +175,11 @@ class SettingsViewModel(
         settings.setMaxConcurrentDownloads(value)
     }
 
+    /** Whether the video section offers the subtitles a link has and embeds the picked one. */
+    fun onDownloadSubtitlesChange(enabled: Boolean) {
+        settings.setDownloadSubtitles(enabled)
+    }
+
     /**
      * Stores the cookie jar the user picked for [id].
      *

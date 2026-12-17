@@ -73,6 +73,19 @@ internal fun videoDownloadArguments(
         add("--embed-thumbnail" to null)
     }
     metadataArguments(options)?.let { add("--ppa" to it) }
+    // Subtitles only travel when the user asked for one and the setting allows it. Both kinds of
+    // caption are requested for the picked language because a source keeps them apart; the engine
+    // prefers the manual track when both exist. The track is embedded in the video file instead
+    // of becoming a second file the user has to carry next to it.
+    val subtitleLanguage = options.subtitleLanguage
+        ?.takeIf { it.isNotBlank() }
+        ?.takeIf { options.downloadSubtitles }
+    if (subtitleLanguage != null) {
+        add("--write-subs" to null)
+        add("--write-auto-subs" to null)
+        add("--sub-langs" to subtitleLanguage)
+        add("--embed-subs" to null)
+    }
     add("--output" to "${destination.absolutePath}/%(id)s.%(ext)s")
     add("--newline" to null)
 }
