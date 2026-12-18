@@ -723,6 +723,36 @@ class HomeViewModelTest {
         assertNull(repository.requestedSubtitleLanguage)
     }
 
+    @Test
+    fun `skipping a session request leaves public links usable for analysis and download`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.previewError = authRequired()
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+
+        viewModel.onUrlChange(INSTAGRAM_LINK)
+        advanceUntilIdle()
+
+        assertEquals(DownloadErrorCode.AUTH_REQUIRED.message, viewModel.uiState.value.sessionNotice)
+        assertEquals(CookieStoreId.INSTAGRAM, viewModel.uiState.value.sessionService)
+
+        // User ignores/cancels authentication and pastes a public link instead.
+        repository.previewError = null
+        repository.source = sourceNamed("Public Song")
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.sessionNotice)
+        assertNull(viewModel.uiState.value.sessionService)
+        assertEquals("Public Song", viewModel.uiState.value.preview?.title)
+
+        viewModel.onDownload()
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.preview)
+        assertNull(viewModel.uiState.value.rejection)
+    }
+
     private fun authRequired() = DownloadEngineException(
         DownloadErrorCode.AUTH_REQUIRED.message,
         code = DownloadErrorCode.AUTH_REQUIRED,
