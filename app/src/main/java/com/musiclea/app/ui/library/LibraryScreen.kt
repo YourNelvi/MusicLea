@@ -815,9 +815,16 @@ private fun MessagePane(
     }
 }
 
-/** The count under the title, in the words that fit the section on screen. */
-private fun LibraryUiState.summary(): String = when (medium) {
+/**
+ * The count under the title, in the words that fit the section on screen.
+ *
+ * Nothing is said before the permission callback arrives: until then the app does not know what
+ * the device is allowed to show, so a count would be a guess ("0 videos" for a library the user
+ * may not even be allowed to read).
+ */
+internal fun LibraryUiState.summary(): String = when (medium) {
     LibraryMedium.AUDIO -> when {
+        permission == LibraryPermissionState.Unknown -> ""
         isScanning -> "Scanning"
         scanFailed && tracks.isNotEmpty() -> "Scan failed · ${tracks.size} tracks"
         query.isNotBlank() && tracks.isNotEmpty() -> "${visibleTracks.size} of ${tracks.size} tracks"
@@ -825,6 +832,7 @@ private fun LibraryUiState.summary(): String = when (medium) {
         else -> "${tracks.size} tracks"
     }
     LibraryMedium.VIDEO -> when {
+        videoPermission == LibraryPermissionState.Unknown -> ""
         videoPermission == LibraryPermissionState.Denied -> "Video access needed"
         isScanning -> "Scanning"
         scanFailed && videos.isNotEmpty() -> "Scan failed · ${videos.size} videos"

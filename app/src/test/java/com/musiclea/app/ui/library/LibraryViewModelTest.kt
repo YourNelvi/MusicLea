@@ -241,6 +241,26 @@ class LibraryViewModelTest {
         assertEquals(listOf(1L), state.videos.map { it.id })
         assertEquals(listOf(1L), state.tracks.map { it.id })
     }
+
+    @Test
+    fun `video summary stays blank before the first permission callback`() {
+        val state = LibraryUiState(
+            medium = LibraryMedium.VIDEO,
+            videoPermission = LibraryPermissionState.Unknown,
+        )
+
+        assertEquals("", state.summary())
+    }
+
+    @Test
+    fun `audio summary stays blank before the first permission callback`() {
+        val state = LibraryUiState(
+            medium = LibraryMedium.AUDIO,
+            permission = LibraryPermissionState.Unknown,
+        )
+
+        assertEquals("", state.summary())
+    }
 }
 
 private val sampleTrack = Track(
