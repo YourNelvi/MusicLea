@@ -151,7 +151,7 @@ class DownloadsScreenTest {
                     ),
                     onOpen = {},
                     onCancel = onCancel,
-                    onFilterChange = {},
+                    onFilterChange = onFilterChange,
                 )
             }
         }
