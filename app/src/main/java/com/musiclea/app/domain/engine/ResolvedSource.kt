@@ -8,6 +8,10 @@ package com.musiclea.app.domain.engine
  * @property artist uploader reported by the source, when it reports one.
  * @property durationMs length of the media, when known.
  * @property thumbnailUrl cover art of the media, when known.
+ * @property audioStreams the audio streams the source offers, best first. Empty when the source
+ *   reports none, which is the case for the sources that hide their format list.
+ * @property videoQualities the video qualities the source offers, best first. Empty when the
+ *   source reports no image track.
  */
 data class ResolvedSource(
     val sourceId: String,
@@ -15,4 +19,6 @@ data class ResolvedSource(
     val artist: String?,
     val durationMs: Long?,
     val thumbnailUrl: String?,
+    val audioStreams: List<AudioStream> = emptyList(),
+    val videoQualities: List<VideoQuality> = emptyList(),
 )

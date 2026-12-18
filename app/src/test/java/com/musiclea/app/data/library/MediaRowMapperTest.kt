@@ -82,6 +82,41 @@ class MediaRowMapperTest {
             row(id = 0L).toTrackEntity().uri,
         )
     }
+
+    @Test
+    fun `keeps the album id that addresses the art`() {
+        assertEquals(42L, row(albumId = 42L).toTrackEntity().albumId)
+    }
+
+    @Test
+    fun `drops an album id that points nowhere`() {
+        assertNull(row(albumId = 0L).toTrackEntity().albumId)
+        assertNull(row(albumId = null).toTrackEntity().albumId)
+    }
+
+    @Test
+    fun `keeps the size and turns the reported date into milliseconds`() {
+        val entity = row(sizeBytes = 4_000_000L, dateAddedSeconds = 1_700_000_000L).toTrackEntity()
+
+        assertEquals(4_000_000L, entity.sizeBytes)
+        assertEquals(1_700_000_000_000L, entity.dateAddedMs)
+    }
+
+    @Test
+    fun `rejects a negative size and date`() {
+        val entity = row(sizeBytes = -1L, dateAddedSeconds = -5L).toTrackEntity()
+
+        assertEquals(0L, entity.sizeBytes)
+        assertEquals(0L, entity.dateAddedMs)
+    }
+
+    @Test
+    fun `clamps the smallest negative value to zero instead of overflowing`() {
+        val entity = row(sizeBytes = Long.MIN_VALUE, dateAddedSeconds = Long.MIN_VALUE).toTrackEntity()
+
+        assertEquals(0L, entity.sizeBytes)
+        assertEquals(0L, entity.dateAddedMs)
+    }
 }
 
 private fun row(
@@ -90,10 +125,16 @@ private fun row(
     artist: String? = "Artist",
     album: String? = "Album",
     durationMs: Long = 180_000L,
+    albumId: Long? = 42L,
+    sizeBytes: Long = 0L,
+    dateAddedSeconds: Long = 0L,
 ): MediaRow = MediaRow(
     id = id,
     title = title,
     artist = artist,
     album = album,
     durationMs = durationMs,
+    albumId = albumId,
+    sizeBytes = sizeBytes,
+    dateAddedSeconds = dateAddedSeconds,
 )

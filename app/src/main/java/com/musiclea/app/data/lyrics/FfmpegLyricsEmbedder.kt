@@ -1,0 +1,124 @@
+package com.musiclea.app.data.lyrics
+
+import android.content.Context
+import android.net.Uri
+import com.musiclea.app.domain.lyrics.LyricsEmbedder
+import com.yausername.ffmpeg.FFmpeg
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Embeds lyrics metadata (`lyrics` tag — `©lyr` in M4A, `LYRICS` in Opus) into audio files
+ * without re-encoding, using the FFmpeg binary bundled by `youtubedl-android-ffmpeg`.
+ */
+class FfmpegLyricsEmbedder(
+    context: Context,
+) : LyricsEmbedder {
+
+    private val appContext = context.applicationContext
+
+    override suspend fun embedInFile(file: File, lyrics: String): Boolean = withContext(Dispatchers.IO) {
+        if (!file.isFile || lyrics.isBlank()) return@withContext false
+        val ffmpegBinary = ensureFfmpegBinary() ?: return@withContext false
+        val ext = file.extension.ifBlank { "m4a" }
+        val tempOutput = File(
+            file.parentFile ?: appContext.cacheDir,
+            "${file.nameWithoutExtension}.lyrics.$ext",
+        )
+        try {
+            val exitCode = runFfmpeg(ffmpegBinary, file, tempOutput, lyrics)
+            if (exitCode != 0 || !tempOutput.isFile || tempOutput.length() <= 0L) {
+                return@withContext false
+            }
+            if (!tempOutput.renameTo(file)) {
+                tempOutput.copyTo(file, overwrite = true)
+                tempOutput.delete()
+            }
+            true
+        } catch (_: Exception) {
+            false
+        } finally {
+            tempOutput.delete()
+        }
+    }
+
+    override suspend fun embedInContentUri(
+        contentUri: String,
+        fileExtensionHint: String,
+        lyrics: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (lyrics.isBlank()) return@withContext false
+        val uri = runCatching { Uri.parse(contentUri) }.getOrNull() ?: return@withContext false
+        val resolver = appContext.contentResolver
+        val ext = resolveExtension(resolver.getType(uri), fileExtensionHint)
+        val tempInput = File(appContext.cacheDir, "lyrics_in_${System.nanoTime()}.$ext")
+        try {
+            val copied = resolver.openInputStream(uri)?.use { input ->
+                tempInput.outputStream().use { output -> input.copyTo(output) }
+                true
+            } ?: false
+            if (!copied || !embedInFile(tempInput, lyrics)) return@withContext false
+
+            val written = resolver.openOutputStream(uri, "wt")?.use { output ->
+                tempInput.inputStream().use { input -> input.copyTo(output) }
+                true
+            } ?: false
+            written
+        } catch (_: Exception) {
+            false
+        } finally {
+            tempInput.delete()
+        }
+    }
+
+    private fun ensureFfmpegBinary(): File? {
+        runCatching { FFmpeg.init(appContext) }
+        val nativeDir = appContext.applicationInfo.nativeLibraryDir
+        val candidates = listOf(
+            File(appContext.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
+            File(nativeDir, "libffmpeg.so"),
+        )
+        return candidates.firstOrNull { it.isFile && it.canExecute() }
+            ?: candidates.firstOrNull { it.isFile }
+    }
+
+    private fun runFfmpeg(
+        ffmpegBinary: File,
+        input: File,
+        output: File,
+        lyrics: String,
+    ): Int {
+        val processBuilder = ProcessBuilder(
+            ffmpegBinary.absolutePath,
+            "-y",
+            "-i", input.absolutePath,
+            "-map", "0",
+            "-c", "copy",
+            "-metadata", "lyrics=$lyrics",
+            output.absolutePath,
+        )
+        val libPaths = listOfNotNull(
+            appContext.applicationInfo.nativeLibraryDir,
+            File(appContext.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
+                .takeIf { it.isDirectory }
+                ?.absolutePath,
+        ).joinToString(File.pathSeparator)
+        if (libPaths.isNotEmpty()) {
+            processBuilder.environment()["LD_LIBRARY_PATH"] = libPaths
+        }
+        processBuilder.redirectErrorStream(true)
+        val process = processBuilder.start()
+        process.inputStream.bufferedReader().use { it.readText() }
+        return process.waitFor()
+    }
+
+    private fun resolveExtension(mimeType: String?, hint: String): String = when {
+        mimeType?.contains("opus", ignoreCase = true) == true ||
+            mimeType?.contains("ogg", ignoreCase = true) == true -> "opus"
+        mimeType?.contains("mp4", ignoreCase = true) == true ||
+            mimeType?.contains("m4a", ignoreCase = true) == true -> "m4a"
+        hint.isNotBlank() -> hint
+        else -> "m4a"
+    }
+}

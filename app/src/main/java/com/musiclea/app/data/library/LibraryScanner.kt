@@ -1,10 +1,16 @@
 package com.musiclea.app.data.library
 
 import com.musiclea.app.data.local.TrackEntity
+import com.musiclea.app.data.local.VideoEntity
 
 /**
- * Reads the audio that exists on the device.
+ * Reads the media that exists on the device, one collection at a time.
+ *
+ * The two collections are asked for separately because they are two different permissions: a
+ * user may let the app read the music and not the videos, and the scan must still work.
  */
-fun interface LibraryScanner {
-    suspend fun scan(): List<TrackEntity>
+interface LibraryScanner {
+    suspend fun scanAudio(): List<TrackEntity>
+
+    suspend fun scanVideos(): List<VideoEntity>
 }

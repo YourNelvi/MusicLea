@@ -77,13 +77,29 @@ class TrackDaoTest {
 
         assertEquals(2, dao.observeAll().first().size)
     }
+
+    @Test
+    fun replaceAllFillsTheAlbumIdOfATrackStoredWithoutOne() = runBlocking {
+        dao.replaceAll(listOf(entity(id = 1, albumId = null)))
+
+        dao.replaceAll(listOf(entity(id = 1, albumId = 42L)))
+
+        // A migration leaves the column empty on every stored row; the next scan is what fills it.
+        // That only holds while replaceAll deletes the old rows instead of merging into them.
+        assertEquals(42L, dao.observeAll().first().single().albumId)
+    }
 }
 
-private fun entity(id: Long, title: String = "Title $id") = TrackEntity(
+private fun entity(
+    id: Long,
+    title: String = "Title $id",
+    albumId: Long? = null,
+) = TrackEntity(
     id = id,
     title = title,
     artist = "Artist",
     album = "Album",
     durationMs = 1_000L,
     uri = "content://track/$id",
+    albumId = albumId,
 )

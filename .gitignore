@@ -20,3 +20,13 @@ Thumbs.db
 
 *.hprof
 *.log
+# Local AI runtime state
+.atl/
+
+# User-supplied credentials. These are personal data, never shipped:
+# the app stores cookies at runtime in app-private storage, not in the repo.
+cookies.txt
+*.cookies.txt
+cookies*.txt
+*.cookie
+*.cookies

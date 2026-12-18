@@ -11,24 +11,21 @@ data class MediaRow(
     val artist: String?,
     val album: String?,
     val durationMs: Long,
+    val albumId: Long? = null,
+    val sizeBytes: Long = 0L,
+    /** MediaStore reports the date in seconds; the app keeps milliseconds everywhere else. */
+    val dateAddedSeconds: Long = 0L,
 )
-
-private const val UNKNOWN_MARKER = "<unknown>"
-private const val UNKNOWN_TITLE = "Unknown title"
-private const val UNKNOWN_ARTIST = "Unknown artist"
 
 fun MediaRow.toTrackEntity(): TrackEntity = TrackEntity(
     id = id,
-    title = title.clean() ?: UNKNOWN_TITLE,
-    artist = artist.clean() ?: UNKNOWN_ARTIST,
-    album = album.clean(),
+    title = title.cleanedMediaText() ?: UNKNOWN_TITLE,
+    artist = artist.cleanedMediaText() ?: UNKNOWN_ARTIST,
+    album = album.cleanedMediaText(),
     durationMs = durationMs.coerceAtLeast(0L),
     uri = "content://media/external/audio/media/$id",
+    // MediaStore reports 0 when the device knows no album, and 0 addresses no picture.
+    albumId = albumId?.takeIf { it > 0 },
+    sizeBytes = sizeBytes.coerceAtLeast(0L),
+    dateAddedMs = dateAddedSeconds.coerceAtLeast(0L) * 1_000L,
 )
-
-/**
- * MediaStore reports absent text as null, as a blank string, or as the literal `<unknown>`.
- * None of those are worth showing, so they collapse to null here.
- */
-private fun String?.clean(): String? =
-    this?.trim()?.takeUnless { it.isEmpty() || it == UNKNOWN_MARKER }

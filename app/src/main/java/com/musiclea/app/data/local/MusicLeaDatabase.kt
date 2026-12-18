@@ -5,12 +5,13 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
 @Database(
-    entities = [TrackEntity::class, DownloadEntity::class],
-    version = 2,
+    entities = [TrackEntity::class, DownloadEntity::class, VideoEntity::class],
+    version = 8,
     exportSchema = true,
 )
-@TypeConverters(DownloadStateConverter::class)
+@TypeConverters(DownloadStateConverter::class, OutputTypeConverter::class)
 abstract class MusicLeaDatabase : RoomDatabase() {
     abstract fun trackDao(): TrackDao
     abstract fun downloadDao(): DownloadDao
+    abstract fun videoDao(): VideoDao
 }

@@ -1,15 +1,16 @@
 package com.musiclea.app.ui.navigation
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MusicLeaDestinationTest {
 
     @Test
-    fun `exposes the four tabs in bar order`() {
+    fun `exposes the two tabs in dock order`() {
         val routes = MusicLeaDestination.entries.map { it.route }
 
-        assertEquals(listOf("home", "library", "downloads", "settings"), routes)
+        assertEquals(listOf("home", "downloads"), routes)
     }
 
     @Test
@@ -22,5 +23,10 @@ class MusicLeaDestinationTest {
         val routes = MusicLeaDestination.entries.map { it.route }
 
         assertEquals(routes.size, routes.toSet().size)
+    }
+
+    @Test
+    fun `settings is reached without a tab`() {
+        assertTrue(MusicLeaDestination.entries.none { it.route == SETTINGS_ROUTE })
     }
 }

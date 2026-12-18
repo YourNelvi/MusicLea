@@ -28,8 +28,8 @@ android {
         applicationId = "com.musiclea.app"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -78,12 +78,6 @@ android {
         }
     }
 
-    sourceSets {
-        getByName("androidTest") {
-            // Room's migration helper reads the exported schemas from the test assets.
-            assets.directories.add("$projectDir/schemas")
-        }
-    }
 }
 
 ksp {
@@ -109,6 +103,9 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
 
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
@@ -117,6 +114,7 @@ dependencies {
     implementation(libs.koin.androidx.compose)
 
     implementation(libs.youtubedl.android.library)
+    implementation(libs.youtubedl.android.ffmpeg)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -125,7 +123,6 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-    androidTestImplementation(libs.androidx.room.testing)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

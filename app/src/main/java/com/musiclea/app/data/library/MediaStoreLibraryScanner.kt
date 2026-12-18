@@ -4,25 +4,29 @@ import android.content.ContentResolver
 import android.database.Cursor
 import android.provider.MediaStore
 import com.musiclea.app.data.local.TrackEntity
+import com.musiclea.app.data.local.VideoEntity
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Reads the device music library from MediaStore.
+ * Reads the device audio and video libraries from MediaStore.
  */
 class MediaStoreLibraryScanner(
     private val contentResolver: ContentResolver,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : LibraryScanner {
 
-    override suspend fun scan(): List<TrackEntity> = withContext(ioDispatcher) {
+    override suspend fun scanAudio(): List<TrackEntity> = withContext(ioDispatcher) {
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.SIZE,
+            MediaStore.Audio.Media.DATE_ADDED,
         )
 
         contentResolver.query(
@@ -33,6 +37,27 @@ class MediaStoreLibraryScanner(
             "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC",
         )?.use(Cursor::readRows) ?: error("MediaStore returned no cursor for the audio library")
     }
+
+    override suspend fun scanVideos(): List<VideoEntity> = withContext(ioDispatcher) {
+        val projection = arrayOf(
+            MediaStore.Video.Media._ID,
+            MediaStore.Video.Media.TITLE,
+            MediaStore.Video.Media.ARTIST,
+            MediaStore.Video.Media.DURATION,
+            MediaStore.Video.Media.WIDTH,
+            MediaStore.Video.Media.HEIGHT,
+            MediaStore.Video.Media.SIZE,
+            MediaStore.Video.Media.DATE_ADDED,
+        )
+
+        contentResolver.query(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            "${MediaStore.Video.Media.IS_PENDING} = 0",
+            null,
+            "${MediaStore.Video.Media.TITLE} COLLATE NOCASE ASC",
+        )?.use(Cursor::readVideoRows) ?: error("MediaStore returned no cursor for the video library")
+    }
 }
 
 private fun Cursor.readRows(): List<TrackEntity> {
@@ -41,6 +66,9 @@ private fun Cursor.readRows(): List<TrackEntity> {
     val artistIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
     val albumIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
     val durationIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+    val albumIdIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+    val sizeIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+    val dateAddedIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
 
     return buildList {
         while (moveToNext()) {
@@ -51,7 +79,38 @@ private fun Cursor.readRows(): List<TrackEntity> {
                     artist = getString(artistIndex),
                     album = getString(albumIndex),
                     durationMs = getLong(durationIndex),
+                    albumId = getLong(albumIdIndex),
+                    sizeBytes = getLong(sizeIndex),
+                    dateAddedSeconds = getLong(dateAddedIndex),
                 ).toTrackEntity(),
+            )
+        }
+    }
+}
+
+private fun Cursor.readVideoRows(): List<VideoEntity> {
+    val idIndex = getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+    val titleIndex = getColumnIndexOrThrow(MediaStore.Video.Media.TITLE)
+    val artistIndex = getColumnIndexOrThrow(MediaStore.Video.Media.ARTIST)
+    val durationIndex = getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+    val widthIndex = getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH)
+    val heightIndex = getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
+    val sizeIndex = getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+    val dateAddedIndex = getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+
+    return buildList {
+        while (moveToNext()) {
+            add(
+                VideoRow(
+                    id = getLong(idIndex),
+                    title = getString(titleIndex),
+                    artist = getString(artistIndex),
+                    durationMs = getLong(durationIndex),
+                    width = getInt(widthIndex),
+                    height = getInt(heightIndex),
+                    sizeBytes = getLong(sizeIndex),
+                    dateAddedSeconds = getLong(dateAddedIndex),
+                ).toVideoEntity(),
             )
         }
     }

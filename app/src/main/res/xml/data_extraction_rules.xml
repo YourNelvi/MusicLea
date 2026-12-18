@@ -1,19 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
+   What the device is allowed to take off the app when it backs up or transfers it.
    See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- The imported cookie jar is a credential. It stays on this device. -->
+        <exclude domain="file" path="cookies/" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <!-- Moving to a new phone does not carry the session of the old one. -->
+        <exclude domain="file" path="cookies/" />
     </device-transfer>
-    -->
 </data-extraction-rules>

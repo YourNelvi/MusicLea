@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Obsidian base of the Dark Studio Glass identity, so the launch never flashes white. -->
+    <color name="window_background">#FF07080B</color>
+</resources>

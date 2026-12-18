@@ -2,7 +2,9 @@ package com.musiclea.app.data.download
 
 import com.musiclea.app.data.local.DownloadDao
 import com.musiclea.app.data.local.DownloadEntity
+import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.model.DownloadState
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -27,6 +29,24 @@ class FakeDownloadDao : DownloadDao() {
     override suspend fun countActiveForUrl(url: String, states: List<DownloadState>): Int =
         rows.values.count { it.sourceUrl == url && it.state in states }
 
+    override suspend fun completedMatching(
+        sourceId: String?,
+        title: String,
+        artist: String?,
+        state: DownloadState,
+        outputType: OutputType,
+    ): List<DownloadEntity> = rows.values.filter { row ->
+        row.state == state &&
+            row.outputType == outputType &&
+            (row.sourceId == sourceId ||
+                (row.title == title && row.artist.orEmpty() == artist.orEmpty()))
+    }
+
+    override suspend fun delete(id: String) {
+        rows.remove(id)
+        publish()
+    }
+
     override suspend fun upsert(download: DownloadEntity) {
         rows[download.id] = download
         publish()
@@ -38,17 +58,24 @@ class FakeDownloadDao : DownloadDao() {
         publish()
     }
 
+    /** Blocks the completion write until it is released, so the window right after a publish can be observed. */
+    var completeGate: CompletableDeferred<Unit>? = null
+
     override suspend fun updateCompleted(
         id: String,
         state: DownloadState,
         destinationUri: String,
         bytesWritten: Long,
+        warning: String?,
     ) {
+        completeGate?.await()
         val row = rows[id] ?: return
         rows[id] = row.copy(
             state = state,
             destinationUri = destinationUri,
             bytesWritten = bytesWritten,
+            errorMessage = null,
+            warning = warning,
         )
         publish()
     }
@@ -57,6 +84,35 @@ class FakeDownloadDao : DownloadDao() {
         val row = rows[id] ?: return
         rows[id] = row.copy(state = state, errorMessage = errorMessage)
         publish()
+    }
+
+    override suspend fun failAllInStates(
+        fromStates: List<DownloadState>,
+        state: DownloadState,
+        errorMessage: String,
+    ): Int {
+        var changed = 0
+        for ((id, row) in rows.toList()) {
+            if (row.state in fromStates) {
+                rows[id] = row.copy(state = state, errorMessage = errorMessage)
+                changed++
+            }
+        }
+        if (changed > 0) publish()
+        return changed
+    }
+
+    override suspend fun failInStates(
+        id: String,
+        fromStates: List<DownloadState>,
+        state: DownloadState,
+        errorMessage: String,
+    ): Int {
+        val row = rows[id] ?: return 0
+        if (row.state !in fromStates) return 0
+        rows[id] = row.copy(state = state, errorMessage = errorMessage)
+        publish()
+        return 1
     }
 
     /** The rows as they stand, for assertions. */

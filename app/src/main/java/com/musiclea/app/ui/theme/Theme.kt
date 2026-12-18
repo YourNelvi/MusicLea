@@ -1,14 +1,9 @@
 package com.musiclea.app.ui.theme
 
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
     primary = PrimaryDark,
@@ -41,7 +36,7 @@ private val DarkColorScheme = darkColorScheme(
     inverseSurface = InverseSurfaceDark,
     inverseOnSurface = InverseOnSurfaceDark,
     inversePrimary = InversePrimaryDark,
-    surfaceTint = PrimaryDark,
+    surfaceTint = BackgroundDark,
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -75,28 +70,29 @@ private val LightColorScheme = lightColorScheme(
     inverseSurface = InverseSurfaceLight,
     inverseOnSurface = InverseOnSurfaceLight,
     inversePrimary = InversePrimaryLight,
-    surfaceTint = PrimaryLight,
+    surfaceTint = BackgroundLight,
 )
 
+/**
+ * MusicLea's own palette, always.
+ *
+ * The wallpaper-derived colour scheme was dropped on purpose: the app's identity is Dark Studio
+ * Glass, an obsidian base with electric accents, and a dynamic scheme replaced it with whatever the
+ * launcher happened to be showing. Every surface, container and accent below comes from this
+ * scheme. `surfaceTint` points at the background so Material's elevation overlay cannot wash the
+ * dark glass with green.
+ *
+ * It is always dark: the room does not follow the system, so `darkTheme` defaults to true.
+ */
 @Composable
 fun MusicLeaTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
         typography = Typography,
+        shapes = MusicLeaShapes,
         content = content,
     )
 }

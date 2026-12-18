@@ -1,9 +1,13 @@
 package com.musiclea.app
 
 import android.app.Application
+import com.musiclea.app.di.ApplicationScope
 import com.musiclea.app.di.appModule
+import com.musiclea.app.domain.repository.DownloadRepository
+import kotlinx.coroutines.launch
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 
 class MusicLeaApplication : Application() {
@@ -13,6 +17,13 @@ class MusicLeaApplication : Application() {
             androidLogger()
             androidContext(this@MusicLeaApplication)
             modules(appModule)
+        }
+        // A download belongs to the process that started it, so any row still active now was
+        // interrupted when the previous process died. Recovering before the user acts frees the
+        // link those rows were holding.
+        val koin = GlobalContext.get()
+        koin.get<ApplicationScope>().scope.launch {
+            koin.get<DownloadRepository>().recoverInterrupted()
         }
     }
 }
