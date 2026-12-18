@@ -73,6 +73,7 @@ import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
+import com.musiclea.app.domain.model.IN_FLIGHT_STATES
 import com.musiclea.app.domain.repository.DuplicateDecision
 import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.ui.components.DownloadArtwork
@@ -1132,14 +1133,6 @@ private fun PlaylistPreviewCard(playlist: ResolvedPlaylist) {
     }
 }
 
-/** The states an attempt can still be stopped from. */
-private val CANCELLABLE_STATES = listOf(
-    DownloadState.QUEUED,
-    DownloadState.INSPECTING,
-    DownloadState.DOWNLOADING,
-    DownloadState.POST_PROCESSING,
-)
-
 /**
  * The one download the screen follows.
  *
@@ -1154,7 +1147,7 @@ private fun DownloadStatusCard(
 ) {
     val row = downloadRow(download, progress)
     val failed = row.state == DownloadState.FAILED
-    val cancellable = row.state in CANCELLABLE_STATES
+    val cancellable = row.state in IN_FLIGHT_STATES
 
     Surface(
         modifier = Modifier.fillMaxWidth(),

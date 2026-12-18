@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
+import com.musiclea.app.domain.model.IN_FLIGHT_STATES
 import com.musiclea.app.ui.components.Artwork
 import com.musiclea.app.ui.components.DownloadArtwork
 import com.musiclea.app.ui.components.GlassChoice
@@ -162,7 +163,7 @@ private fun DownloadRowCard(
     val row = downloadRow(download, progress)
     val failed = row.state == DownloadState.FAILED
     val active = row.state == DownloadState.DOWNLOADING
-    val cancellable = row.state in CANCELLABLE_STATES
+    val cancellable = row.state in IN_FLIGHT_STATES
 
     val open: (() -> Unit)? =
         if (download.state == DownloadState.COMPLETED && download.destinationUri != null) {
@@ -268,14 +269,6 @@ private fun EmptyDownloads(
         )
     }
 }
-
-/** The states an attempt can still be stopped from. */
-private val CANCELLABLE_STATES = listOf(
-    DownloadState.QUEUED,
-    DownloadState.INSPECTING,
-    DownloadState.DOWNLOADING,
-    DownloadState.POST_PROCESSING,
-)
 
 /** The count under the title, in the words that fit it. */
 private fun DownloadsUiState.summary(): String = when (visibleDownloads.size) {

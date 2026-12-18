@@ -32,3 +32,20 @@ enum class DownloadState {
     /** The user stopped the attempt. */
     CANCELED,
 }
+
+/**
+ * The states an attempt can still move on from.
+ *
+ * They are the states that mean work is in flight, and they are the states an attempt can still
+ * be stopped from: a cancelled attempt is not one of them (it frees the link at once and the user
+ * can start it again) and a finished one is not either (it is the file the user asked for).
+ *
+ * The list lives here so the queue, the card the home screen follows, the badge and the
+ * repository all answer the same question the same way.
+ */
+val IN_FLIGHT_STATES: List<DownloadState> = listOf(
+    DownloadState.QUEUED,
+    DownloadState.INSPECTING,
+    DownloadState.DOWNLOADING,
+    DownloadState.POST_PROCESSING,
+)

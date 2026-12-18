@@ -2,7 +2,7 @@ package com.musiclea.app.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.musiclea.app.domain.model.DownloadState
+import com.musiclea.app.domain.model.IN_FLIGHT_STATES
 import com.musiclea.app.domain.repository.DownloadRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +20,7 @@ class AppViewModel(repository: DownloadRepository) : ViewModel() {
 
     val activeDownloads: StateFlow<Int> = repository.observeDownloads()
         .map { downloads ->
-            downloads.count { download -> download.state in ACTIVE_STATES }
+            downloads.count { download -> download.state in IN_FLIGHT_STATES }
         }
         .stateIn(
             scope = viewModelScope,
@@ -28,11 +28,3 @@ class AppViewModel(repository: DownloadRepository) : ViewModel() {
             initialValue = 0,
         )
 }
-
-/** The states an attempt can still move on from, so it is work in flight. */
-private val ACTIVE_STATES = listOf(
-    DownloadState.QUEUED,
-    DownloadState.INSPECTING,
-    DownloadState.DOWNLOADING,
-    DownloadState.POST_PROCESSING,
-)

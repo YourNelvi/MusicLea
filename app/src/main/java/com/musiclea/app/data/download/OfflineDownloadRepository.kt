@@ -22,6 +22,7 @@ import com.musiclea.app.domain.engine.downloadQualityLabel
 import com.musiclea.app.domain.media.CoverInspector
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
+import com.musiclea.app.domain.model.IN_FLIGHT_STATES
 import com.musiclea.app.domain.publish.MediaPublisher
 import com.musiclea.app.domain.publish.PublishMetadata
 import com.musiclea.app.domain.publish.deliveryFolder
@@ -119,7 +120,7 @@ class OfflineDownloadRepository(
         }
         val running = downloadDao.countActiveForUrl(
             url = target,
-            states = ACTIVE_STATES,
+            states = IN_FLIGHT_STATES,
         )
         if (running > 0) {
             return StartDownload.Rejected("That link is already downloading")
@@ -165,7 +166,7 @@ class OfflineDownloadRepository(
         applicationScope.scope.launch {
             val changed = downloadDao.failInStates(
                 id = id,
-                fromStates = ACTIVE_STATES,
+                fromStates = IN_FLIGHT_STATES,
                 state = DownloadState.CANCELED,
                 errorMessage = CANCELLED_MESSAGE,
             )
@@ -181,7 +182,7 @@ class OfflineDownloadRepository(
 
     override suspend fun recoverInterrupted(): Int =
         downloadDao.failAllInStates(
-            fromStates = ACTIVE_STATES,
+            fromStates = IN_FLIGHT_STATES,
             state = DownloadState.FAILED,
             errorMessage = INTERRUPTED_MESSAGE,
         )
@@ -448,7 +449,7 @@ class OfflineDownloadRepository(
             withContext(NonCancellable) {
                 val changed = downloadDao.failInStates(
                     id = id,
-                    fromStates = ACTIVE_STATES,
+                    fromStates = IN_FLIGHT_STATES,
                     state = DownloadState.CANCELED,
                     errorMessage = CANCELLED_MESSAGE,
                 )
@@ -472,7 +473,7 @@ class OfflineDownloadRepository(
         withContext(NonCancellable) {
             val changed = downloadDao.failInStates(
                 id = id,
-                fromStates = ACTIVE_STATES,
+                fromStates = IN_FLIGHT_STATES,
                 state = DownloadState.CANCELED,
                 errorMessage = CANCELLED_MESSAGE,
             )
@@ -667,18 +668,6 @@ private fun DownloadEntity.toDomain(): Download = Download(
 
 private const val ALBUM = "MusicLea"
 private const val NO_COVER_WARNING = "Saved without the cover art"
-/**
- * The states an attempt can still move on from.
- *
- * A cancelled attempt is not one of them: it frees the link at once and the user can start it
- * again. A finished one is not either: it is the file the user asked for.
- */
-private val ACTIVE_STATES = listOf(
-    DownloadState.QUEUED,
-    DownloadState.INSPECTING,
-    DownloadState.DOWNLOADING,
-    DownloadState.POST_PROCESSING,
-)
 private const val CANCELLED_MESSAGE = "Cancelled"
 private const val DUPLICATE_MESSAGE = "That song is already in your collection"
 private const val INTERRUPTED_MESSAGE = "The app closed before the download finished"
