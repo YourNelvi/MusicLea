@@ -77,7 +77,14 @@ class LibraryScreenTest {
             ),
         )
 
-        compose.onNodeWithText("Video access needed").assertIsDisplayed()
+        // The phrase is on the screen twice: once as the summary of the section and once as the
+        // title of the pane that asks for the permission. The body and the action are the ones
+        // only the pane carries, so they are what proves the pane is really there.
+        compose.onNodeWithText(
+            "MusicLea reads the videos already on this device. " +
+                "Without this permission the video library stays empty.",
+        ).assertIsDisplayed()
+        compose.onNodeWithText("Allow access").assertIsDisplayed()
     }
 
     @Test
