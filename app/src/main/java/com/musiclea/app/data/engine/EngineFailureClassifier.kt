@@ -18,8 +18,14 @@ internal fun classifyEngineFailure(text: String, sessionConfigured: Boolean): Do
     val reason = text.lowercase()
     return when {
         reason.contains("sign in") -> sessionProblem(sessionConfigured)
-        reason.contains("login required") -> DownloadErrorCode.LOGIN_REQUIRED
-        reason.contains("please log in") || reason.contains("log in to") -> DownloadErrorCode.LOGIN_REQUIRED
+        reason.contains("login required") ->
+            if (sessionConfigured) DownloadErrorCode.AUTH_EXPIRED else DownloadErrorCode.LOGIN_REQUIRED
+        reason.contains("please log in") || reason.contains("log in to") ->
+            if (sessionConfigured) DownloadErrorCode.AUTH_EXPIRED else DownloadErrorCode.LOGIN_REQUIRED
+        reason.contains("empty media response") ||
+            reason.contains("checkpoint_required") ||
+            reason.contains("challenge_required") ||
+            reason.contains("not logged in") -> sessionProblem(sessionConfigured)
         reason.contains("requires authentication") -> sessionProblem(sessionConfigured)
         reason.contains("--cookies") -> sessionProblem(sessionConfigured)
         reason.contains("http error 401") || reason.contains("unauthorized") -> DownloadErrorCode.AUTH_INVALID

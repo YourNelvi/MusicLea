@@ -63,6 +63,7 @@ interface DownloadRepository {
         outputType: OutputType = OutputType.AUDIO,
         videoQuality: VideoQuality? = null,
         subtitleLanguage: String? = null,
+        selectedPlaylistEntryIds: Set<String>? = null,
     ): StartDownload
 
     /** Stops the attempt running under [id]. */

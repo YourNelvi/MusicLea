@@ -9,10 +9,14 @@ import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadErrorCode
 import com.musiclea.app.domain.engine.OutputType
+import com.musiclea.app.domain.engine.PlaylistEntry
 import com.musiclea.app.domain.engine.ResolutionCap
+import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
+import com.musiclea.app.domain.model.Download
+import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.domain.repository.StartDownload
 import kotlinx.coroutines.CompletableDeferred
@@ -162,6 +166,7 @@ class HomeViewModelTest {
         advanceUntilIdle()
 
         assertNull(viewModel.uiState.value.preview)
+        assertEquals("", viewModel.uiState.value.url)
     }
 
     @Test
@@ -178,6 +183,7 @@ class HomeViewModelTest {
 
         assertEquals("That link is already downloading", viewModel.uiState.value.rejection)
         assertEquals("Song", viewModel.uiState.value.preview?.title)
+        assertEquals(LINK, viewModel.uiState.value.url)
     }
 
     @Test
@@ -398,6 +404,26 @@ class HomeViewModelTest {
 
         assertEquals(OutputType.AUDIO, repository.requestedOutputType)
         assertNull(repository.requestedVideoQuality)
+        assertEquals("", viewModel.uiState.value.url)
+    }
+
+    @Test
+    fun `video mode can download audio instead and clears the link`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.source = sourceWithVideo()
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+        viewModel.onModeChange(HomeMode.VIDEO)
+        advanceUntilIdle()
+
+        viewModel.onDownloadAudio()
+        advanceUntilIdle()
+
+        assertEquals(OutputType.AUDIO, repository.requestedOutputType)
+        assertNull(repository.requestedVideoQuality)
+        assertEquals("", viewModel.uiState.value.url)
     }
 
     @Test
@@ -751,6 +777,112 @@ class HomeViewModelTest {
 
         assertNull(viewModel.uiState.value.preview)
         assertNull(viewModel.uiState.value.rejection)
+    }
+
+    @Test
+    fun `audio and video sections only show downloads of their own kind`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val pinterestVideo = Download(
+            id = "video-1",
+            sourceUrl = "https://www.pinterest.com/pin/664281013778109217/",
+            sourceId = "664281013778109217",
+            title = "Pinterest Video",
+            artist = "Creator",
+            durationMs = 15_000L,
+            thumbnailUrl = null,
+            state = DownloadState.COMPLETED,
+            bytesWritten = 7_800_000L,
+            destinationUri = "content://media/external/video/media/1",
+            errorMessage = null,
+            outputType = OutputType.VIDEO,
+            createdAt = 200L,
+        )
+        val song = Download(
+            id = "audio-1",
+            sourceUrl = LINK,
+            sourceId = "jNQXAC9IVRw",
+            title = "Me at the zoo",
+            artist = "jawed",
+            durationMs = 19_000L,
+            thumbnailUrl = null,
+            state = DownloadState.COMPLETED,
+            bytesWritten = 250_000L,
+            destinationUri = "content://media/external/audio/media/1",
+            errorMessage = null,
+            outputType = OutputType.AUDIO,
+            createdAt = 100L,
+        )
+        repository.publish(listOf(pinterestVideo))
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+
+        assertEquals(HomeMode.AUDIO, viewModel.uiState.value.mode)
+        assertNull(viewModel.uiState.value.current)
+
+        viewModel.onModeChange(HomeMode.VIDEO)
+        assertEquals("video-1", viewModel.uiState.value.current?.id)
+
+        repository.publish(listOf(pinterestVideo, song))
+        assertEquals("video-1", viewModel.uiState.value.current?.id)
+
+        viewModel.onModeChange(HomeMode.AUDIO)
+        assertEquals("audio-1", viewModel.uiState.value.current?.id)
+    }
+
+    @Test
+    fun `a resolved playlist opens the picker and can download only selected tracks`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.playlist = ResolvedPlaylist(
+            title = "Road Trip",
+            entries = listOf(
+                PlaylistEntry(1, "id-1", "https://youtu.be/id-1", "Track One", "Artist A", 180_000L),
+                PlaylistEntry(2, "id-2", "https://youtu.be/id-2", "Track Two", "Artist B", 200_000L),
+                PlaylistEntry(3, "id-3", "https://youtu.be/id-3", "Track Three", "Artist C", 210_000L),
+            ),
+        )
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+
+        viewModel.onUrlChange("https://music.youtube.com/playlist?list=PL123")
+        advanceUntilIdle()
+
+        assertEquals("Road Trip", viewModel.uiState.value.playlistPicker?.title)
+        assertEquals(setOf("id-1", "id-2", "id-3"), viewModel.uiState.value.selectedPlaylistEntryIds)
+
+        viewModel.onTogglePlaylistEntry("id-2")
+        assertEquals(setOf("id-1", "id-3"), viewModel.uiState.value.selectedPlaylistEntryIds)
+
+        viewModel.onDownloadSelectedPlaylistEntries()
+        advanceUntilIdle()
+
+        assertEquals(setOf("id-1", "id-3"), repository.requestedPlaylistEntryIds)
+        assertNull(viewModel.uiState.value.playlistPicker)
+        assertEquals("", viewModel.uiState.value.url)
+    }
+
+    @Test
+    fun `a resolved playlist can download all tracks directly`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.playlist = ResolvedPlaylist(
+            title = "Road Trip",
+            entries = listOf(
+                PlaylistEntry(1, "id-1", "https://youtu.be/id-1", "Track One", "Artist A", 180_000L),
+                PlaylistEntry(2, "id-2", "https://youtu.be/id-2", "Track Two", "Artist B", 200_000L),
+            ),
+        )
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+
+        viewModel.onUrlChange("https://music.youtube.com/playlist?list=PL123")
+        advanceUntilIdle()
+
+        viewModel.onTogglePlaylistEntry("id-2")
+        viewModel.onDownloadAllPlaylistEntries()
+        advanceUntilIdle()
+
+        assertNull(repository.requestedPlaylistEntryIds)
+        assertNull(viewModel.uiState.value.playlistPicker)
+        assertEquals("", viewModel.uiState.value.url)
     }
 
     private fun authRequired() = DownloadEngineException(

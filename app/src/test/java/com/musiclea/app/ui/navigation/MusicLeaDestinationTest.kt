@@ -7,10 +7,10 @@ import org.junit.Test
 class MusicLeaDestinationTest {
 
     @Test
-    fun `exposes the three tabs in dock order`() {
+    fun `exposes the two tabs in dock order`() {
         val routes = MusicLeaDestination.entries.map { it.route }
 
-        assertEquals(listOf("home", "downloads", "library"), routes)
+        assertEquals(listOf("home", "downloads"), routes)
     }
 
     @Test

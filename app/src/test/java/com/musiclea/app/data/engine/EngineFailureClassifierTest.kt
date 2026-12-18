@@ -38,6 +38,31 @@ class EngineFailureClassifierTest {
     }
 
     @Test
+    fun `a blocked or rejected session asking to log in again is marked expired`() {
+        assertEquals(
+            DownloadErrorCode.AUTH_EXPIRED,
+            classifyEngineFailure(
+                "ERROR: [Instagram] Requested content is not available, rate-limit reached or login required.",
+                sessionConfigured = true,
+            ),
+        )
+        assertEquals(
+            DownloadErrorCode.AUTH_EXPIRED,
+            classifyEngineFailure(
+                "ERROR: [Instagram] Instagram sent an empty media response. Check if this post is accessible in your browser without being logged in.",
+                sessionConfigured = true,
+            ),
+        )
+        assertEquals(
+            DownloadErrorCode.AUTH_EXPIRED,
+            classifyEngineFailure(
+                "ERROR: [Instagram] checkpoint_required",
+                sessionConfigured = true,
+            ),
+        )
+    }
+
+    @Test
     fun `an unauthorized answer means the session is not valid`() {
         val code = classifyEngineFailure(
             "ERROR: Unable to download webpage: https://example.com (caused by HTTP Error 401: Unauthorized)",

@@ -10,6 +10,7 @@ import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.DownloadEngineException
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.ResolvedLink
+import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.engine.cookieStoreIdFor
@@ -44,6 +45,8 @@ data class HomeUiState(
      * so the screen only says what the engine said.
      */
     val sessionService: CookieStoreId? = null,
+    /** Whether [sessionService] already had a cookie jar that failed or was blocked. */
+    val sessionNeedsReauth: Boolean = false,
     val options: DownloadOptions = DownloadOptions(),
     val preview: ResolvedLink? = null,
     val previewReading: Boolean = false,
@@ -67,6 +70,10 @@ data class HomeUiState(
     val subtitlesListed: Boolean = false,
     /** Whether the listing the user asked for is still in flight. */
     val subtitlesLoading: Boolean = false,
+    /** The playlist currently shown in the selection dialog, if any. */
+    val playlistPicker: ResolvedPlaylist? = null,
+    /** The entry IDs selected for download inside [playlistPicker]. */
+    val selectedPlaylistEntryIds: Set<String> = emptySet(),
 )
 
 /** The two questions a duplicate asks: download again, then what to do with the old copy. */
@@ -94,6 +101,8 @@ class HomeViewModel(
     private val subtitlesListed = MutableStateFlow(false)
     private val subtitlesLoading = MutableStateFlow(false)
     private val duplicateStep = MutableStateFlow(DuplicateStep.CONFIRM)
+    private val playlistPicker = MutableStateFlow<ResolvedPlaylist?>(null)
+    private val selectedPlaylistEntryIds = MutableStateFlow<Set<String>>(emptySet())
 
     /** Which kind of download the screen is set up for. */
     private val mode = MutableStateFlow(HomeMode.AUDIO)
@@ -127,22 +136,36 @@ class HomeViewModel(
      */
     private var previewGeneration = 0
 
+    /** The latest download belonging to the active section, with its live progress. */
+    private val activeDownload = combine(
+        repository.observeDownloads(),
+        repository.observeProgress(),
+        mode,
+    ) { downloads, progress, currentMode ->
+        val current = downloads.firstOrNull { it.outputType == currentMode.outputType }
+        ActiveDownload(
+            download = current,
+            progress = current?.let { progress[it.id] } ?: 0f,
+            mode = currentMode,
+        )
+    }
+
     private val screen = combine(
         url,
         notices,
-        repository.observeDownloads(),
-        repository.observeProgress(),
+        activeDownload,
         settings.options,
-    ) { url, notices, downloads, progress, options ->
-        val current = downloads.firstOrNull()
+    ) { url, notices, active, options ->
         HomeUiState(
             url = url,
-            current = current,
-            progress = current?.let { progress[it.id] } ?: 0f,
+            current = active.download,
+            progress = active.progress,
             rejection = notices.rejection,
             sessionNotice = notices.session,
             sessionService = notices.service,
+            sessionNeedsReauth = notices.service?.let { cookies.status(it).exists } == true,
             options = options,
+            mode = active.mode,
         )
     }
 
@@ -156,7 +179,13 @@ class HomeViewModel(
         PreviewState(source = source, reading = reading, streamId = streamId, qualityId = qualityId)
     }
 
-    /** The subtitles the link was asked about, and the language the user pinned. */
+    /** The playlist selection dialog state. */
+private data class PlaylistDialogState(
+    val playlist: ResolvedPlaylist?,
+    val selectedIds: Set<String>,
+)
+
+/** The subtitles the link was asked about, and the language the user pinned. */
     private val subtitleState = combine(
         subtitles,
         subtitlesListed,
@@ -166,9 +195,17 @@ class HomeViewModel(
         SubtitleState(tracks = tracks, listed = listed, loading = loading, selected = selected)
     }
 
+    /** The playlist selection dialog state. */
+    private val playlistDialogState = combine(
+        playlistPicker,
+        selectedPlaylistEntryIds,
+    ) { playlist, selectedIds ->
+        PlaylistDialogState(playlist = playlist, selectedIds = selectedIds)
+    }
+
     val uiState: StateFlow<HomeUiState> =
-        combine(screen, previewState, duplicatePrompt, mode, subtitleState) {
-                state, read, prompt, currentMode, subtitle ->
+        combine(screen, previewState, duplicatePrompt, subtitleState, playlistDialogState) {
+                state, read, prompt, subtitle, playlistDialog ->
             // The qualities on offer are the ones this link really has, never more than the
             // ceiling allows. The best one is preselected, so the user can start without reading
             // the list and still change it.
@@ -178,7 +215,6 @@ class HomeViewModel(
             )
             val selected = offered.firstOrNull { it.formatId == read.qualityId } ?: offered.firstOrNull()
             state.copy(
-                mode = currentMode,
                 preview = read.source,
                 previewReading = read.reading,
                 chosenStreamId = read.streamId,
@@ -190,6 +226,8 @@ class HomeViewModel(
                 subtitlesListed = subtitle.listed,
                 subtitlesLoading = subtitle.loading,
                 selectedSubtitleLanguage = subtitle.selected,
+                playlistPicker = playlistDialog.playlist,
+                selectedPlaylistEntryIds = playlistDialog.selectedIds,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -219,6 +257,8 @@ class HomeViewModel(
         subtitlesListed.value = false
         subtitlesLoading.value = false
         subtitlesJob?.cancel()
+        playlistPicker.value = null
+        selectedPlaylistEntryIds.value = emptySet()
         previewGeneration++
         previewJob?.cancel()
 
@@ -261,6 +301,11 @@ class HomeViewModel(
                 // belongs to the old link and must not be shown under the new one.
                 if (generation == previewGeneration) {
                     preview.value = resolved
+                    if (resolved is ResolvedLink.Playlist && resolved.playlist.entries.isNotEmpty()) {
+                        playlistPicker.value = resolved.playlist
+                        selectedPlaylistEntryIds.value =
+                            resolved.playlist.entries.map { it.sourceId }.toSet()
+                    }
                     // A read that worked says nothing about sessions, so the notice it replaced
                     // goes away with it.
                     if (resolved != null) sessionNotice.value = null
@@ -275,15 +320,77 @@ class HomeViewModel(
     }
 
     fun onDownload() {
+        startDownload(mode.value, selectedPlaylistIds = null)
+    }
+
+    /** Downloads the audio track of the current link even while the screen is in video mode. */
+    fun onDownloadAudio() {
+        startDownload(HomeMode.AUDIO, selectedPlaylistIds = null)
+    }
+
+    /** Reopens the playlist selection dialog for the currently resolved playlist. */
+    fun onOpenPlaylistPicker() {
+        val playlist = (preview.value as? ResolvedLink.Playlist)?.playlist ?: return
+        if (playlist.entries.isEmpty()) return
+        playlistPicker.value = playlist
+        if (selectedPlaylistEntryIds.value.isEmpty()) {
+            selectedPlaylistEntryIds.value = playlist.entries.map { it.sourceId }.toSet()
+        }
+    }
+
+    /** Closes the playlist selection dialog without starting a download. */
+    fun onDismissPlaylistPicker() {
+        playlistPicker.value = null
+    }
+
+    /** Toggles whether one track from the detected playlist will be downloaded. */
+    fun onTogglePlaylistEntry(sourceId: String) {
+        val current = selectedPlaylistEntryIds.value
+        selectedPlaylistEntryIds.value = if (sourceId in current) {
+            current - sourceId
+        } else {
+            current + sourceId
+        }
+    }
+
+    /** Marks every track in the detected playlist for download. */
+    fun onSelectAllPlaylistEntries() {
+        val playlist = playlistPicker.value ?: return
+        selectedPlaylistEntryIds.value = playlist.entries.map { it.sourceId }.toSet()
+    }
+
+    /** Unchecks every track in the detected playlist. */
+    fun onClearPlaylistSelection() {
+        selectedPlaylistEntryIds.value = emptySet()
+    }
+
+    /** Downloads only the tracks checked in the playlist dialog. */
+    fun onDownloadSelectedPlaylistEntries() {
+        val playlist = playlistPicker.value ?: return
+        val selected = selectedPlaylistEntryIds.value
+        if (selected.isEmpty()) return
+        val allIds = playlist.entries.map { it.sourceId }.toSet()
+        val chosenIds = if (selected.containsAll(allIds)) null else selected
+        startDownload(mode.value, selectedPlaylistIds = chosenIds)
+    }
+
+    /** Downloads every track in the detected playlist directly. */
+    fun onDownloadAllPlaylistEntries() {
+        startDownload(mode.value, selectedPlaylistIds = null)
+    }
+
+    private fun startDownload(
+        medium: HomeMode,
+        selectedPlaylistIds: Set<String>?,
+    ) {
         val target = url.value.trim()
         if (target.isEmpty()) {
             rejection.value = "Paste a link first"
             return
         }
-        // The section the screen is on decides what the download produces, and the quality the
-        // user pinned travels with it: an audio download never asks for a video format, and a
-        // video one never falls back to the sound.
-        val medium = mode.value
+        // The medium decides what the download produces, and the quality the user pinned travels
+        // with it: an audio download never asks for a video format, and a video one never falls
+        // back to the sound.
         val quality = if (medium == HomeMode.VIDEO) selectedVideoQuality() else null
         val subtitle = if (medium == HomeMode.VIDEO && settings.current().downloadSubtitles) {
             chosenSubtitleLanguage.value
@@ -295,14 +402,20 @@ class HomeViewModel(
             when (
                 val result = repository.start(
                     url = target,
-                    sourceStreamId = chosenStreamId.value,
+                    sourceStreamId = if (medium == HomeMode.AUDIO) chosenStreamId.value else null,
                     outputType = medium.outputType,
                     videoQuality = quality,
                     subtitleLanguage = subtitle,
+                    selectedPlaylistEntryIds = selectedPlaylistIds,
                 )
             ) {
                 is StartDownload.Started -> {
+                    url.value = ""
                     rejection.value = null
+                    sessionNotice.value = null
+                    sessionService.value = null
+                    playlistPicker.value = null
+                    selectedPlaylistEntryIds.value = emptySet()
                     // The card above and the running download card would say the same thing; the
                     // running one is the truth from now on.
                     previewGeneration++
@@ -448,6 +561,13 @@ class HomeViewModel(
     }
 }
 
+/** The latest download of the active section and its live progress. */
+private data class ActiveDownload(
+    val download: Download?,
+    val progress: Float,
+    val mode: HomeMode,
+)
+
 /** The two messages the screen carries about the link the user pasted. */
 private data class Notices(
     val rejection: String?,
@@ -461,6 +581,12 @@ private data class PreviewState(
     val reading: Boolean,
     val streamId: String?,
     val qualityId: String?,
+)
+
+/** The playlist selection dialog state. */
+private data class PlaylistDialogState(
+    val playlist: ResolvedPlaylist?,
+    val selectedIds: Set<String>,
 )
 
 /** The subtitles the link was asked about, and the language the user pinned. */

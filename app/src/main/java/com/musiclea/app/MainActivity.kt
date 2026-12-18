@@ -10,7 +10,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.ui.MusicLeaApp
-import com.musiclea.app.ui.home.extractSharedLink
+import com.musiclea.app.ui.home.extractSharedLinkFromCandidates
+import com.musiclea.app.ui.home.isTextShareMimeType
 import com.musiclea.app.ui.theme.MusicLeaTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -53,16 +54,28 @@ class MainActivity : ComponentActivity() {
     /**
      * The link carried by the intent that opened the app.
      *
-     * Only a text share is read, and only the link inside it is kept: the title and the words an
-     * app adds around it are dropped. A share without an http link answers null.
+     * Social apps differ in how they attach a shared URL: plain text, HTML text, subject, or
+     * clip data, and often include a charset parameter in the MIME type. Only an http(s) link is
+     * kept; surrounding titles and words are dropped, and shares without a link answer null.
      */
-    private fun sharedLinkFrom(intent: Intent?): String? = when (intent?.action) {
-        Intent.ACTION_SEND ->
-            if (intent.type == "text/plain") {
-                extractSharedLink(intent.getStringExtra(Intent.EXTRA_TEXT))
-            } else {
-                null
+    private fun sharedLinkFrom(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        if (!isTextShareMimeType(intent.type)) return null
+
+        val candidates = buildList<CharSequence?> {
+            add(intent.getCharSequenceExtra(Intent.EXTRA_TEXT))
+            add(intent.getStringExtra(Intent.EXTRA_HTML_TEXT))
+            add(intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT))
+            intent.clipData?.let { clip ->
+                for (index in 0 until clip.itemCount) {
+                    val item = clip.getItemAt(index)
+                    add(item.text)
+                    add(item.htmlText)
+                    add(item.uri?.toString())
+                }
             }
-        else -> null
+            add(intent.dataString)
+        }
+        return extractSharedLinkFromCandidates(candidates)
     }
 }

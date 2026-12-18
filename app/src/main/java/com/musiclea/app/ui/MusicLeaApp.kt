@@ -28,7 +28,6 @@ import com.musiclea.app.ui.components.GlassDock
 import com.musiclea.app.ui.components.StudioBackdrop
 import com.musiclea.app.ui.downloads.DownloadsRoute
 import com.musiclea.app.ui.home.HomeRoute
-import com.musiclea.app.ui.library.LibraryRoute
 import com.musiclea.app.ui.navigation.MusicLeaDestination
 import com.musiclea.app.ui.navigation.SETTINGS_ROUTE
 import com.musiclea.app.ui.settings.SettingsRoute
@@ -110,7 +109,6 @@ fun MusicLeaApp(
                             onSharedLinkHandled = { pendingSharedLink = null },
                         )
                     }
-                    composable(MusicLeaDestination.Library.route) { LibraryRoute() }
                     composable(MusicLeaDestination.Downloads.route) { DownloadsRoute() }
                     composable(SETTINGS_ROUTE) {
                         SettingsRoute(

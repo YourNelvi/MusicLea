@@ -83,6 +83,48 @@ class DownloadsViewModelTest {
         assertEquals(emptyList<String>(), viewModel.uiState.value.visibleDownloads.map { it.id })
     }
 
+    @Test
+    fun `downloads default to newest first and can be reordered by oldest, name or size`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val older = download("older", OutputType.AUDIO, title = "Bravo", createdAt = 100L, bytesWritten = 5_000L)
+        val newest = download("newest", OutputType.VIDEO, title = "Charlie", createdAt = 300L, bytesWritten = 1_000L)
+        val middle = download("middle", OutputType.AUDIO, title = "Alpha", createdAt = 200L, bytesWritten = 9_000L)
+        repository.publish(listOf(older, newest, middle))
+        val viewModel = DownloadsViewModel(repository)
+        observe(viewModel)
+
+        assertEquals(DownloadSort.NEWEST, viewModel.uiState.value.sort)
+        assertEquals(listOf("newest", "middle", "older"), viewModel.uiState.value.visibleDownloads.map { it.id })
+
+        viewModel.onSortChange(DownloadSort.OLDEST)
+        assertEquals(listOf("older", "middle", "newest"), viewModel.uiState.value.visibleDownloads.map { it.id })
+
+        viewModel.onSortChange(DownloadSort.NAME)
+        assertEquals(listOf("middle", "older", "newest"), viewModel.uiState.value.visibleDownloads.map { it.id })
+
+        viewModel.onSortChange(DownloadSort.SIZE)
+        assertEquals(listOf("middle", "older", "newest"), viewModel.uiState.value.visibleDownloads.map { it.id })
+    }
+
+    @Test
+    fun `search narrows downloads by file name or artist`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.publish(
+            listOf(
+                download("a", OutputType.AUDIO, title = "Sunset Lover", artist = "Petit Biscuit", createdAt = 200L),
+                download("b", OutputType.VIDEO, title = "Beach Reel", artist = "Traveler", createdAt = 100L),
+            ),
+        )
+        val viewModel = DownloadsViewModel(repository)
+        observe(viewModel)
+
+        viewModel.onQueryChange("reel")
+        assertEquals(listOf("b"), viewModel.uiState.value.visibleDownloads.map { it.id })
+
+        viewModel.onQueryChange("biscuit")
+        assertEquals(listOf("a"), viewModel.uiState.value.visibleDownloads.map { it.id })
+    }
+
     /** The state only flows while something watches it, so reading it once is not enough. */
     private fun TestScope.observe(viewModel: DownloadsViewModel): List<DownloadsUiState> {
         val states = mutableListOf<DownloadsUiState>()
@@ -96,19 +138,26 @@ class DownloadsViewModelTest {
 
     private fun video() = download("video", OutputType.VIDEO)
 
-    private fun download(id: String, outputType: OutputType) = Download(
+    private fun download(
+        id: String,
+        outputType: OutputType,
+        title: String = id,
+        artist: String = "Artist",
+        createdAt: Long = 0L,
+        bytesWritten: Long = 1_000L,
+    ) = Download(
         id = id,
         sourceUrl = "https://example.com/$id",
         sourceId = id,
-        title = id,
-        artist = "Artist",
+        title = title,
+        artist = artist,
         durationMs = 60_000L,
         thumbnailUrl = null,
         state = DownloadState.COMPLETED,
-        bytesWritten = 1_000L,
+        bytesWritten = bytesWritten,
         destinationUri = "content://media/external/audio/media/$id",
         errorMessage = null,
         outputType = outputType,
-        createdAt = 0L,
+        createdAt = createdAt,
     )
 }

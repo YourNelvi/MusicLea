@@ -19,6 +19,8 @@ import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.engine.downloadQualityLabel
+import com.musiclea.app.domain.lyrics.LyricsEmbedder
+import com.musiclea.app.domain.lyrics.LyricsProvider
 import com.musiclea.app.domain.media.CoverInspector
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
@@ -62,6 +64,8 @@ class OfflineDownloadRepository(
     private val settings: DownloadSettings,
     private val applicationScope: ApplicationScope,
     private val downloadRoot: DownloadRoot,
+    private val lyricsProvider: LyricsProvider? = null,
+    private val lyricsEmbedder: LyricsEmbedder? = null,
 ) : DownloadRepository {
 
     private val progress = MutableStateFlow<Map<String, Float>>(emptyMap())
@@ -113,6 +117,7 @@ class OfflineDownloadRepository(
         outputType: OutputType,
         videoQuality: VideoQuality?,
         subtitleLanguage: String?,
+        selectedPlaylistEntryIds: Set<String>?,
     ): StartDownload {
         val target = url.trim()
         if (!isSupportedUrl(target)) {
@@ -151,7 +156,15 @@ class OfflineDownloadRepository(
             ),
         )
         val job = applicationScope.scope.launch {
-            run(id, target, sourceStreamId, outputType, videoQuality, subtitleLanguage)
+            run(
+                id = id,
+                url = target,
+                sourceStreamId = sourceStreamId,
+                outputType = outputType,
+                videoQuality = videoQuality,
+                subtitleLanguage = subtitleLanguage,
+                selectedPlaylistEntryIds = selectedPlaylistEntryIds,
+            )
         }
         jobs[id] = job
         job.invokeOnCompletion { jobs.remove(id) }
@@ -200,6 +213,7 @@ class OfflineDownloadRepository(
         outputType: OutputType,
         videoQuality: VideoQuality?,
         subtitleLanguage: String?,
+        selectedPlaylistEntryIds: Set<String>?,
     ) {
         // The row says what the attempt is doing: first it reads the link, and only then does it
         // wait its turn or come down.
@@ -230,7 +244,12 @@ class OfflineDownloadRepository(
                     subtitleLanguage = subtitleLanguage,
                 )
 
-            is ResolvedLink.Playlist -> downloadPlaylist(id, link.playlist, outputType)
+            is ResolvedLink.Playlist -> downloadPlaylist(
+                placeholderId = id,
+                playlist = link.playlist,
+                outputType = outputType,
+                selectedEntryIds = selectedPlaylistEntryIds,
+            )
         }
     }
 
@@ -258,8 +277,14 @@ class OfflineDownloadRepository(
         placeholderId: String,
         playlist: ResolvedPlaylist,
         outputType: OutputType,
+        selectedEntryIds: Set<String>?,
     ) {
-        if (playlist.entries.isEmpty()) {
+        val entries = if (selectedEntryIds == null) {
+            playlist.entries
+        } else {
+            playlist.entries.filter { it.sourceId in selectedEntryIds }
+        }
+        if (entries.isEmpty()) {
             markFailed(placeholderId, DownloadEngineException("That playlist has nothing to download"))
             return
         }
@@ -268,7 +293,7 @@ class OfflineDownloadRepository(
         val rows = withContext(NonCancellable) {
             downloadDao.delete(placeholderId)
             val now = System.currentTimeMillis()
-            playlist.entries.map { entry ->
+            entries.map { entry ->
                 entry.toEntity(
                     createdAt = now - entry.index,
                     outputType = outputType,
@@ -278,7 +303,7 @@ class OfflineDownloadRepository(
             }
         }
         supervisorScope {
-            rows.zip(playlist.entries).forEach { (row, entry) ->
+            rows.zip(entries).forEach { (row, entry) ->
                 // An entry the user cancelled while it waited is already failed; the rest of the
                 // playlist still runs.
                 if (downloadDao.findById(row.id)?.state != DownloadState.QUEUED) return@forEach
@@ -374,6 +399,22 @@ class OfflineDownloadRepository(
                     val coverMissing = options.embedCover && !coverInspector.hasEmbeddedCover(downloaded.file)
                     val warning = if (coverMissing) NO_COVER_WARNING else null
 
+                    if (outputType == OutputType.AUDIO && options.embedLyrics) {
+                        val queryTitle = cleanTitle(resolved.title).ifBlank { resolved.title }
+                        val queryArtist = resolved.artist?.let { cleanArtist(it).ifBlank { it } }
+                        runCatching {
+                            val result = lyricsProvider?.fetchLyrics(
+                                title = queryTitle,
+                                artist = queryArtist,
+                                durationMs = resolved.durationMs ?: 0L,
+                            )
+                            val lyricsText = result?.pick(options.lyricsMode)
+                            if (!lyricsText.isNullOrBlank()) {
+                                lyricsEmbedder?.embedInFile(downloaded.file, lyricsText)
+                            }
+                        }
+                    }
+
                     try {
                         // The file name is the one thing the user asked to keep untouched by default,
                         // so the readable name only replaces the source title when they opted in.
@@ -391,7 +432,7 @@ class OfflineDownloadRepository(
                                 title = publishedTitle,
                                 artist = publishedArtist,
                                 album = ALBUM,
-                                durationMs = resolved.durationMs,
+                                durationMs = resolved.durationMs ?: 0L,
                                 fileName = deliveryName(
                                     pattern = options.namePattern,
                                     title = publishedTitle,

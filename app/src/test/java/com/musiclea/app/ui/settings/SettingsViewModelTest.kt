@@ -80,7 +80,7 @@ class SettingsViewModelTest {
         viewModel.onUpdateEngine()
         advanceUntilIdle()
 
-        assertEquals("The download engine was updated", states.last().message)
+        assertEquals("El motor de descargas se actualizó", states.last().message)
         assertEquals("2026.01.01", states.last().engineVersion)
     }
 
@@ -95,7 +95,7 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(
-            "The download engine is already up to date",
+            "El motor de descargas ya está actualizado",
             states.last().message,
         )
     }
@@ -179,7 +179,7 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(42, states.last().cookieCount(CookieStoreId.INSTAGRAM))
-        assertEquals("42 cookies imported", states.last().sessionMessage)
+        assertEquals("42 cookies importadas", states.last().sessionMessage)
         assertEquals(1, cookies.importCount)
         assertEquals(CookieStoreId.INSTAGRAM, cookies.lastImportId)
     }
@@ -195,7 +195,7 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(0, states.last().cookieCount(CookieStoreId.TIKTOK))
-        assertEquals("That file is not a Netscape cookies.txt", states.last().sessionMessage)
+        assertEquals("Ese archivo no es un cookies.txt en formato Netscape", states.last().sessionMessage)
     }
 
     @Test
@@ -208,7 +208,7 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(0, states.last().cookieCount(CookieStoreId.FACEBOOK))
-        assertEquals("The file could not be read", states.last().sessionMessage)
+        assertEquals("No se pudo leer el archivo", states.last().sessionMessage)
         assertEquals(0, cookies.importCount)
     }
 
@@ -239,7 +239,7 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(0, states.last().cookieCount(CookieStoreId.INSTAGRAM))
-        assertEquals("Cookies removed", states.last().sessionMessage)
+        assertEquals("Cookies eliminadas", states.last().sessionMessage)
         assertEquals(1, cookies.clearCount)
         assertEquals(listOf(CookieStoreId.INSTAGRAM), cookies.clearedIds)
     }
@@ -288,7 +288,7 @@ class SettingsViewModelTest {
 
         assertEquals(AuthStatus.NOT_CONFIGURED, account.status)
         assertEquals(AuthMethod.NONE, account.method)
-        assertEquals("No session configured", account.statusLabel)
+        assertEquals("Sin sesión configurada", account.statusLabel)
         assertEquals("NONE", account.methodLabel)
     }
 
@@ -305,7 +305,7 @@ class SettingsViewModelTest {
         val account = states.last().account(CookieStoreId.INSTAGRAM)
         assertEquals(AuthStatus.CONNECTED, account.status)
         assertEquals(AuthMethod.COOKIES, account.method)
-        assertEquals("Cookies imported", account.statusLabel)
+        assertEquals("Cookies importadas", account.statusLabel)
         assertEquals("COOKIES", account.methodLabel)
         assertEquals(3, account.cookieCount)
     }
@@ -323,7 +323,7 @@ class SettingsViewModelTest {
 
         val account = states.last().account(CookieStoreId.INSTAGRAM)
         assertEquals(AuthStatus.INVALID, account.status)
-        assertEquals("Session not valid", account.statusLabel)
+        assertEquals("Sesión no válida", account.statusLabel)
     }
 
     @Test
@@ -339,7 +339,7 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(AuthStatus.EXPIRED, states.last().account(CookieStoreId.INSTAGRAM).status)
-        assertEquals("Session may have expired", states.last().account(CookieStoreId.INSTAGRAM).statusLabel)
+        assertEquals("La sesión puede haber expirado", states.last().account(CookieStoreId.INSTAGRAM).statusLabel)
         assertEquals(AuthStatus.NOT_CONFIGURED, states.last().account(CookieStoreId.TIKTOK).status)
     }
 
@@ -393,18 +393,18 @@ class SettingsViewModelTest {
 
         viewModel.onValidateCookies(CookieStoreId.INSTAGRAM)
         advanceUntilIdle()
-        assertEquals("There are no cookies to validate", states.last().sessionMessage)
+        assertEquals("No hay cookies para validar", states.last().sessionMessage)
 
         viewModel.onImportCookies(CookieStoreId.INSTAGRAM, "jar")
         advanceUntilIdle()
         viewModel.onValidateCookies(CookieStoreId.INSTAGRAM)
         advanceUntilIdle()
-        assertEquals("The cookies file is valid", states.last().sessionMessage)
+        assertEquals("El archivo de cookies es válido", states.last().sessionMessage)
 
         cookies.formatValid = false
         viewModel.onValidateCookies(CookieStoreId.INSTAGRAM)
         advanceUntilIdle()
-        assertEquals("The cookies file cannot be read", states.last().sessionMessage)
+        assertEquals("No se puede leer el archivo de cookies", states.last().sessionMessage)
     }
 
     @Test

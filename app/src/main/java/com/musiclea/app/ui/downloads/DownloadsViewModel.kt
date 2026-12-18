@@ -2,7 +2,10 @@ package com.musiclea.app.ui.downloads
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.musiclea.app.domain.engine.CookieImport
+import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.OutputType
+import com.musiclea.app.domain.engine.cookieStoreIdFor
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.repository.DownloadRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +13,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * Which attempts the queue shows.
@@ -24,33 +28,88 @@ enum class DownloadFilter(val label: String) {
     VIDEO(label = "Video"),
 }
 
+/** How the downloads queue orders what it shows. */
+enum class DownloadSort(val label: String) {
+    NEWEST(label = "Newest"),
+    OLDEST(label = "Oldest"),
+    NAME(label = "Name"),
+    SIZE(label = "Size"),
+}
+
 data class DownloadsUiState(
     val downloads: List<Download> = emptyList(),
     val progress: Map<String, Float> = emptyMap(),
     /** Which medium the queue is showing. */
     val filter: DownloadFilter = DownloadFilter.ALL,
+    /** How the queue orders its rows; newest first by default. */
+    val sort: DownloadSort = DownloadSort.NEWEST,
+    /** Text narrowing the visible rows by file name, title or artist. */
+    val query: String = "",
 ) {
-    /** The attempts the filter leaves on screen. */
+    /** The attempts left after filtering by medium and query, ordered by [sort]. */
     val visibleDownloads: List<Download>
-        get() = when (filter) {
-            DownloadFilter.ALL -> downloads
-            DownloadFilter.AUDIO -> downloads.filter { it.outputType == OutputType.AUDIO }
-            DownloadFilter.VIDEO -> downloads.filter { it.outputType == OutputType.VIDEO }
+        get() = arrangeDownloads(
+            downloads = downloads,
+            filter = filter,
+            sort = sort,
+            query = query,
+        )
+}
+
+internal fun arrangeDownloads(
+    downloads: List<Download>,
+    filter: DownloadFilter,
+    sort: DownloadSort,
+    query: String,
+): List<Download> {
+    val byMedium = when (filter) {
+        DownloadFilter.ALL -> downloads
+        DownloadFilter.AUDIO -> downloads.filter { it.outputType == OutputType.AUDIO }
+        DownloadFilter.VIDEO -> downloads.filter { it.outputType == OutputType.VIDEO }
+    }
+    val needle = query.trim()
+    val matching = if (needle.isEmpty()) {
+        byMedium
+    } else {
+        byMedium.filter { item ->
+            item.title.contains(needle, ignoreCase = true) ||
+                item.artist?.contains(needle, ignoreCase = true) == true ||
+                item.qualityLabel?.contains(needle, ignoreCase = true) == true
         }
+    }
+    val byName = compareBy(String.CASE_INSENSITIVE_ORDER) { item: Download -> item.title }
+    val comparator = when (sort) {
+        DownloadSort.NEWEST -> compareByDescending<Download> { it.createdAt }.then(byName)
+        DownloadSort.OLDEST -> compareBy<Download> { it.createdAt }.then(byName)
+        DownloadSort.NAME -> byName
+        DownloadSort.SIZE -> compareByDescending<Download> { it.bytesWritten }.then(byName)
+    }
+    return matching.sortedWith(comparator)
 }
 
 class DownloadsViewModel(
     private val repository: DownloadRepository,
+    private val cookies: CookieStore? = null,
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(DownloadFilter.ALL)
+    private val sort = MutableStateFlow(DownloadSort.NEWEST)
+    private val query = MutableStateFlow("")
 
     val uiState: StateFlow<DownloadsUiState> = combine(
         repository.observeDownloads(),
         repository.observeProgress(),
         filter,
-    ) { downloads, progress, filter ->
-        DownloadsUiState(downloads = downloads, progress = progress, filter = filter)
+        sort,
+        query,
+    ) { downloads, progress, filter, sort, query ->
+        DownloadsUiState(
+            downloads = downloads,
+            progress = progress,
+            filter = filter,
+            sort = sort,
+            query = query,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
@@ -65,5 +124,29 @@ class DownloadsViewModel(
     /** Shows only the attempts of one medium, or all of them. */
     fun onFilterChange(filter: DownloadFilter) {
         this.filter.value = filter
+    }
+
+    /** Changes the order in which downloads are listed. */
+    fun onSortChange(sort: DownloadSort) {
+        this.sort.value = sort
+    }
+
+    /** Narrows the downloads list by file name, title or artist. */
+    fun onQueryChange(query: String) {
+        this.query.value = query
+    }
+
+    /** Stores fresh session cookies for [download]'s service and retries the download. */
+    fun onReauthenticateAndRetry(download: Download, netscapeJar: String) {
+        val service = cookieStoreIdFor(download.sourceUrl) ?: return
+        val store = cookies ?: return
+        viewModelScope.launch {
+            if (store.import(service, netscapeJar) is CookieImport.Imported) {
+                repository.start(
+                    url = download.sourceUrl,
+                    outputType = download.outputType,
+                )
+            }
+        }
     }
 }

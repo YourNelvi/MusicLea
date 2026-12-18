@@ -5,6 +5,7 @@ import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.LyricsMode
 import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import com.musiclea.app.domain.engine.NamePattern
 import com.musiclea.app.domain.engine.ResolutionCap
@@ -86,5 +87,15 @@ interface DownloadSettings {
     /** Whether the video section offers the subtitles a link has and embeds the one picked. */
     fun setDownloadSubtitles(enabled: Boolean) {
         update { it.copy(downloadSubtitles = enabled) }
+    }
+
+    /** Whether downloaded songs fetch and embed lyrics automatically. */
+    fun setEmbedLyrics(enabled: Boolean) {
+        update { it.copy(embedLyrics = enabled) }
+    }
+
+    /** Preferred format when fetching or embedding lyrics. */
+    fun setLyricsMode(mode: LyricsMode) {
+        update { it.copy(lyricsMode = mode) }
     }
 }

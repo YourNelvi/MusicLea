@@ -38,6 +38,15 @@ enum class AudioQuality {
     Q192,
 }
 
+/** Format used when embedding song lyrics into an audio file. */
+enum class LyricsMode {
+    /** Timestamped LRC lyrics when available, falling back to plain text. */
+    SYNCED,
+
+    /** Plain text lyrics without timestamps. */
+    PLAIN,
+}
+
 /** What happens when the song being downloaded is already in the collection. */
 enum class DuplicatePolicy {
     /** Ask, then let the user replace or keep both. */
@@ -120,6 +129,10 @@ data class DownloadOptions(
     val embedCover: Boolean = true,
     /** Crop the cover to a square before embedding it. */
     val cropCover: Boolean = true,
+    /** Fetch lyrics from LRCLIB and embed them in downloaded audio files. */
+    val embedLyrics: Boolean = false,
+    /** Preferred lyrics format when [embedLyrics] is enabled or fetching manually. */
+    val lyricsMode: LyricsMode = LyricsMode.SYNCED,
     /** Remove the tags the source adds for its own catalog (`genre`, `synopsis`, `purl`). */
     val cleanJunkTags: Boolean = true,
     /** Clean the title tag (`(Official Video)`, `- Topic`, `VEVO`). */

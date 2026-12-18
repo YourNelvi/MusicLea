@@ -7,6 +7,8 @@ import androidx.annotation.RawRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +26,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -51,7 +54,10 @@ import com.musiclea.app.R
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.CookieStoreId
+import com.musiclea.app.domain.session.AuthStatus
+import com.musiclea.app.domain.session.WebLoginProviders
 import com.musiclea.app.domain.update.UpdateCheckInterval
+import com.musiclea.app.ui.session.WebLoginDialog
 import com.musiclea.app.ui.components.AudioSettingsPanel
 import com.musiclea.app.ui.components.DownloadSettingsActions
 import com.musiclea.app.ui.components.DownloadSettingsPanel
@@ -92,6 +98,8 @@ fun SettingsRoute(
             onResolutionCapChange = viewModel::onResolutionCapChange,
             onMaxConcurrentDownloadsChange = viewModel::onMaxConcurrentDownloadsChange,
             onDownloadSubtitlesChange = viewModel::onDownloadSubtitlesChange,
+            onEmbedLyricsChange = viewModel::onEmbedLyricsChange,
+            onLyricsModeChange = viewModel::onLyricsModeChange,
         ),
         onUpdateEngine = viewModel::onUpdateEngine,
         onImportCookies = viewModel::onImportCookies,
@@ -113,6 +121,7 @@ fun SettingsRoute(
  * back. The format and the quality here are the same controls the sheet offers, reading and
  * writing the same stored choice.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
@@ -132,6 +141,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var openLicense by remember { mutableStateOf<LicenseEntry?>(null) }
     var importTarget by rememberSaveable { mutableStateOf<CookieStoreId?>(null) }
+    var webLoginTarget by rememberSaveable { mutableStateOf<CookieStoreId?>(null) }
 
     // A jar is a few hundred kilobytes in the user's own export. The read is bounded so a file
     // picked by mistake cannot make the process hold all of it, and the whole import — read plus
@@ -168,12 +178,12 @@ fun SettingsScreen(
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = "Volver",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Text(
-                text = "Settings",
+                text = "Configuración",
                 style = MaterialTheme.typography.headlineSmall,
             )
         }
@@ -182,7 +192,7 @@ fun SettingsScreen(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            TonalSection(title = "Downloads") {
+            TonalSection(title = "Descargas") {
                 DownloadSettingsPanel(
                     options = state.downloadOptions,
                     actions = downloadActions,
@@ -206,21 +216,26 @@ fun SettingsScreen(
                 )
             }
 
-            TonalSection(title = "Accounts and sessions") {
+            TonalSection(title = "Cuentas y sesiones") {
                 val connectable = state.accounts.filter { it.oauthSupported }
+                val webLoginAccounts = state.accounts.filter { it.webLoginSupported }
                 Text(
-                    text = "Some sources ask for a signed-in session before they answer. A " +
-                        "cookies.txt file exported from your browser lets the engine read those " +
-                        "pages instead of stopping at an age or bot check. Each platform keeps " +
-                        "its own session, so a file imported here is never offered to another " +
-                        "platform, and deleting one leaves the others alone. The files stay on " +
-                        "this device and are never uploaded anywhere." +
-                        if (connectable.isEmpty()) {
-                            " Connecting an account is not offered: no platform publishes an " +
-                                "official way to authorize downloading media."
-                        } else {
-                            " You can connect an account for " +
-                                connectable.joinToString { it.label } + "."
+                    text = "Algunas plataformas piden una sesión iniciada antes de responder. " +
+                        "Un archivo cookies.txt exportado desde tu navegador permite que el motor " +
+                        "lea esas páginas en lugar de detenerse por edad o verificación anti-bot. " +
+                        "Cada plataforma mantiene su propia sesión, así que un archivo importado " +
+                        "aquí nunca se usa en otra plataforma, y borrar uno no afecta a los demás. " +
+                        "Los archivos se quedan en este dispositivo y nunca se suben a ningún sitio." +
+                        when {
+                            webLoginAccounts.isNotEmpty() ->
+                                " Para " + webLoginAccounts.joinToString { it.label } +
+                                    " puedes iniciar sesión directamente desde la app."
+                            connectable.isEmpty() ->
+                                " No se ofrece conectar cuentas directamente porque ninguna plataforma " +
+                                    "publica una forma oficial de autorizar descargas multimedia."
+                            else ->
+                                " Puedes conectar una cuenta para " +
+                                    connectable.joinToString { it.label } + "."
                         },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -234,13 +249,13 @@ fun SettingsScreen(
                                 Column {
                                     Text(account.statusLabel)
                                     Text(
-                                        text = "Method: ${account.methodLabel}",
+                                        text = "Método: ${methodLabelInSpanish(account.methodLabel)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     if (account.cookieCount > 0) {
                                         Text(
-                                            text = "${account.cookieCount} cookies stored",
+                                            text = "${account.cookieCount} cookies guardadas",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -249,13 +264,27 @@ fun SettingsScreen(
                             },
                             colors = sectionItemColors(),
                         )
-                        Row(
+                        FlowRow(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            if (account.webLoginSupported) {
+                                val needsReauth = account.status == AuthStatus.EXPIRED ||
+                                    account.status == AuthStatus.INVALID
+                                OutlinedButton(
+                                    onClick = { webLoginTarget = account.id },
+                                ) {
+                                    Text(
+                                        when {
+                                            needsReauth -> "Iniciar sesión de nuevo"
+                                            account.hasJar -> "Reiniciar sesión"
+                                            else -> "Iniciar sesión"
+                                        },
+                                    )
+                                }
+                            }
                             TextButton(
                                 onClick = {
                                     importTarget = account.id
@@ -264,18 +293,18 @@ fun SettingsScreen(
                             ) {
                                 Text(
                                     if (account.hasJar) {
-                                        "Replace cookies.txt"
+                                        "Reemplazar cookies.txt"
                                     } else {
-                                        "Import cookies.txt"
+                                        "Importar cookies.txt"
                                     },
                                 )
                             }
                             if (account.hasJar) {
                                 TextButton(onClick = { onValidateCookies(account.id) }) {
-                                    Text("Validate format")
+                                    Text("Validar formato")
                                 }
                                 TextButton(onClick = { onClearCookies(account.id) }) {
-                                    Text("Delete cookies")
+                                    Text("Eliminar cookies")
                                 }
                             }
                         }
@@ -291,29 +320,29 @@ fun SettingsScreen(
                 }
             }
 
-            TonalSection(title = "About") {
+            TonalSection(title = "Acerca de") {
                 ListItem(
-                    headlineContent = { Text("Version") },
+                    headlineContent = { Text("Versión") },
                     supportingContent = { Text(appVersion(context)) },
                     colors = sectionItemColors(),
                 )
                 ListItem(
-                    headlineContent = { Text("Package") },
+                    headlineContent = { Text("Paquete") },
                     supportingContent = { Text(context.packageName) },
                     colors = sectionItemColors(),
                 )
                 ListItem(
-                    headlineContent = { Text("Theme") },
-                    supportingContent = { Text("Always dark, in MusicLea's own palette.") },
+                    headlineContent = { Text("Tema") },
+                    supportingContent = { Text("Siempre oscuro, con la paleta propia de MusicLea.") },
                     colors = sectionItemColors(),
                 )
             }
 
-            TonalSection(title = "Download engine") {
+            TonalSection(title = "Motor de descargas") {
                 ListItem(
-                    headlineContent = { Text("Engine version") },
+                    headlineContent = { Text("Versión del motor") },
                     supportingContent = {
-                        Text(state.engineVersion ?: "The bundled version, not updated yet")
+                        Text(state.engineVersion ?: "Versión integrada, aún sin actualizar")
                     },
                     colors = sectionItemColors(),
                 )
@@ -331,11 +360,11 @@ fun SettingsScreen(
                         )
                     }
                     TextButton(onClick = onUpdateEngine, enabled = !state.isUpdating) {
-                        Text(if (state.isUpdating) "Updating" else "Update engine")
+                        Text(if (state.isUpdating) "Actualizando" else "Actualizar motor")
                     }
                 }
                 Text(
-                    text = "The sources this app reads change often. Updating the engine is what keeps downloads working.",
+                    text = "Las plataformas que lee esta app cambian a menudo. Actualizar el motor mantiene las descargas funcionando.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -350,25 +379,25 @@ fun SettingsScreen(
                 }
             }
 
-            TonalSection(title = "Distribution") {
+            TonalSection(title = "Distribución") {
                 ListItem(
-                    headlineContent = { Text("Channel") },
+                    headlineContent = { Text("Canal") },
                     supportingContent = { Text("GitHub Releases") },
                     colors = sectionItemColors(),
                 )
             }
 
-            TonalSection(title = "App updates") {
+            TonalSection(title = "Actualizaciones de la app") {
                 ListItem(
-                    headlineContent = { Text("Check for updates") },
+                    headlineContent = { Text("Buscar actualizaciones") },
                     supportingContent = {
                         Text(
                             if (updateState.enabled) {
                                 updateIntervalDescription(updateState.interval)
                             } else {
-                                "Off. The check reads a public GitHub repository, so it stays " +
-                                    "off until the releases are published where the app can " +
-                                    "read them."
+                                "Desactivado. La comprobación lee un repositorio público de GitHub, " +
+                                    "así que permanece desactivada hasta que haya versiones publicadas " +
+                                    "donde la app pueda leerlas."
                             }
                         )
                     },
@@ -394,7 +423,7 @@ fun SettingsScreen(
                                 index = index,
                                 count = UpdateCheckInterval.entries.size,
                             ),
-                            label = { Text(interval.label) },
+                            label = { Text(updateIntervalLabel(interval)) },
                         )
                     }
                 }
@@ -415,12 +444,12 @@ fun SettingsScreen(
                         onClick = onCheckNow,
                         enabled = updateState.enabled && !updateState.checking,
                     ) {
-                        Text(if (updateState.checking) "Checking" else "Check now")
+                        Text(if (updateState.checking) "Comprobando" else "Buscar ahora")
                     }
                 }
                 Text(
-                    text = "The check reads a public GitHub repository. The notice offers the " +
-                        "APK only when the release publishes a SHA-256 this app can verify.",
+                    text = "La comprobación lee un repositorio público de GitHub. El aviso solo " +
+                        "ofrece el APK cuando la versión publica un SHA-256 que esta app puede verificar.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -435,7 +464,7 @@ fun SettingsScreen(
                 }
             }
 
-            TonalSection(title = "Licenses") {
+            TonalSection(title = "Licencias") {
                 LICENSE_ENTRIES.forEach { entry ->
                     ListItem(
                         headlineContent = { Text(entry.name) },
@@ -454,6 +483,20 @@ fun SettingsScreen(
             resourceId = entry.resourceId,
             onDismiss = { openLicense = null },
         )
+    }
+
+    webLoginTarget?.let { target ->
+        val config = WebLoginProviders.configFor(target)
+        if (config != null) {
+            WebLoginDialog(
+                config = config,
+                onCookiesCaptured = { netscapeJar ->
+                    onImportCookies(target, netscapeJar)
+                    webLoginTarget = null
+                },
+                onDismiss = { webLoginTarget = null },
+            )
+        }
     }
 }
 
@@ -496,7 +539,7 @@ private fun LicenseDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text("Cerrar")
             }
         },
     )
@@ -507,11 +550,24 @@ private fun appVersion(context: android.content.Context): String {
     return context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 }
 
+private fun methodLabelInSpanish(method: String): String = when (method) {
+    "NONE" -> "Ninguno"
+    "COOKIES" -> "Cookies"
+    "OAUTH" -> "OAuth"
+    else -> method
+}
+
+private fun updateIntervalLabel(interval: UpdateCheckInterval): String = when (interval) {
+    UpdateCheckInterval.DAILY -> "Diario"
+    UpdateCheckInterval.WEEKLY -> "Semanal"
+    UpdateCheckInterval.MANUAL -> "Manual"
+}
+
 /** What the chosen interval means, in one line, under the row title. */
 private fun updateIntervalDescription(interval: UpdateCheckInterval): String = when (interval) {
-    UpdateCheckInterval.DAILY -> "Checks for a new release when the app opens, once a day."
-    UpdateCheckInterval.WEEKLY -> "Checks for a new release when the app opens, once a week."
-    UpdateCheckInterval.MANUAL -> "Checks only when you ask for it."
+    UpdateCheckInterval.DAILY -> "Busca nuevas versiones al abrir la app, una vez al día."
+    UpdateCheckInterval.WEEKLY -> "Busca nuevas versiones al abrir la app, una vez por semana."
+    UpdateCheckInterval.MANUAL -> "Solo busca cuando tú se lo pides."
 }
 
 private fun Modifier.clickableRow(onClick: () -> Unit): Modifier = clickable(onClick = onClick)

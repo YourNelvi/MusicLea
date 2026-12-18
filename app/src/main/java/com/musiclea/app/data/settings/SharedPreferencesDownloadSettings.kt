@@ -8,6 +8,7 @@ import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.LyricsMode
 import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import com.musiclea.app.domain.engine.NamePattern
 import com.musiclea.app.domain.engine.ResolutionCap
@@ -44,6 +45,8 @@ class SharedPreferencesDownloadSettings(
             putBoolean(ASK_QUALITY_KEY, next.askQualityOnPaste)
             putBoolean(EMBED_COVER_KEY, next.embedCover)
             putBoolean(CROP_COVER_KEY, next.cropCover)
+            putBoolean(EMBED_LYRICS_KEY, next.embedLyrics)
+            putString(LYRICS_MODE_KEY, next.lyricsMode.name)
             putBoolean(CLEAN_JUNK_TAGS_KEY, next.cleanJunkTags)
             putBoolean(CLEAN_TITLE_KEY, next.cleanTitle)
             putBoolean(CLEAN_FILE_NAME_KEY, next.cleanFileName)
@@ -66,6 +69,8 @@ class SharedPreferencesDownloadSettings(
             askQualityOnPaste = preferences.getBoolean(ASK_QUALITY_KEY, fallback.askQualityOnPaste),
             embedCover = preferences.getBoolean(EMBED_COVER_KEY, fallback.embedCover),
             cropCover = preferences.getBoolean(CROP_COVER_KEY, fallback.cropCover),
+            embedLyrics = preferences.getBoolean(EMBED_LYRICS_KEY, fallback.embedLyrics),
+            lyricsMode = enumOrDefault(preferences.getString(LYRICS_MODE_KEY, null), fallback.lyricsMode),
             cleanJunkTags = preferences.getBoolean(CLEAN_JUNK_TAGS_KEY, fallback.cleanJunkTags),
             cleanTitle = preferences.getBoolean(CLEAN_TITLE_KEY, fallback.cleanTitle),
             cleanFileName = preferences.getBoolean(CLEAN_FILE_NAME_KEY, fallback.cleanFileName),
@@ -149,6 +154,8 @@ class SharedPreferencesDownloadSettings(
         const val ASK_QUALITY_KEY = "ask_quality_on_paste"
         const val EMBED_COVER_KEY = "embed_cover"
         const val CROP_COVER_KEY = "crop_cover"
+        const val EMBED_LYRICS_KEY = "embed_lyrics"
+        const val LYRICS_MODE_KEY = "lyrics_mode"
         const val CLEAN_JUNK_TAGS_KEY = "clean_junk_tags"
         const val CLEAN_TITLE_KEY = "clean_title"
         const val CLEAN_FILE_NAME_KEY = "clean_file_name"

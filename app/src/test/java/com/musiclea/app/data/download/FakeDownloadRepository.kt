@@ -71,6 +71,9 @@ class FakeDownloadRepository : DownloadRepository {
     /** The subtitle language the last [start] pinned, so a test can check what the screen asked for. */
     var requestedSubtitleLanguage: String? = null
 
+    /** The playlist entries the last [start] selected, or null when the whole list was requested. */
+    var requestedPlaylistEntryIds: Set<String>? = null
+
     /** What [listSubtitles] answers, or empty when the source has no subtitles. */
     var subtitles: List<SubtitleTrack> = emptyList()
 
@@ -122,11 +125,13 @@ class FakeDownloadRepository : DownloadRepository {
         outputType: OutputType,
         videoQuality: VideoQuality?,
         subtitleLanguage: String?,
+        selectedPlaylistEntryIds: Set<String>?,
     ): StartDownload {
         requestedStreamId = sourceStreamId
         requestedOutputType = outputType
         requestedVideoQuality = videoQuality
         requestedSubtitleLanguage = subtitleLanguage
+        requestedPlaylistEntryIds = selectedPlaylistEntryIds
         return startResult
     }
 

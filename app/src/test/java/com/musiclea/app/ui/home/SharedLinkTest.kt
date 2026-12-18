@@ -1,7 +1,9 @@
 package com.musiclea.app.ui.home
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SharedLinkTest {
@@ -67,5 +69,38 @@ class SharedLinkTest {
     fun `a bare scheme is not a link`() {
         assertNull(extractSharedLink("https://"))
         assertNull(extractSharedLink("https:// ..."))
+    }
+
+    @Test
+    fun `an html-wrapped link stops before quotes and tags`() {
+        assertEquals(
+            "https://www.facebook.com/share/r/1A27RnvUdP/",
+            extractSharedLink("""<a href="https://www.facebook.com/share/r/1A27RnvUdP/">Watch reel</a>"""),
+        )
+    }
+
+    @Test
+    fun `candidate extraction falls back to later fields when the first has no link`() {
+        assertEquals(
+            "https://www.instagram.com/reel/Df76ZRDq6W7/",
+            extractSharedLinkFromCandidates(
+                listOf(
+                    null,
+                    "Check out this reel!",
+                    "https://www.instagram.com/reel/Df76ZRDq6W7/",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `text share mime types accept charset parameters and html`() {
+        assertTrue(isTextShareMimeType("text/plain"))
+        assertTrue(isTextShareMimeType("text/plain; charset=utf-8"))
+        assertTrue(isTextShareMimeType("text/html"))
+        assertTrue(isTextShareMimeType("TEXT/PLAIN"))
+        assertTrue(isTextShareMimeType(null))
+        assertFalse(isTextShareMimeType("image/jpeg"))
+        assertFalse(isTextShareMimeType("video/mp4"))
     }
 }

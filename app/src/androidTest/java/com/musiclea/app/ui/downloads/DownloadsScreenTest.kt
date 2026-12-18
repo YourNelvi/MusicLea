@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.testing.seedCoroutinesTestExceptionCollector
@@ -51,6 +52,7 @@ class DownloadsScreenTest {
         show(download(state = DownloadState.DOWNLOADING), progress = 0.42f)
 
         compose.onNodeWithText("Downloading").assertIsDisplayed()
+        compose.onNodeWithText("42%").assertIsDisplayed()
         compose.onNodeWithContentDescription("Downloading").assertIsDisplayed()
     }
 
@@ -135,6 +137,37 @@ class DownloadsScreenTest {
         assertEquals(DownloadFilter.VIDEO, filter)
     }
 
+    @Test
+    fun sortChoicesAndSearchAreOfferedForDownloads() {
+        var chosenSort: DownloadSort? = null
+        compose.setContent {
+            MusicLeaTheme {
+                DownloadsScreen(
+                    state = DownloadsUiState(
+                        downloads = listOf(
+                            download(id = "audio-1", state = DownloadState.COMPLETED, title = "Song", outputType = OutputType.AUDIO),
+                            download(id = "video-1", state = DownloadState.COMPLETED, title = "Clip", outputType = OutputType.VIDEO),
+                        ),
+                    ),
+                    onOpen = {},
+                    onCancel = {},
+                    onFilterChange = {},
+                    onSortChange = { chosenSort = it },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Search by name or artist").assertIsDisplayed()
+        compose.onNodeWithText("Newest").assertIsDisplayed()
+        compose.onNodeWithText("Oldest").assertIsDisplayed()
+        compose.onNodeWithText("Name").assertIsDisplayed()
+        compose.onNodeWithText("Size").assertIsDisplayed()
+
+        compose.onNodeWithText("Name").performClick()
+
+        assertEquals(DownloadSort.NAME, chosenSort)
+    }
+
     private fun show(
         download: Download?,
         progress: Float? = null,
@@ -160,14 +193,16 @@ class DownloadsScreenTest {
 
 private fun download(
     state: DownloadState,
+    id: String = "id",
     title: String = "Me at the zoo",
     artist: String? = "jawed",
     durationMs: Long? = 19_000,
     thumbnailUrl: String? = null,
     bytesWritten: Long = 247_745,
     errorMessage: String? = null,
+    outputType: OutputType = OutputType.AUDIO,
 ): Download = Download(
-    id = "id",
+    id = id,
     sourceUrl = "https://www.youtube.com/watch?v=jNQXAC9IVRw",
     sourceId = "jNQXAC9IVRw",
     title = title,
@@ -178,5 +213,6 @@ private fun download(
     bytesWritten = bytesWritten,
     destinationUri = null,
     errorMessage = errorMessage,
+    outputType = outputType,
     createdAt = 0L,
 )

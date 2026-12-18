@@ -4,21 +4,31 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,20 +36,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.musiclea.app.domain.engine.CookieStoreId
+import com.musiclea.app.domain.engine.DownloadErrorCode
 import com.musiclea.app.domain.engine.OutputType
+import com.musiclea.app.domain.engine.cookieStoreIdFor
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.model.IN_FLIGHT_STATES
+import com.musiclea.app.domain.session.WebLoginProviders
+import com.musiclea.app.ui.session.WebLoginDialog
 import com.musiclea.app.ui.components.Artwork
 import com.musiclea.app.ui.components.DownloadArtwork
 import com.musiclea.app.ui.components.GlassChoice
+import com.musiclea.app.ui.components.GlassContainer
+import com.musiclea.app.ui.components.GlassMainShape
 import com.musiclea.app.ui.components.ScreenHeader
 import com.musiclea.app.ui.components.TonalRow
 import com.musiclea.app.ui.theme.MusicLeaTheme
@@ -53,6 +75,7 @@ fun DownloadsRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var handoffError by remember { mutableStateOf<String?>(null) }
+    var reauthDownload by remember { mutableStateOf<Download?>(null) }
 
     DownloadsScreen(
         state = state,
@@ -63,8 +86,25 @@ fun DownloadsRoute(
         },
         onCancel = { download -> viewModel.cancel(download.id) },
         onFilterChange = viewModel::onFilterChange,
+        onSortChange = viewModel::onSortChange,
+        onQueryChange = viewModel::onQueryChange,
+        onReauth = { download -> reauthDownload = download },
         modifier = modifier,
     )
+
+    reauthDownload?.let { download ->
+        val config = cookieStoreIdFor(download.sourceUrl)?.let(WebLoginProviders::configFor)
+        if (config != null) {
+            WebLoginDialog(
+                config = config,
+                onCookiesCaptured = { netscapeJar ->
+                    viewModel.onReauthenticateAndRetry(download, netscapeJar)
+                    reauthDownload = null
+                },
+                onDismiss = { reauthDownload = null },
+            )
+        }
+    }
 }
 
 @Composable
@@ -74,6 +114,9 @@ fun DownloadsScreen(
     onCancel: (Download) -> Unit,
     onFilterChange: (DownloadFilter) -> Unit,
     modifier: Modifier = Modifier,
+    onSortChange: (DownloadSort) -> Unit = {},
+    onQueryChange: (String) -> Unit = {},
+    onReauth: (Download) -> Unit = {},
     handoffError: String? = null,
 ) {
     val visible = state.visibleDownloads
@@ -90,6 +133,21 @@ fun DownloadsScreen(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
 
+        if (state.downloads.isNotEmpty()) {
+            DownloadSearchConsole(
+                value = state.query,
+                onValueChange = onQueryChange,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 6.dp),
+            )
+            DownloadSortRow(
+                sort = state.sort,
+                onSelect = onSortChange,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
+
         handoffError?.let { error ->
             Text(
                 text = error,
@@ -100,7 +158,11 @@ fun DownloadsScreen(
         }
 
         if (visible.isEmpty()) {
-            EmptyDownloads(filter = state.filter, modifier = Modifier.fillMaxSize())
+            EmptyDownloads(
+                filter = state.filter,
+                hasQuery = state.query.isNotBlank(),
+                modifier = Modifier.fillMaxSize(),
+            )
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -113,9 +175,99 @@ fun DownloadsScreen(
                         progress = state.progress[download.id],
                         onOpen = onOpen,
                         onCancel = { onCancel(download) },
+                        onReauth = { onReauth(download) },
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DownloadSearchConsole(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+
+    GlassContainer(
+        modifier = modifier.fillMaxWidth(),
+        shape = GlassMainShape,
+        contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+        selected = focused,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Search,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { focused = it.isFocused },
+                decorationBox = { field ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (value.isEmpty()) {
+                            Text(
+                                text = "Search by name or artist",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        field()
+                    }
+                },
+            )
+            if (value.isNotEmpty()) {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Clear search",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadSortRow(
+    sort: DownloadSort,
+    onSelect: (DownloadSort) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        DownloadSort.entries.forEach { option ->
+            GlassChoice(
+                label = option.label,
+                selected = option == sort,
+                onClick = { onSelect(option) },
+            )
         }
     }
 }
@@ -159,6 +311,7 @@ private fun DownloadRowCard(
     progress: Float?,
     onOpen: (Download) -> Unit,
     onCancel: () -> Unit,
+    onReauth: () -> Unit,
 ) {
     val row = downloadRow(download, progress)
     val failed = row.state == DownloadState.FAILED
@@ -198,17 +351,56 @@ private fun DownloadRowCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = row.detail,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (failed) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = row.detail,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (failed) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                row.percent?.let { percent ->
+                    Text(
+                        text = "$percent%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            when (row.state) {
+                DownloadState.DOWNLOADING -> LinearProgressIndicator(
+                    progress = { row.progress ?: 0f },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .height(5.dp)
+                        .clip(CircleShape),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
+
+                DownloadState.INSPECTING,
+                DownloadState.POST_PROCESSING,
+                -> LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .height(5.dp)
+                        .clip(CircleShape),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
+
+                else -> Unit
+            }
             // The facts of the attempt: the quality it was produced with and the day it was
             // made. They are the same in every section of the queue.
             val facts = listOfNotNull(row.quality, row.date).joinToString(" · ")
@@ -220,6 +412,16 @@ private fun DownloadRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (reauthServiceFor(download) != null) {
+                val isFirstLogin = download.errorMessage == DownloadErrorCode.AUTH_REQUIRED.message ||
+                    download.errorMessage == DownloadErrorCode.LOGIN_REQUIRED.message
+                TextButton(
+                    onClick = onReauth,
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                ) {
+                    Text(if (isFirstLogin) "Iniciar sesión" else "Iniciar sesión de nuevo")
+                }
             }
         }
 
@@ -235,9 +437,20 @@ private fun DownloadRowCard(
     }
 }
 
+private fun reauthServiceFor(download: Download): CookieStoreId? {
+    if (download.state != DownloadState.FAILED) return null
+    val isSessionFailure = DownloadErrorCode.entries.any {
+        it.needsSession && it.message == download.errorMessage
+    }
+    if (!isSessionFailure) return null
+    val service = cookieStoreIdFor(download.sourceUrl) ?: return null
+    return service.takeIf(WebLoginProviders::isSupported)
+}
+
 @Composable
 private fun EmptyDownloads(
     filter: DownloadFilter,
+    hasQuery: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -247,20 +460,22 @@ private fun EmptyDownloads(
     ) {
         Artwork(url = null, size = 96.dp, corner = 28.dp)
         Text(
-            text = when (filter) {
-                DownloadFilter.ALL -> "Nothing downloaded yet"
-                DownloadFilter.AUDIO -> "No songs yet"
-                DownloadFilter.VIDEO -> "No videos yet"
+            text = when {
+                hasQuery -> "No matching downloads"
+                filter == DownloadFilter.ALL -> "Nothing downloaded yet"
+                filter == DownloadFilter.AUDIO -> "No songs yet"
+                else -> "No videos yet"
             },
             style = MaterialTheme.typography.titleMedium,
         )
         Text(
-            text = when (filter) {
-                DownloadFilter.ALL ->
+            text = when {
+                hasQuery -> "Try another file name, artist or clear the search."
+                filter == DownloadFilter.ALL ->
                     "Tracks you download will appear here, ready to hand off to your player."
-                DownloadFilter.AUDIO ->
+                filter == DownloadFilter.AUDIO ->
                     "The songs you download will appear here, ready to hand off to your player."
-                DownloadFilter.VIDEO ->
+                else ->
                     "The videos you download will appear here, ready to hand off to your player."
             },
             style = MaterialTheme.typography.bodyMedium,

@@ -20,6 +20,7 @@ import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.LyricsMode
 import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import com.musiclea.app.domain.engine.NamePattern
 import com.musiclea.app.domain.engine.ResolutionCap
@@ -45,6 +46,8 @@ data class DownloadSettingsActions(
     val onResolutionCapChange: (ResolutionCap) -> Unit = {},
     val onMaxConcurrentDownloadsChange: (MaxConcurrentDownloads) -> Unit = {},
     val onDownloadSubtitlesChange: (Boolean) -> Unit = {},
+    val onEmbedLyricsChange: (Boolean) -> Unit = {},
+    val onLyricsModeChange: (LyricsMode) -> Unit = {},
 )
 
 /**
@@ -63,10 +66,10 @@ fun VideoSettingsPanel(
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         ChoiceRow(
-            title = "Maximum resolution",
-            description = "The video qualities the app offers never go over this height. The " +
-                "qualities you can pick are the ones the source really has, so a link with no " +
-                "1080p stream is never promised one.",
+            title = "Resolución máxima",
+            description = "Las calidades de video que ofrece la app nunca superan esta altura. " +
+                "Las opciones disponibles son las que realmente ofrece la fuente, así que nunca " +
+                "se promete 1080p si el enlace no lo tiene.",
             choices = ResolutionCap.entries,
             selected = options.resolutionCap,
             label = { it.label() },
@@ -74,10 +77,10 @@ fun VideoSettingsPanel(
         )
 
         SwitchRow(
-            title = "Download subtitles when requested",
-            description = "The video section lists the subtitle languages a link has and embeds " +
-                "the one you pick in the video file. With this off, no subtitle is listed or " +
-                "downloaded.",
+            title = "Descargar subtítulos al solicitarlo",
+            description = "La sección de video muestra los idiomas de subtítulos del enlace e " +
+                "incrusta el que elijas en el archivo. Si está desactivado, no se buscan ni " +
+                "descargan subtítulos.",
             checked = options.downloadSubtitles,
             onCheckedChange = actions.onDownloadSubtitlesChange,
         )
@@ -99,7 +102,7 @@ fun AudioSettingsPanel(
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(
-            text = "Format",
+            text = "Formato",
             style = MaterialTheme.typography.titleSmall,
         )
         Text(
@@ -122,7 +125,7 @@ fun AudioSettingsPanel(
         }
 
         Text(
-            text = "Quality",
+            text = "Calidad",
             style = MaterialTheme.typography.titleSmall,
         )
         Text(
@@ -145,9 +148,9 @@ fun AudioSettingsPanel(
         }
 
         SwitchRow(
-            title = "Ask which stream to use",
-            description = "After the link is read, the app lists the audio streams the source " +
-                "offers and waits for your choice before it starts.",
+            title = "Preguntar qué flujo usar",
+            description = "Al leer el enlace, la app muestra los flujos de audio disponibles en " +
+                "la fuente y espera tu elección antes de descargar.",
             checked = options.askQualityOnPaste,
             onCheckedChange = actions.onAskQualityChange,
         )
@@ -169,16 +172,16 @@ fun DownloadSettingsPanel(
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SwitchRow(
-            title = "Embed the cover",
-            description = "The picture travels inside the file, so it is there even when the file " +
-                "is moved to another device.",
+            title = "Incrustar carátula",
+            description = "La imagen se guarda dentro del archivo para conservarla incluso si " +
+                "mueves el archivo a otro dispositivo.",
             checked = options.embedCover,
             onCheckedChange = actions.onEmbedCoverChange,
         )
 
         SwitchRow(
-            title = "Crop the cover",
-            description = "Cuts the picture to a square, centered, before it is embedded.",
+            title = "Recortar carátula",
+            description = "Recorta la imagen a un cuadrado centrado antes de incrustarla.",
             checked = options.cropCover,
             // Cropping is part of embedding: with the cover off there is nothing to crop.
             enabled = options.embedCover,
@@ -186,30 +189,46 @@ fun DownloadSettingsPanel(
         )
 
         SwitchRow(
-            title = "Remove the catalog tags",
-            description = "Drops the tags the source adds for its own catalog: genre, synopsis, " +
-                "purl and comment.",
+            title = "Incrustar letras al descargar",
+            description = "Busca la letra en LRCLIB y la guarda dentro del archivo para que " +
+                "reproductores como Poweramp la muestren sin usar otra app.",
+            checked = options.embedLyrics,
+            onCheckedChange = actions.onEmbedLyricsChange,
+        )
+
+        ChoiceRow(
+            title = "Formato de letra",
+            description = options.lyricsMode.explanation(),
+            choices = LyricsMode.entries,
+            selected = options.lyricsMode,
+            label = { it.label() },
+            onSelect = actions.onLyricsModeChange,
+        )
+
+        SwitchRow(
+            title = "Eliminar etiquetas de catálogo",
+            description = "Quita las etiquetas extra que añade la fuente: género, sinopsis, " +
+                "purl y comentarios.",
             checked = options.cleanJunkTags,
             onCheckedChange = actions.onCleanJunkTagsChange,
         )
 
         SwitchRow(
-            title = "Clean the title tag",
-            description = "Removes the decoration around the title, like (Official Video) or " +
-                "- Topic.",
+            title = "Limpiar etiqueta de título",
+            description = "Quita textos decorativos del título, como (Official Video) o - Topic.",
             checked = options.cleanTitle,
             onCheckedChange = actions.onCleanTitleChange,
         )
 
         SwitchRow(
-            title = "Clean the file name",
-            description = "Applies the same cleanup to the name of the published file.",
+            title = "Limpiar nombre del archivo",
+            description = "Aplica la misma limpieza al nombre del archivo guardado.",
             checked = options.cleanFileName,
             onCheckedChange = actions.onCleanFileNameChange,
         )
 
         ChoiceRow(
-            title = "When the song is already in the collection",
+            title = "Si la canción ya está en la colección",
             description = options.duplicatePolicy.explanation(),
             choices = DuplicatePolicy.entries,
             selected = options.duplicatePolicy,
@@ -218,7 +237,7 @@ fun DownloadSettingsPanel(
         )
 
         ChoiceRow(
-            title = "Where the file goes",
+            title = "Dónde se guarda el archivo",
             description = options.folderLayout.explanation(),
             choices = FolderLayout.entries,
             selected = options.folderLayout,
@@ -227,7 +246,7 @@ fun DownloadSettingsPanel(
         )
 
         ChoiceRow(
-            title = "How the file is named",
+            title = "Cómo se nombra el archivo",
             description = options.namePattern.explanation(),
             choices = NamePattern.entries,
             selected = options.namePattern,
@@ -236,10 +255,9 @@ fun DownloadSettingsPanel(
         )
 
         ChoiceRow(
-            title = "Maximum simultaneous downloads",
-            description = "How many downloads may run at the same time. The rest wait their turn, " +
-                "still queued, so the phone is not asked to do everything at once. A playlist " +
-                "already runs one entry at a time.",
+            title = "Descargas simultáneas máximas",
+            description = "Cuántas descargas pueden ejecutarse a la vez. El resto espera en " +
+                "cola para no saturar el teléfono. Las playlists ya descargan un elemento a la vez.",
             choices = MaxConcurrentDownloads.entries,
             selected = options.maxConcurrentDownloads,
             label = { it.label() },
@@ -334,25 +352,25 @@ fun AudioQuality.label(): String = when (this) {
 
 /** The duplicate policy as a short label: what the app does, in one word. */
 fun DuplicatePolicy.label(): String = when (this) {
-    DuplicatePolicy.ASK -> "Ask"
-    DuplicatePolicy.SKIP -> "Skip"
-    DuplicatePolicy.REPLACE -> "Replace"
-    DuplicatePolicy.KEEP_BOTH -> "Both"
+    DuplicatePolicy.ASK -> "Preguntar"
+    DuplicatePolicy.SKIP -> "Omitir"
+    DuplicatePolicy.REPLACE -> "Reemplazar"
+    DuplicatePolicy.KEEP_BOTH -> "Ambos"
 }
 
 /** The folder layout as a short label: the level that is added to the collection. */
 fun FolderLayout.label(): String = when (this) {
-    FolderLayout.FLAT -> "Flat"
-    FolderLayout.ARTIST -> "Artist"
-    FolderLayout.ARTIST_ALBUM -> "Album"
+    FolderLayout.FLAT -> "Plana"
+    FolderLayout.ARTIST -> "Artista"
+    FolderLayout.ARTIST_ALBUM -> "Álbum"
     FolderLayout.PLAYLIST -> "Playlist"
 }
 
 /** The name pattern as a short label: the shape of the name, without the extension. */
 fun NamePattern.label(): String = when (this) {
-    NamePattern.TITLE_ARTIST -> "Title - Artist"
-    NamePattern.INDEX_TITLE -> "01 - Title"
-    NamePattern.TITLE -> "Title"
+    NamePattern.TITLE_ARTIST -> "Título - Artista"
+    NamePattern.INDEX_TITLE -> "01 - Título"
+    NamePattern.TITLE -> "Título"
 }
 
 /** The resolution ceiling as a short label: the height, in the words people use. */
@@ -371,67 +389,81 @@ fun MaxConcurrentDownloads.label(): String = limit.toString()
  */
 private fun AudioFormat.explanation(): String = when (this) {
     AudioFormat.OPUS ->
-        "Repackaged, not re-encoded: the source audio in the smallest container."
+        "Reempaquetado, sin recodificar: el audio original en el contenedor más ligero."
 
     AudioFormat.M4A ->
-        "AAC in an MP4 container. Copied when the source sends AAC, converted only when it does not. Plays on almost anything."
+        "AAC en contenedor MP4. Se copia directo cuando la fuente envía AAC y solo se convierte si no. Compatible con casi cualquier reproductor."
 }
 
 private fun DownloadOptions.qualityExplanation(): String = when (quality) {
     AudioQuality.AUTO ->
-        "Keeps whatever the source sends, usually its highest audio, which is about 142 kbps."
+        "Conserva lo que envía la fuente, normalmente su mayor calidad de audio (alrededor de 142 kbps)."
 
     AudioQuality.Q96 ->
-        "Re-encodes the source down to about 96 kbps. The smallest file, and audibly poorer than the original."
+        "Recodifica la fuente a unos 96 kbps. Archivo más pequeño, con menor fidelidad que el original."
 
     AudioQuality.Q128 ->
-        "Re-encodes the source down to about 128 kbps. Smaller than the original, with a small loss."
+        "Recodifica la fuente a unos 128 kbps. Más ligero que el original, con una ligera pérdida."
 
     AudioQuality.Q160 ->
-        "Keeps the source as it is: YouTube's ceiling is already below 160 kbps, so there is nothing to gain by encoding up."
+        "Conserva la fuente tal cual: el tope de YouTube está por debajo de 160 kbps, así que no se gana nada subiendo el bitrate."
 
     AudioQuality.Q192 ->
-        "The maximum. On YouTube the source never reaches it, so the file is kept as the source sent it."
+        "El máximo. En YouTube la fuente no llega a este valor, así que se guarda tal como la envía la fuente."
 }
 
 /** What the app does when the song is already in the collection. */
 private fun DuplicatePolicy.explanation(): String = when (this) {
     DuplicatePolicy.ASK ->
-        "Asks before downloading a song that is already there, and then offers to replace it or to keep both."
+        "Pregunta antes de volver a descargar una canción existente y te deja reemplazarla o conservar ambas."
 
     DuplicatePolicy.SKIP ->
-        "Keeps the file that is already there and does not download the song again."
+        "Conserva el archivo existente y no vuelve a descargar la canción."
 
     DuplicatePolicy.REPLACE ->
-        "Downloads the song again and replaces the file that is already there."
+        "Descarga la canción de nuevo y reemplaza el archivo existente."
 
     DuplicatePolicy.KEEP_BOTH ->
-        "Downloads the song again and keeps both files."
+        "Descarga la canción de nuevo y conserva ambos archivos."
 }
 
 /** Where the published file lands under the collection. */
 private fun FolderLayout.explanation(): String = when (this) {
     FolderLayout.FLAT ->
-        "Every file goes straight to Music/MusicLea/."
+        "Todos los archivos van directo a Music/MusicLea/."
 
     FolderLayout.ARTIST ->
-        "Every file goes to Music/MusicLea/<artist>/."
+        "Cada archivo va a Music/MusicLea/<artista>/."
 
     FolderLayout.ARTIST_ALBUM ->
-        "Every file goes to Music/MusicLea/<artist>/<album>/."
+        "Cada archivo va a Music/MusicLea/<artista>/<álbum>/."
 
     FolderLayout.PLAYLIST ->
-        "Every file goes to Music/MusicLea/<playlist>/."
+        "Cada archivo va a Music/MusicLea/<playlist>/."
 }
 
 /** How the published file is named. */
 private fun NamePattern.explanation(): String = when (this) {
     NamePattern.TITLE_ARTIST ->
-        "Title - Artist.ext, the name most players read best."
+        "Título - Artista.ext, el formato que mejor leen la mayoría de reproductores."
 
     NamePattern.INDEX_TITLE ->
-        "01 - Title.ext, with the track number when the source has one."
+        "01 - Título.ext, con el número de pista cuando la fuente lo incluye."
 
     NamePattern.TITLE ->
-        "Title.ext, with nothing else in the name."
+        "Título.ext, sin información adicional en el nombre."
+}
+
+private fun LyricsMode.label(): String = when (this) {
+    LyricsMode.SYNCED -> "Sincronizada (LRC)"
+    LyricsMode.PLAIN -> "Texto plano"
+}
+
+private fun LyricsMode.explanation(): String = when (this) {
+    LyricsMode.SYNCED ->
+        "Incluye marcas de tiempo para seguir la canción; si no hay versión sincronizada, " +
+            "usa texto plano."
+
+    LyricsMode.PLAIN ->
+        "Guarda solo el texto de la letra sin marcas de tiempo."
 }

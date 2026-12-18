@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +17,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,9 +33,12 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,6 +71,8 @@ import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.AudioStream
 import com.musiclea.app.domain.engine.CookieStoreId
+import com.musiclea.app.domain.session.WebLoginProviders
+import com.musiclea.app.ui.session.WebLoginDialog
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.ResolutionCap
 import com.musiclea.app.domain.engine.ResolvedLink
@@ -107,6 +116,7 @@ fun HomeRoute(
     // named. The target is remembered because the picker answers later, and by then the link may
     // have changed: a jar picked for Instagram never lands in another service's jar.
     var importTarget by rememberSaveable { mutableStateOf<CookieStoreId?>(null) }
+    var webLoginTarget by rememberSaveable { mutableStateOf<CookieStoreId?>(null) }
     val cookiePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -133,6 +143,7 @@ fun HomeRoute(
             onUrlChange = viewModel::onUrlChange,
             onPaste = { readClipboardText(context)?.let(viewModel::onUrlChange) },
             onDownload = viewModel::onDownload,
+            onDownloadAudio = viewModel::onDownloadAudio,
             onCancel = viewModel::onCancel,
             onFormatChange = viewModel::onFormatChange,
             onQualityChange = viewModel::onQualityChange,
@@ -141,11 +152,19 @@ fun HomeRoute(
             onVideoQualityChange = viewModel::onVideoQualityChange,
             onListSubtitles = viewModel::onListSubtitles,
             onSubtitleChange = viewModel::onSubtitleChange,
+            onOpenPlaylistPicker = viewModel::onOpenPlaylistPicker,
             onOpenSettings = onOpenSettings,
             onImportCookies = {
                 state.sessionService?.let { service ->
                     importTarget = service
                     cookiePicker.launch(arrayOf("*/*"))
+                }
+            },
+            onWebLogin = {
+                state.sessionService?.let { service ->
+                    if (WebLoginProviders.isSupported(service)) {
+                        webLoginTarget = service
+                    }
                 }
             },
             modifier = modifier,
@@ -164,6 +183,22 @@ fun HomeRoute(
             )
         }
 
+        webLoginTarget?.let { target ->
+            val config = WebLoginProviders.configFor(target)
+            if (config != null) {
+                WebLoginDialog(
+                    config = config,
+                    onCookiesCaptured = { netscapeJar ->
+                        if (viewModel.uiState.value.sessionService == target) {
+                            viewModel.onImportCookies(netscapeJar)
+                        }
+                        webLoginTarget = null
+                    },
+                    onDismiss = { webLoginTarget = null },
+                )
+            }
+        }
+
         state.duplicate?.let { decision ->
             DuplicateDialog(
                 decision = decision,
@@ -173,7 +208,145 @@ fun HomeRoute(
                 onDismiss = viewModel::onDuplicateDismissed,
             )
         }
+
+        state.playlistPicker?.let { playlist ->
+            PlaylistSelectionDialog(
+                playlist = playlist,
+                selectedIds = state.selectedPlaylistEntryIds,
+                onToggleEntry = viewModel::onTogglePlaylistEntry,
+                onSelectAll = viewModel::onSelectAllPlaylistEntries,
+                onClearAll = viewModel::onClearPlaylistSelection,
+                onDownloadSelected = viewModel::onDownloadSelectedPlaylistEntries,
+                onDownloadAll = viewModel::onDownloadAllPlaylistEntries,
+                onDismiss = viewModel::onDismissPlaylistPicker,
+            )
+        }
     }
+}
+
+@Composable
+internal fun PlaylistSelectionDialog(
+    playlist: ResolvedPlaylist,
+    selectedIds: Set<String>,
+    onToggleEntry: (String) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearAll: () -> Unit,
+    onDownloadSelected: () -> Unit,
+    onDownloadAll: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val total = playlist.entries.size
+    val selectedCount = playlist.entries.count { it.sourceId in selectedIds }
+    val allSelected = selectedCount == total
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = playlist.title ?: "Playlist",
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "$selectedCount de $total seleccionadas",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TextButton(onClick = onSelectAll) {
+                        Text("Todas")
+                    }
+                    TextButton(onClick = onClearAll) {
+                        Text("Ninguna")
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(
+                        items = playlist.entries,
+                        key = { entry -> "${entry.index}-${entry.sourceId}" },
+                    ) { entry ->
+                        val checked = entry.sourceId in selectedIds
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onToggleEntry(entry.sourceId) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { onToggleEntry(entry.sourceId) },
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${entry.index}. ${entry.title}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val meta = listOfNotNull(
+                                    entry.artist?.takeIf { it.isNotBlank() },
+                                    entry.durationMs?.takeIf { it > 0 }?.let(::formatDuration),
+                                ).joinToString(" · ")
+                                if (meta.isNotEmpty()) {
+                                    Text(
+                                        text = meta,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (allSelected) {
+                TextButton(
+                    onClick = onDownloadAll,
+                    enabled = total > 0,
+                ) {
+                    Text("Descargar todas ($total)")
+                }
+            } else {
+                TextButton(
+                    onClick = onDownloadSelected,
+                    enabled = selectedCount > 0,
+                ) {
+                    Text("Descargar ($selectedCount)")
+                }
+            }
+        },
+        dismissButton = {
+            Row {
+                if (!allSelected) {
+                    TextButton(onClick = onDownloadAll) {
+                        Text("Todas ($total)")
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancelar")
+                }
+            }
+        },
+    )
 }
 
 /**
@@ -220,10 +393,12 @@ internal fun SharedLinkDialog(
  * useless for another one. A link on a service the app does not know offers nothing: the app
  * never lends another platform's jar to a link it does not own.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SessionNotice(
     state: HomeUiState,
     onImportCookies: () -> Unit,
+    onWebLogin: () -> Unit,
 ) {
     val notice = state.sessionNotice ?: return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -233,8 +408,21 @@ private fun SessionNotice(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         state.sessionService?.let { service ->
-            TextButton(onClick = onImportCookies) {
-                Text("Import cookies for ${service.displayName}")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (WebLoginProviders.isSupported(service)) {
+                    TextButton(onClick = onWebLogin) {
+                        Text(
+                            if (state.sessionNeedsReauth) {
+                                "Iniciar sesión de nuevo en ${service.displayName}"
+                            } else {
+                                "Iniciar sesión en ${service.displayName}"
+                            },
+                        )
+                    }
+                }
+                TextButton(onClick = onImportCookies) {
+                    Text("Import cookies for ${service.displayName}")
+                }
             }
         }
     }
@@ -319,9 +507,12 @@ fun HomeScreen(
     onModeChange: (HomeMode) -> Unit,
     onVideoQualityChange: (VideoQuality) -> Unit,
     onOpenSettings: () -> Unit,
+    onDownloadAudio: () -> Unit = {},
     onImportCookies: () -> Unit = {},
+    onWebLogin: () -> Unit = {},
     onListSubtitles: () -> Unit = {},
     onSubtitleChange: (String?) -> Unit = {},
+    onOpenPlaylistPicker: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val mode = state.mode
@@ -373,6 +564,8 @@ fun HomeScreen(
                 onQualityChange = onQualityChange,
                 onStreamChange = onStreamChange,
                 onImportCookies = onImportCookies,
+                onWebLogin = onWebLogin,
+                onOpenPlaylistPicker = onOpenPlaylistPicker,
             )
 
             HomeMode.VIDEO -> VideoCommandCenter(
@@ -380,10 +573,13 @@ fun HomeScreen(
                 onUrlChange = onUrlChange,
                 onPaste = onPaste,
                 onDownload = onDownload,
+                onDownloadAudio = onDownloadAudio,
                 onVideoQualityChange = onVideoQualityChange,
                 onImportCookies = onImportCookies,
+                onWebLogin = onWebLogin,
                 onListSubtitles = onListSubtitles,
                 onSubtitleChange = onSubtitleChange,
+                onOpenPlaylistPicker = onOpenPlaylistPicker,
             )
         }
 
@@ -470,6 +666,8 @@ private fun AudioCommandCenter(
     onQualityChange: (AudioQuality) -> Unit,
     onStreamChange: (String?) -> Unit,
     onImportCookies: () -> Unit,
+    onOpenPlaylistPicker: () -> Unit,
+    onWebLogin: () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         UrlConsole(
@@ -492,6 +690,7 @@ private fun AudioCommandCenter(
         SessionNotice(
             state = state,
             onImportCookies = onImportCookies,
+            onWebLogin = onWebLogin,
         )
 
         // The first read of a process starts the engine, so the card can take half a minute. The
@@ -520,7 +719,10 @@ private fun AudioCommandCenter(
 
                 // A playlist holds one format list per song, so there is no single stream to pin
                 // here; the quality profile still applies to every entry.
-                is ResolvedLink.Playlist -> PlaylistPreviewCard(playlist = preview.playlist)
+                is ResolvedLink.Playlist -> PlaylistPreviewCard(
+                    playlist = preview.playlist,
+                    onSelectTracks = onOpenPlaylistPicker,
+                )
             }
         }
 
@@ -576,10 +778,13 @@ private fun VideoCommandCenter(
     onUrlChange: (String) -> Unit,
     onPaste: () -> Unit,
     onDownload: () -> Unit,
+    onDownloadAudio: () -> Unit,
     onVideoQualityChange: (VideoQuality) -> Unit,
     onImportCookies: () -> Unit,
     onListSubtitles: () -> Unit,
     onSubtitleChange: (String?) -> Unit,
+    onOpenPlaylistPicker: () -> Unit,
+    onWebLogin: () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         UrlConsole(
@@ -602,6 +807,7 @@ private fun VideoCommandCenter(
         SessionNotice(
             state = state,
             onImportCookies = onImportCookies,
+            onWebLogin = onWebLogin,
         )
 
         if (state.previewReading && state.preview == null) {
@@ -636,7 +842,10 @@ private fun VideoCommandCenter(
 
                 // A list holds no format list of its own, so there is no quality to pin: every
                 // entry takes the best one the source sends under the ceiling.
-                is ResolvedLink.Playlist -> PlaylistPreviewCard(playlist = preview.playlist)
+                is ResolvedLink.Playlist -> PlaylistPreviewCard(
+                    playlist = preview.playlist,
+                    onSelectTracks = onOpenPlaylistPicker,
+                )
             }
         }
 
@@ -654,6 +863,21 @@ private fun VideoCommandCenter(
         ) {
             Text(
                 text = "START DOWNLOAD",
+                style = MaterialTheme.typography.labelLarge,
+                letterSpacing = 1.sp,
+            )
+        }
+
+        OutlinedButton(
+            onClick = onDownloadAudio,
+            enabled = state.url.isNotBlank(),
+            shape = GlassMainShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+        ) {
+            Text(
+                text = "DOWNLOAD AUDIO INSTEAD",
                 style = MaterialTheme.typography.labelLarge,
                 letterSpacing = 1.sp,
             )
@@ -1107,28 +1331,44 @@ private fun TrackPreviewCard(source: ResolvedSource) {
  * itself, and no single artist for the same reason.
  */
 @Composable
-private fun PlaylistPreviewCard(playlist: ResolvedPlaylist) {
+private fun PlaylistPreviewCard(
+    playlist: ResolvedPlaylist,
+    onSelectTracks: () -> Unit,
+) {
     GlassContainer(
         modifier = Modifier.fillMaxWidth(),
         shape = GlassMainShape,
         contentPadding = PaddingValues(12.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = playlist.title ?: "Playlist",
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = if (playlist.entries.size == 1) {
-                    "1 song"
-                } else {
-                    "${playlist.entries.size} songs"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = playlist.title ?: "Playlist",
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (playlist.entries.size == 1) {
+                        "1 song"
+                    } else {
+                        "${playlist.entries.size} songs"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (playlist.entries.isNotEmpty()) {
+                TextButton(onClick = onSelectTracks) {
+                    Text("Seleccionar")
+                }
+            }
         }
     }
 }
@@ -1199,6 +1439,32 @@ private fun DownloadStatusCard(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
+                }
+                when (row.state) {
+                    DownloadState.DOWNLOADING -> LinearProgressIndicator(
+                        progress = { row.progress ?: 0f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .height(6.dp)
+                            .clip(CircleShape),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    )
+
+                    DownloadState.INSPECTING,
+                    DownloadState.POST_PROCESSING,
+                    -> LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .height(6.dp)
+                            .clip(CircleShape),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    )
+
+                    else -> Unit
                 }
                 // The facts of the attempt: the quality it was produced with and the day it was
                 // made. They are the same in every section of the queue.

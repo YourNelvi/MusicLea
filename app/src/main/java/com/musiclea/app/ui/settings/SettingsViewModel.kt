@@ -13,6 +13,7 @@ import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.EngineUpdate
 import com.musiclea.app.domain.engine.FolderLayout
+import com.musiclea.app.domain.engine.LyricsMode
 import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import com.musiclea.app.domain.engine.NamePattern
 import com.musiclea.app.domain.engine.ResolutionCap
@@ -24,6 +25,7 @@ import com.musiclea.app.domain.session.AuthMethod
 import com.musiclea.app.domain.session.AuthStatus
 import com.musiclea.app.domain.session.OAuthProviders
 import com.musiclea.app.domain.session.SessionState
+import com.musiclea.app.domain.session.WebLoginProviders
 import com.musiclea.app.domain.session.sessionStateFor
 import com.musiclea.app.domain.session.sessionStatusFromFailure
 import com.musiclea.app.domain.settings.DownloadSettings
@@ -54,6 +56,8 @@ data class AccountUiState(
     val hasJar: Boolean,
     /** Whether the platform really offers an official account connection. */
     val oauthSupported: Boolean,
+    /** Whether the app can open an in-app WebView login for this platform. */
+    val webLoginSupported: Boolean = false,
 )
 
 data class SettingsUiState(
@@ -180,6 +184,16 @@ class SettingsViewModel(
         settings.setDownloadSubtitles(enabled)
     }
 
+    /** Whether downloaded songs automatically fetch and embed lyrics. */
+    fun onEmbedLyricsChange(enabled: Boolean) {
+        settings.setEmbedLyrics(enabled)
+    }
+
+    /** Preferred lyrics format when fetching or embedding lyrics. */
+    fun onLyricsModeChange(mode: LyricsMode) {
+        settings.setLyricsMode(mode)
+    }
+
     /**
      * Stores the cookie jar the user picked for [id].
      *
@@ -189,12 +203,12 @@ class SettingsViewModel(
      */
     fun onImportCookies(id: CookieStoreId, text: String?) {
         sessionMessage.value = if (text == null) {
-            "The file could not be read"
+            "No se pudo leer el archivo"
         } else {
             when (val result = cookies.import(id, text)) {
-                is CookieImport.Imported -> "${result.count} cookies imported"
-                CookieImport.NotNetscape -> "That file is not a Netscape cookies.txt"
-                CookieImport.Empty -> "The file held no cookies"
+                is CookieImport.Imported -> "${result.count} cookies importadas"
+                CookieImport.NotNetscape -> "Ese archivo no es un cookies.txt en formato Netscape"
+                CookieImport.Empty -> "El archivo no contenía cookies"
                 is CookieImport.Failed -> result.reason
             }
         }
@@ -211,9 +225,9 @@ class SettingsViewModel(
         val status = cookies.status(id)
         refreshCookieStatus(id)
         sessionMessage.value = when {
-            !status.exists -> "There are no cookies to validate"
-            status.formatValid == true -> "The cookies file is valid"
-            else -> "The cookies file cannot be read"
+            !status.exists -> "No hay cookies para validar"
+            status.formatValid == true -> "El archivo de cookies es válido"
+            else -> "No se puede leer el archivo de cookies"
         }
     }
 
@@ -221,7 +235,7 @@ class SettingsViewModel(
     fun onClearCookies(id: CookieStoreId) {
         val removed = cookies.clear(id)
         refreshCookieStatus(id)
-        sessionMessage.value = if (removed) "Cookies removed" else "The cookies could not be removed"
+        sessionMessage.value = if (removed) "Cookies eliminadas" else "No se pudieron eliminar las cookies"
     }
 
     /**
@@ -240,10 +254,10 @@ class SettingsViewModel(
             message.value = when (val result = engine.update()) {
                 EngineUpdate.Updated -> {
                     version.value = engine.version()
-                    "The download engine was updated"
+                    "El motor de descargas se actualizó"
                 }
 
-                EngineUpdate.AlreadyCurrent -> "The download engine is already up to date"
+                EngineUpdate.AlreadyCurrent -> "El motor de descargas ya está actualizado"
                 is EngineUpdate.Failed -> result.reason
             }
             updating.value = false
@@ -276,6 +290,7 @@ private fun accountsFrom(
         cookieCount = status.cookieCount,
         hasJar = status.exists,
         oauthSupported = OAuthProviders.enabled.contains(id),
+        webLoginSupported = WebLoginProviders.isSupported(id),
     )
 }
 
@@ -300,12 +315,12 @@ private fun refusedStatus(
 
 /** The sentence the screen shows for a session state. */
 private fun statusLabel(state: SessionState): String = when (state.status) {
-    AuthStatus.NOT_CONFIGURED -> "No session configured"
+    AuthStatus.NOT_CONFIGURED -> "Sin sesión configurada"
     AuthStatus.CONNECTED ->
-        if (state.method == AuthMethod.OAUTH) "Account connected" else "Cookies imported"
-    AuthStatus.EXPIRED -> "Session may have expired"
-    AuthStatus.INVALID -> "Session not valid"
-    AuthStatus.UNSUPPORTED -> "Authentication not supported"
+        if (state.method == AuthMethod.OAUTH) "Cuenta conectada" else "Cookies importadas"
+    AuthStatus.EXPIRED -> "La sesión puede haber expirado"
+    AuthStatus.INVALID -> "Sesión no válida"
+    AuthStatus.UNSUPPORTED -> "Autenticación no compatible"
 }
 
 /** The platforms before anything was read, so the screen has a row for each one right away. */

@@ -8,6 +8,8 @@ import com.musiclea.app.data.engine.YtDlpDownloadEngine
 import com.musiclea.app.data.library.LibraryScanner
 import com.musiclea.app.data.library.MediaStoreLibraryScanner
 import com.musiclea.app.data.library.OfflineLibraryRepository
+import com.musiclea.app.data.lyrics.FfmpegLyricsEmbedder
+import com.musiclea.app.data.lyrics.LrcLibClient
 import com.musiclea.app.data.local.MIGRATION_1_2
 import com.musiclea.app.data.local.MIGRATION_2_3
 import com.musiclea.app.data.local.MIGRATION_3_4
@@ -25,6 +27,8 @@ import com.musiclea.app.data.update.UpdateChecker
 import com.musiclea.app.data.update.UpdatePreferences
 import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.DownloadEngine
+import com.musiclea.app.domain.lyrics.LyricsEmbedder
+import com.musiclea.app.domain.lyrics.LyricsProvider
 import com.musiclea.app.domain.media.CoverInspector
 import com.musiclea.app.domain.publish.MediaPublisher
 import com.musiclea.app.domain.repository.DownloadRepository
@@ -40,6 +44,7 @@ import com.musiclea.app.ui.library.LibraryViewModel
 import com.musiclea.app.ui.settings.SettingsViewModel
 import com.musiclea.app.ui.update.UpdateViewModel
 import org.koin.android.ext.koin.androidContext
+import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 import java.io.File
@@ -94,8 +99,12 @@ val appModule = module {
 
     single<CoverInspector> { MediaMetadataCoverInspector() }
 
+    single<LyricsProvider> { LrcLibClient() }
+
+    single<LyricsEmbedder> { FfmpegLyricsEmbedder(androidContext()) }
+
     single<DownloadRepository> {
-        OfflineDownloadRepository(get(), get(), get(), get(), get(), get(), get())
+        OfflineDownloadRepository(get(), get(), get(), get(), get(), get(), get(), get(), get())
     }
 
     single { UpdatePreferences(androidContext()) }
@@ -107,9 +116,9 @@ val appModule = module {
     single<ApkInstaller> { SystemApkInstaller(androidContext()) }
 
     viewModelOf(::AppViewModel)
-    viewModelOf(::LibraryViewModel)
+    viewModel { LibraryViewModel(get(), get(), get(), get()) }
     viewModelOf(::HomeViewModel)
-    viewModelOf(::DownloadsViewModel)
+    viewModel { DownloadsViewModel(get(), get()) }
     viewModelOf(::SettingsViewModel)
     viewModelOf(::UpdateViewModel)
 }

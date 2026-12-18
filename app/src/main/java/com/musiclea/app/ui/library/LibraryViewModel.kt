@@ -2,13 +2,20 @@ package com.musiclea.app.ui.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.musiclea.app.data.engine.cleanArtist
+import com.musiclea.app.data.engine.cleanTitle
+import com.musiclea.app.domain.engine.LyricsMode
+import com.musiclea.app.domain.lyrics.LyricsEmbedder
+import com.musiclea.app.domain.lyrics.LyricsProvider
 import com.musiclea.app.domain.model.Track
 import com.musiclea.app.domain.model.Video
 import com.musiclea.app.domain.repository.LibraryRepository
+import com.musiclea.app.domain.settings.DownloadSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -76,9 +83,26 @@ data class LibraryUiState(
         get() = videos.isNotEmpty() && query.isNotBlank() && visibleVideos.isEmpty()
 }
 
+data class LibraryLyricsState(
+    val title: String,
+    val artist: String?,
+    val uri: String,
+    val loading: Boolean = true,
+    val lyrics: String? = null,
+    val error: String? = null,
+    val embedding: Boolean = false,
+    val embedMessage: String? = null,
+)
+
 class LibraryViewModel(
     private val repository: LibraryRepository,
+    private val lyricsProvider: LyricsProvider? = null,
+    private val lyricsEmbedder: LyricsEmbedder? = null,
+    private val settings: DownloadSettings? = null,
 ) : ViewModel() {
+
+    private val _lyricsDialog = MutableStateFlow<LibraryLyricsState?>(null)
+    val lyricsDialog: StateFlow<LibraryLyricsState?> = _lyricsDialog.asStateFlow()
 
     private data class Controls(
         val audioPermission: LibraryPermissionState = LibraryPermissionState.Unknown,
@@ -218,5 +242,55 @@ class LibraryViewModel(
                 )
             }
         }
+    }
+
+    fun onLookupLyrics(title: String, subtitle: String, durationMs: Long, uri: String) {
+        val rawArtist = subtitle.substringBefore(" · ").trim().takeIf { it.isNotEmpty() }
+        val queryTitle = cleanTitle(title).ifBlank { title }
+        val queryArtist = rawArtist?.let { cleanArtist(it).ifBlank { it } }
+        _lyricsDialog.value = LibraryLyricsState(
+            title = queryTitle,
+            artist = queryArtist,
+            uri = uri,
+            loading = true,
+        )
+        viewModelScope.launch {
+            val mode = settings?.current()?.lyricsMode ?: LyricsMode.SYNCED
+            val result = lyricsProvider?.fetchLyrics(queryTitle, queryArtist, durationMs)
+            val lyricsText = result?.pick(mode)
+            _lyricsDialog.update { current ->
+                if (current?.uri != uri) return@update current
+                current.copy(
+                    loading = false,
+                    lyrics = lyricsText,
+                    error = if (lyricsText == null) "No se encontraron letras en LRCLIB." else null,
+                )
+            }
+        }
+    }
+
+    fun onEmbedLyrics() {
+        val current = _lyricsDialog.value ?: return
+        val lyrics = current.lyrics?.takeIf { it.isNotBlank() } ?: return
+        if (current.embedding) return
+        _lyricsDialog.value = current.copy(embedding = true, embedMessage = null)
+        viewModelScope.launch {
+            val ok = lyricsEmbedder?.embedInContentUri(current.uri, "m4a", lyrics) == true
+            _lyricsDialog.update { latest ->
+                if (latest?.uri != current.uri) return@update latest
+                latest.copy(
+                    embedding = false,
+                    embedMessage = if (ok) {
+                        "Letra incrustada en el archivo."
+                    } else {
+                        "No se pudo incrustar la letra en este archivo."
+                    },
+                )
+            }
+        }
+    }
+
+    fun onDismissLyrics() {
+        _lyricsDialog.value = null
     }
 }

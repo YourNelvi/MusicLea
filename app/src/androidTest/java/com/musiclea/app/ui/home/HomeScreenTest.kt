@@ -20,7 +20,9 @@ import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.AudioStream
 import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.PlaylistEntry
 import com.musiclea.app.domain.engine.ResolvedLink
+import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
@@ -29,6 +31,7 @@ import com.musiclea.app.ui.components.label
 import com.musiclea.app.ui.theme.MusicLeaTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
@@ -253,6 +256,63 @@ class HomeScreenTest {
         compose.onNodeWithText("720p").performScrollTo().performClick()
 
         assertEquals("136", chosen?.formatId)
+    }
+
+    @Test
+    fun videoOffersDownloadingAudioInstead() {
+        var downloadedAudio = false
+        showSwitchable(
+            HomeUiState(url = "https://www.youtube.com/watch?v=jNQXAC9IVRw"),
+            onDownloadAudio = { downloadedAudio = true },
+        )
+        compose.onNodeWithText("VIDEO").performClick()
+
+        compose.onNodeWithText("DOWNLOAD AUDIO INSTEAD").performScrollTo().performClick()
+
+        assertTrue(downloadedAudio)
+    }
+
+    @Test
+    fun playlistDialogLetsTheUserDownloadSelectedOrAllTracks() {
+        var downloadedSelected = false
+        var downloadedAll = false
+        val selected = mutableStateOf(setOf("a", "b"))
+        val playlist = ResolvedPlaylist(
+            title = "Road Trip",
+            entries = listOf(
+                PlaylistEntry(1, "a", "https://youtu.be/a", "First Song", "Artist", 120_000L),
+                PlaylistEntry(2, "b", "https://youtu.be/b", "Second Song", "Artist", 150_000L),
+            ),
+        )
+        compose.setContent {
+            MusicLeaTheme(darkTheme = true) {
+                PlaylistSelectionDialog(
+                    playlist = playlist,
+                    selectedIds = selected.value,
+                    onToggleEntry = { id ->
+                        selected.value = if (id in selected.value) selected.value - id else selected.value + id
+                    },
+                    onSelectAll = { selected.value = setOf("a", "b") },
+                    onClearAll = { selected.value = emptySet() },
+                    onDownloadSelected = { downloadedSelected = true },
+                    onDownloadAll = { downloadedAll = true },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Road Trip").assertIsDisplayed()
+        compose.onNodeWithText("2 de 2 seleccionadas").assertIsDisplayed()
+        compose.onNodeWithText("Descargar todas (2)").assertIsDisplayed()
+
+        compose.onNodeWithText("2. Second Song").performClick()
+
+        compose.onNodeWithText("1 de 2 seleccionadas").assertIsDisplayed()
+        compose.onNodeWithText("Descargar (1)").performClick()
+        assertTrue(downloadedSelected)
+
+        compose.onNodeWithText("Todas (2)").performClick()
+        assertTrue(downloadedAll)
     }
 
     @Test
@@ -506,6 +566,7 @@ class HomeScreenTest {
     private fun showSwitchable(
         state: HomeUiState,
         onVideoQualityChange: (VideoQuality) -> Unit = {},
+        onDownloadAudio: () -> Unit = {},
         onListSubtitles: () -> Unit = {},
         onSubtitleChange: (String?) -> Unit = {},
     ) {
@@ -517,6 +578,7 @@ class HomeScreenTest {
                     onUrlChange = {},
                     onPaste = {},
                     onDownload = {},
+                    onDownloadAudio = onDownloadAudio,
                     onCancel = {},
                     onFormatChange = {},
                     onQualityChange = {},

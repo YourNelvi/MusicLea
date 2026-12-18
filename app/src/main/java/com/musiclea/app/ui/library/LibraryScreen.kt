@@ -26,8 +26,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
@@ -84,6 +86,7 @@ fun LibraryRoute(
     viewModel: LibraryViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lyricsState by viewModel.lyricsDialog.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val audioPermission = remember { MediaPermissions.audioReadPermission(Build.VERSION.SDK_INT) }
     val videoPermission = remember { MediaPermissions.videoReadPermission(Build.VERSION.SDK_INT) }
@@ -176,6 +179,17 @@ fun LibraryRoute(
                 handoffError = "This file could not be removed"
             }
         },
+        onLookupLyrics = { title, subtitle, durationMs, uri ->
+            viewModel.onLookupLyrics(
+                title = title,
+                subtitle = subtitle,
+                durationMs = durationMs,
+                uri = uri,
+            )
+        },
+        lyricsState = lyricsState,
+        onEmbedLyrics = viewModel::onEmbedLyrics,
+        onDismissLyrics = viewModel::onDismissLyrics,
         handoffError = handoffError,
         modifier = modifier,
     )
@@ -195,6 +209,11 @@ fun LibraryScreen(
     onShare: (String, LibraryMedium) -> Unit,
     onDeleteItem: (LibraryMedium, Long, String) -> Unit,
     modifier: Modifier = Modifier,
+    onLookupLyrics: (title: String, subtitle: String, durationMs: Long, uri: String) -> Unit =
+        { _, _, _, _ -> },
+    lyricsState: LibraryLyricsState? = null,
+    onEmbedLyrics: () -> Unit = {},
+    onDismissLyrics: () -> Unit = {},
     handoffError: String? = null,
 ) {
     var details by remember { mutableStateOf<LibraryDetails?>(null) }
@@ -288,7 +307,19 @@ fun LibraryScreen(
                 details = null
                 pendingDelete = selected
             },
+            onLookupLyrics = {
+                details = null
+                onLookupLyrics(selected.title, selected.subtitle, selected.durationMs, selected.uri)
+            },
             onDismiss = { details = null },
+        )
+    }
+
+    lyricsState?.let { lyrics ->
+        LyricsDialog(
+            state = lyrics,
+            onEmbed = onEmbedLyrics,
+            onDismiss = onDismissLyrics,
         )
     }
 
@@ -311,6 +342,7 @@ private fun DetailsDialog(
     onOpen: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
+    onLookupLyrics: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -359,6 +391,9 @@ private fun DetailsDialog(
         },
         confirmButton = {
             Row {
+                if (details.medium == LibraryMedium.AUDIO) {
+                    TextButton(onClick = onLookupLyrics) { Text("Letra") }
+                }
                 TextButton(onClick = onShare) { Text("Share") }
                 TextButton(onClick = onOpen) { Text("Open") }
             }
@@ -370,6 +405,64 @@ private fun DetailsDialog(
                 }
                 TextButton(onClick = onDismiss) { Text("Close") }
             }
+        },
+    )
+}
+
+@Composable
+private fun LyricsDialog(
+    state: LibraryLyricsState,
+    onEmbed: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text(state.title)
+                state.artist?.let { artist ->
+                    Text(
+                        text = artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                when {
+                    state.loading -> Text("Buscando letra en LRCLIB…")
+                    state.error != null -> Text(
+                        text = state.error,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    state.lyrics != null -> Text(
+                        text = state.lyrics,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                state.embedMessage?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (!state.loading && state.lyrics != null) {
+                TextButton(onClick = onEmbed, enabled = !state.embedding) {
+                    Text(if (state.embedding) "Incrustando…" else "Incrustar en archivo")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cerrar") }
         },
     )
 }

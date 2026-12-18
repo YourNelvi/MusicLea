@@ -67,9 +67,9 @@ class GlassDockTest {
         var tapped: MusicLeaDestination? = null
         show(onSelect = { tapped = it })
 
-        compose.onNodeWithContentDescription("Library").performClick()
+        compose.onNodeWithContentDescription("Downloads").performClick()
 
-        assertEquals(MusicLeaDestination.Library, tapped)
+        assertEquals(MusicLeaDestination.Downloads, tapped)
     }
 
     private fun show(
