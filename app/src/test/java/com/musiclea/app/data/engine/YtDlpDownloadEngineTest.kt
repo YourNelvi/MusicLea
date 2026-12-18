@@ -215,8 +215,33 @@ class YtDlpDownloadEngineTest {
 
         assertTrue(
             arguments.any {
-                it.first == "--ppa" && it.second == "ThumbnailsConvertor+ffmpeg_o:-vf crop=ih:ih"
+                it.first == "--ppa" && it.second == "ThumbnailsConvertor+ffmpeg_o:-vf crop=min(iw\\\\,ih):min(iw\\\\,ih)"
             },
+        )
+    }
+
+    @Test
+    fun `the cover crop asks for the side that fits the image`() {
+        val arguments = downloadArguments(audioPlan(DownloadOptions()), DownloadOptions(), createTempDirectory(), EngineAuthOptions(null))
+
+        val crop = arguments
+            .first { it.first == "--ppa" && it.second?.startsWith("ThumbnailsConvertor") == true }
+            .second
+            .orEmpty()
+
+        // A square bigger than the cover is not a crop, it is a refusal: FFmpeg answers with an
+        // error and the download dies after the file was already there. A cover that is taller
+        // than it is wide (a vertical video, a TikTok) needs the smaller side as the square.
+        assertFalse(
+            "the crop asks for a square of the cover's taller side: $crop",
+            crop.contains("crop=ih:ih"),
+        )
+        // The engine's argument parser takes one layer of escaping off before FFmpeg sees the
+        // filter, so the expression is read here with that layer already undone.
+        assertEquals(
+            "the crop does not ask for the smaller side of the cover: $crop",
+            "min(iw,ih):min(iw,ih)",
+            crop.substringAfter("crop=").replace("\\", ""),
         )
     }
 

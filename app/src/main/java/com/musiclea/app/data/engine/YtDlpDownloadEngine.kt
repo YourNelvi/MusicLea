@@ -516,8 +516,18 @@ private const val ERROR_PREFIX = "ERROR:"
  *
  * The same postprocessor arguments the user's own command line passes, for the same reason: the
  * collection grid draws a square, and a wide cover is letterboxed inside it.
+ *
+ * The square is the smaller side of the cover, not the taller one. A cover that is taller than it
+ * is wide (a vertical video, a TikTok) used to ask FFmpeg for a square bigger than the image
+ * itself, and FFmpeg answered with an error that killed the download after the file was already
+ * there. FFmpeg takes the square out of the middle of the cover, so the part that carries the art
+ * is the part that survives.
+ *
+ * The comma inside the expression is escaped twice: the engine's argument parser takes one layer
+ * of escaping off before FFmpeg ever sees the filter.
  */
-private const val THUMBNAIL_CROP = "ThumbnailsConvertor+ffmpeg_o:-vf crop=ih:ih"
+private const val THUMBNAIL_CROP =
+    "ThumbnailsConvertor+ffmpeg_o:-vf crop=min(iw\\\\,ih):min(iw\\\\,ih)"
 
 /**
  * The arguments the download hands the metadata postprocessor, or null when it has nothing to
