@@ -183,6 +183,19 @@ class YtDlpDownloadEngineTest {
     }
 
     @Test
+    fun `every engine request passes the bundled quickjs runtime`() {
+        val options = DownloadOptions()
+        val destination = createTempDirectory()
+        val auth = EngineAuthOptions(null)
+
+        assertTrue(resolveArguments(auth).contains("--js-runtime" to "quickjs"))
+        assertTrue(downloadArguments(audioPlan(options), options, destination, auth).contains("--js-runtime" to "quickjs"))
+        assertTrue(videoDownloadArguments(videoPlan(options), options, destination, auth).contains("--js-runtime" to "quickjs"))
+        assertTrue(listSubtitlesArguments(auth).contains("--js-runtime" to "quickjs"))
+        assertTrue(playlistArguments(auth).contains("--js-runtime" to "quickjs"))
+    }
+
+    @Test
     fun `a link receives only its own service jar`() {
         val store = FakeCookieStore()
         val youtube = File(System.getProperty("java.io.tmpdir"), "musiclea-youtube.jar")

@@ -97,13 +97,18 @@ class SubtitleReadingTest {
         assertEquals(
             listOf(
                 "--no-playlist" to null,
+                "--js-runtime" to "quickjs",
                 "--cookies" to jar.absolutePath,
                 "--list-subs" to null,
             ),
             listSubtitlesArguments(EngineAuthOptions(jar)),
         )
         assertEquals(
-            listOf("--no-playlist" to null, "--list-subs" to null),
+            listOf(
+                "--no-playlist" to null,
+                "--js-runtime" to "quickjs",
+                "--list-subs" to null,
+            ),
             listSubtitlesArguments(EngineAuthOptions(null)),
         )
     }

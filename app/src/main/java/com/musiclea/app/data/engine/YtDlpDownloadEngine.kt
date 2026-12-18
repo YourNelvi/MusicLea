@@ -275,6 +275,9 @@ internal fun resolveArguments(auth: EngineAuthOptions): List<Pair<String, String
  */
 internal fun commonArguments(auth: EngineAuthOptions): List<Pair<String, String?>> = buildList {
     add("--no-playlist" to null)
+    // The bundled yt-dlp (2025.11.12) needs its embedded QuickJS runtime enabled explicitly so
+    // extractors that face a JavaScript challenge (such as TikTok) can solve it.
+    add(JS_RUNTIME_OPTION to JS_RUNTIME_VALUE)
     // The jar turns an age check or a bot check into a request the source already trusts.
     auth.cookieFile?.let { add("--cookies" to it.absolutePath) }
 }
@@ -497,6 +500,9 @@ internal fun describeUpdateFailure(error: Throwable): String {
     val cleaned = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
     return cleaned.ifEmpty { "The download engine could not be updated" }
 }
+
+internal const val JS_RUNTIME_OPTION = "--js-runtime"
+internal const val JS_RUNTIME_VALUE = "quickjs"
 
 private const val PERCENT = 100f
 private const val NO_VIDEO = "none"

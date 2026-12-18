@@ -15,6 +15,7 @@ import java.net.URI
  */
 internal fun playlistArguments(auth: EngineAuthOptions): List<Pair<String, String?>> = buildList {
     add("--flat-playlist" to null)
+    add(JS_RUNTIME_OPTION to JS_RUNTIME_VALUE)
     add("--print" to PLAYLIST_ENTRY_TEMPLATE)
     auth.cookieFile?.let { add("--cookies" to it.absolutePath) }
 }
