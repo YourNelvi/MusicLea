@@ -212,17 +212,34 @@ class RealDownloadDeviceTest {
      * Runs a step that depends on the source.
      *
      * A bot check is the source asking for a signed-in session, which no engine change can
-     * provide, so it skips the run with the reason. Any other engine error still fails.
+     * provide, so it skips the run with the reason. Any other engine error still fails, and it
+     * fails with the engine's own line: the short sentence alone never says what the source
+     * actually answered.
      */
     private suspend fun <T> refusingAtSourceIsSkip(step: suspend () -> T): T =
         try {
             step()
         } catch (error: DownloadEngineException) {
+            // The engine reports the whole standard error stream; the first lines carry the real
+            // reason and the last one only repeats it.
+            val engineText = error.cause?.message?.takeIf { it.isNotBlank() } ?: error.detail.orEmpty()
+            val detail = engineText
+                .lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .take(12)
+                .joinToString(" | ")
+                .take(900)
+                .ifEmpty { error.message.orEmpty() }
             assumeFalse(
-                "The source refused the request: ${error.message}",
-                SOURCE_REFUSALS.any { error.message.orEmpty().contains(it, ignoreCase = true) },
+                "The source refused the request: $detail",
+                SOURCE_REFUSALS.any { detail.contains(it, ignoreCase = true) },
             )
-            throw error
+            throw AssertionError(
+                "the engine could not read the source: " +
+                    "${error.code?.message ?: "unknown failure"} - $detail",
+                error,
+            )
         }
 
     private companion object {
