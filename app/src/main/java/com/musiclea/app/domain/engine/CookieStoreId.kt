@@ -28,6 +28,9 @@ enum class CookieStoreId(val directoryName: String, val displayName: String) {
  * be read by the engine; it does not mean the session inside is still alive.
  *
  * @property cookieCount how many cookies the jar holds, zero when there are none.
+ * @property importedAtEpochMillis when the jar was imported, in epoch milliseconds, or null when
+ *   the service holds no jar. It is the moment of the import and not the date the file carries, so
+ *   a jar that was saved months ago and imported today counts as imported today.
  */
 data class CookieStoreStatus(
     val storeId: CookieStoreId,
@@ -36,7 +39,25 @@ data class CookieStoreStatus(
     val byteCount: Long,
     val formatValid: Boolean?,
     val cookieCount: Int,
-)
+) {
+    companion object {
+        /**
+         * What a service that holds no jar looks like.
+         *
+         * The store and the settings row both need this answer, and they must not drift apart:
+         * one place saying "no jar" and the other saying "an empty jar" would show a session that
+         * is not there.
+         */
+        fun absent(storeId: CookieStoreId): CookieStoreStatus = CookieStoreStatus(
+            storeId = storeId,
+            exists = false,
+            importedAtEpochMillis = null,
+            byteCount = 0L,
+            formatValid = null,
+            cookieCount = 0,
+        )
+    }
+}
 
 /**
  * Tells which service's cookie store a link belongs to.

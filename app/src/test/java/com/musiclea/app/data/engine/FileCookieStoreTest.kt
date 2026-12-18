@@ -2,6 +2,7 @@ package com.musiclea.app.data.engine
 
 import com.musiclea.app.domain.engine.CookieImport
 import com.musiclea.app.domain.engine.CookieStoreId
+import com.musiclea.app.domain.engine.CookieStoreStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -299,6 +300,46 @@ class FileCookieStoreTest {
         assertNotNull(stored.importedAtEpochMillis)
         assertEquals(JAR.toByteArray(Charsets.UTF_8).size.toLong(), stored.byteCount)
         assertEquals(true, stored.formatValid)
+    }
+
+    @Test
+    fun `the status reports when the jar was imported and not when the file was touched`() {
+        val store = FileCookieStore(root)
+        val importedAfter = System.currentTimeMillis()
+
+        store.import(CookieStoreId.INSTAGRAM, JAR)
+        // The jar the user picked carries the date it was saved, not the date it was imported.
+        val jar = File(File(root, CookieStoreId.INSTAGRAM.directoryName), "cookies.txt")
+        jar.setLastModified(1_000_000_000_000L)
+
+        val status = store.status(CookieStoreId.INSTAGRAM)
+
+        val importedAt = status.importedAtEpochMillis
+            ?: throw AssertionError("the status reported no import time")
+        assertTrue(
+            "the status reported the file's modification date: $importedAt",
+            importedAt >= importedAfter,
+        )
+    }
+
+    @Test
+    fun `clearing the service forgets when the jar was imported`() {
+        val store = FileCookieStore(root)
+        store.import(CookieStoreId.INSTAGRAM, JAR)
+
+        assertTrue(store.clear(CookieStoreId.INSTAGRAM))
+
+        assertNull(store.status(CookieStoreId.INSTAGRAM).importedAtEpochMillis)
+    }
+
+    @Test
+    fun `a service without a jar is described the same way everywhere`() {
+        val store = FileCookieStore(root)
+
+        assertEquals(
+            CookieStoreStatus.absent(CookieStoreId.INSTAGRAM),
+            store.status(CookieStoreId.INSTAGRAM),
+        )
     }
 
     @Test

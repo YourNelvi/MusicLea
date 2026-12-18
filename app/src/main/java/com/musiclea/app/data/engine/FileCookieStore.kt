@@ -49,14 +49,7 @@ class FileCookieStore internal constructor(
     override fun status(id: CookieStoreId): CookieStoreStatus {
         val file = fileFor(id)
         if (!file.isFile) {
-            return CookieStoreStatus(
-                storeId = id,
-                exists = false,
-                importedAtEpochMillis = null,
-                byteCount = 0L,
-                formatValid = null,
-                cookieCount = 0,
-            )
+            return CookieStoreStatus.absent(id)
         }
         // The jar is read once and told apart from the rest: the count comes from the same parse
         // that decides whether the format is good, so the two answers cannot disagree.
@@ -64,11 +57,30 @@ class FileCookieStore internal constructor(
         return CookieStoreStatus(
             storeId = id,
             exists = true,
-            importedAtEpochMillis = file.lastModified(),
+            importedAtEpochMillis = importTime(id, file),
             byteCount = file.length(),
             formatValid = parsed is JarParse.Valid,
             cookieCount = (parsed as? JarParse.Valid)?.cookieCount ?: 0,
         )
+    }
+
+    /**
+     * When the jar was imported.
+     *
+     * The date the file carries is the date it was saved, not the date the user imported it, so
+     * the moment of the import is written beside the jar when it lands. The jar itself is never
+     * touched: it is the file the user picked and it stays exactly as it was. A jar that was
+     * imported by an older version of the app has no such note, and the date of the file is the
+     * closest thing known about it.
+     */
+    private fun importTime(id: CookieStoreId, file: File): Long =
+        markerFor(id).takeIf { it.isFile }
+            ?.let { runCatching { it.readText().trim().toLong() }.getOrNull() }
+            ?: file.lastModified()
+
+    /** Writes when the jar was imported, so the note survives the app being closed. */
+    private fun recordImportTime(id: CookieStoreId) {
+        runCatching { markerFor(id).writeText(System.currentTimeMillis().toString()) }
     }
 
     @Synchronized
@@ -94,6 +106,7 @@ class FileCookieStore internal constructor(
             }
             moveIntoPlace(temporary, target)
             counts[id] = parsed.cookieCount
+            recordImportTime(id)
             CookieImport.Imported(parsed.cookieCount)
         } catch (error: Exception) {
             temporary.delete()
@@ -113,6 +126,7 @@ class FileCookieStore internal constructor(
         }
         File(directory, TEMPORARY_FILE_NAME).delete()
         File(directory, BACKUP_FILE_NAME).delete()
+        markerFor(id).delete()
         counts[id] = 0
         return true
     }
@@ -120,6 +134,9 @@ class FileCookieStore internal constructor(
     private fun directoryFor(id: CookieStoreId): File = File(root, id.directoryName)
 
     private fun fileFor(id: CookieStoreId): File = File(directoryFor(id), COOKIE_FILE_NAME)
+
+    private fun markerFor(id: CookieStoreId): File =
+        File(directoryFor(id), IMPORT_MARKER_FILE_NAME)
 }
 
 /**
@@ -193,6 +210,7 @@ internal const val JAR_TOO_LARGE = "The cookies file is too large"
 private const val COOKIE_FILE_NAME = "cookies.txt"
 private const val TEMPORARY_FILE_NAME = "cookies.txt.tmp"
 private const val BACKUP_FILE_NAME = "cookies.txt.bak"
+private const val IMPORT_MARKER_FILE_NAME = "imported-at"
 private const val STORAGE_FAILURE = "The cookies could not be stored"
 
 /** Netscape writes one cookie per line, in seven tab separated fields. */

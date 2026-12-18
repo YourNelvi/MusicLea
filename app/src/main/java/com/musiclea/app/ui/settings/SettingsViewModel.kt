@@ -262,7 +262,7 @@ private fun accountsFrom(
     statuses: Map<CookieStoreId, CookieStoreStatus>,
     downloads: List<Download>,
 ): List<AccountUiState> = CookieStoreId.entries.map { id ->
-    val status = statuses[id] ?: emptyStatus(id)
+    val status = statuses[id] ?: CookieStoreStatus.absent(id)
     val state = sessionStateFor(status)
     val refused = refusedStatus(id, status, downloads)
     val effective = if (refused == null) state else state.copy(status = refused)
@@ -278,16 +278,6 @@ private fun accountsFrom(
         oauthSupported = OAuthProviders.enabled.contains(id),
     )
 }
-
-/** What a service without any jar looks like. */
-private fun emptyStatus(id: CookieStoreId): CookieStoreStatus = CookieStoreStatus(
-    storeId = id,
-    exists = false,
-    importedAtEpochMillis = null,
-    byteCount = 0L,
-    formatValid = null,
-    cookieCount = 0,
-)
 
 /**
  * What the last failed attempt said about the session of one service.
