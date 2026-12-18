@@ -45,8 +45,25 @@ class VideoPlanTest {
     fun `without a chosen quality the ceiling decides`() {
         val plan = videoPlan(videoOptions(resolutionCap = ResolutionCap.P720))
 
-        assertEquals("bestvideo[height<=720]+bestaudio", plan.formatSelector)
+        assertTrue(
+            "the plan does not ask for the best video under the ceiling: ${plan.formatSelector}",
+            plan.formatSelector.startsWith("bestvideo[height<=720]+bestaudio"),
+        )
         assertTrue(plan.mergesTracks)
+    }
+
+    @Test
+    fun `without a chosen quality the best whole file is asked for when the source has no separate video`() {
+        val plan = videoPlan(videoOptions(resolutionCap = ResolutionCap.P720))
+
+        // A source that only sends one file with the picture and the sound together (a Pinterest
+        // video pin, for one) has no video-only stream to pick, and asking for one alone fails
+        // with "Requested format is not available". The whole file under the same ceiling is the
+        // second choice.
+        assertEquals(
+            "bestvideo[height<=720]+bestaudio/best[height<=720]",
+            plan.formatSelector,
+        )
     }
 
     @Test

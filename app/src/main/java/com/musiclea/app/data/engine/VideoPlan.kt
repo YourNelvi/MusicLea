@@ -26,12 +26,18 @@ internal data class VideoPlan(
  * a stream that already carries the sound is downloaded whole, and a stream with only an image
  * is merged with the best audio the source sends. Without a pinned quality the ceiling decides,
  * and the ceiling is never crossed: the expression stops at the height the user set.
+ *
+ * The ceiling has a second choice behind it. A source that only sends one file with the picture
+ * and the sound together (a Pinterest video pin, for one) has no video-only stream to pick, and
+ * asking for one alone fails with "Requested format is not available". The whole file under the
+ * same ceiling is asked for then, so the download happens instead of the error.
  */
 internal fun videoPlan(options: DownloadOptions): VideoPlan {
     val chosen = options.videoQuality
+    val ceiling = options.resolutionCap.maxHeight
     return when {
         chosen == null -> VideoPlan(
-            formatSelector = "bestvideo[height<=${options.resolutionCap.maxHeight}]+bestaudio",
+            formatSelector = "bestvideo[height<=$ceiling]+bestaudio/best[height<=$ceiling]",
             mergesTracks = true,
             container = DEFAULT_MERGE_CONTAINER,
         )
