@@ -564,7 +564,7 @@ private fun ColumnScope.AudioSection(
             onAction = { onQueryChange("") },
         )
 
-        state.scanFailed -> MessagePane(
+        state.audioScanFailed -> MessagePane(
             icon = Icons.Filled.Warning,
             title = "Scan failed",
             body = "The device library could not be read.",
@@ -622,7 +622,7 @@ private fun ColumnScope.VideoSection(
             onAction = { onQueryChange("") },
         )
 
-        state.scanFailed -> MessagePane(
+        state.videoScanFailed -> MessagePane(
             icon = Icons.Filled.Warning,
             title = "Scan failed",
             body = "The device library could not be read.",
@@ -826,7 +826,7 @@ internal fun LibraryUiState.summary(): String = when (medium) {
     LibraryMedium.AUDIO -> when {
         permission == LibraryPermissionState.Unknown -> ""
         isScanning -> "Scanning"
-        scanFailed && tracks.isNotEmpty() -> "Scan failed · ${tracks.size} tracks"
+        audioScanFailed && tracks.isNotEmpty() -> "Scan failed · ${tracks.size} tracks"
         query.isNotBlank() && tracks.isNotEmpty() -> "${visibleTracks.size} of ${tracks.size} tracks"
         tracks.size == 1 -> "1 track"
         else -> "${tracks.size} tracks"
@@ -835,7 +835,7 @@ internal fun LibraryUiState.summary(): String = when (medium) {
         videoPermission == LibraryPermissionState.Unknown -> ""
         videoPermission == LibraryPermissionState.Denied -> "Video access needed"
         isScanning -> "Scanning"
-        scanFailed && videos.isNotEmpty() -> "Scan failed · ${videos.size} videos"
+        videoScanFailed && videos.isNotEmpty() -> "Scan failed · ${videos.size} videos"
         query.isNotBlank() && videos.isNotEmpty() -> "${visibleVideos.size} of ${videos.size} videos"
         videos.size == 1 -> "1 video"
         else -> "${videos.size} videos"

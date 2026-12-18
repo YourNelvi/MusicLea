@@ -45,15 +45,18 @@ data class LibraryUiState(
     val sort: LibrarySort = LibrarySort.NAME,
     val isScanning: Boolean = false,
     val hasScanned: Boolean = false,
-    val scanFailed: Boolean = false,
+    /** The audio collection could not be read in the last scan. */
+    val audioScanFailed: Boolean = false,
+    /** The video collection could not be read in the last scan. */
+    val videoScanFailed: Boolean = false,
 ) {
     /** The audio library was read successfully and the device reported nothing. */
     val audioEmpty: Boolean
-        get() = hasScanned && !isScanning && !scanFailed && tracks.isEmpty()
+        get() = hasScanned && !isScanning && !audioScanFailed && tracks.isEmpty()
 
     /** The video library was read successfully with its permission and the device reported nothing. */
     val videoEmpty: Boolean
-        get() = hasScanned && !isScanning && !scanFailed && videos.isEmpty() &&
+        get() = hasScanned && !isScanning && !videoScanFailed && videos.isEmpty() &&
             videoPermission == LibraryPermissionState.Granted
 
     /** The audio rows left by the query, in the chosen order. */
@@ -85,7 +88,8 @@ class LibraryViewModel(
         val sort: LibrarySort = LibrarySort.NAME,
         val isScanning: Boolean = false,
         val hasScanned: Boolean = false,
-        val scanFailed: Boolean = false,
+        val audioScanFailed: Boolean = false,
+        val videoScanFailed: Boolean = false,
     )
 
     private val controls = MutableStateFlow(Controls())
@@ -105,7 +109,8 @@ class LibraryViewModel(
             sort = current.sort,
             isScanning = current.isScanning,
             hasScanned = current.hasScanned,
-            scanFailed = current.scanFailed,
+            audioScanFailed = current.audioScanFailed,
+            videoScanFailed = current.videoScanFailed,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -169,22 +174,48 @@ class LibraryViewModel(
         }
     }
 
+    /**
+     * Reads both collections again, one after the other.
+     *
+     * The two collections are read separately so a failure only belongs to the section that failed:
+     * a device that cannot list the videos still leaves the music library readable. Each collection
+     * is replaced only by a complete scan of itself, so a failed read never wipes what the app
+     * already knows.
+     */
     fun refresh() {
         if (controls.value.isScanning) return
         viewModelScope.launch {
-            controls.update { it.copy(isScanning = true, scanFailed = false) }
+            controls.update {
+                it.copy(isScanning = true, audioScanFailed = false, videoScanFailed = false)
+            }
             val granted = controls.value
-            try {
-                repository.refresh(
-                    audio = granted.audioPermission == LibraryPermissionState.Granted,
-                    video = granted.videoPermission == LibraryPermissionState.Granted,
+            var audioFailed = false
+            var videoFailed = false
+            if (granted.audioPermission == LibraryPermissionState.Granted) {
+                try {
+                    repository.refresh(audio = true, video = false)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    audioFailed = true
+                }
+            }
+            if (granted.videoPermission == LibraryPermissionState.Granted) {
+                try {
+                    repository.refresh(audio = false, video = true)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    videoFailed = true
+                }
+            }
+            controls.update {
+                it.copy(
+                    audioScanFailed = audioFailed,
+                    videoScanFailed = videoFailed,
+                    isScanning = false,
+                    hasScanned = true,
                 )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                controls.update { it.copy(scanFailed = true) }
-            } finally {
-                controls.update { it.copy(isScanning = false, hasScanned = true) }
             }
         }
     }

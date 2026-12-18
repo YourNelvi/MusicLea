@@ -66,34 +66,57 @@ class LibraryViewModelTest {
 
         viewModel.onPermissionsChanged(audioGranted = true, videoGranted = true)
 
-        assertEquals(listOf(true to false, true to true), repository.refreshes)
+        // Each collection is read on its own, so the video read arrives as its own call.
+        assertEquals(listOf(true to false, true to false, false to true), repository.refreshes)
         val state = viewModel.uiState.first { it.videoPermission == LibraryPermissionState.Granted }
         assertEquals(LibraryPermissionState.Granted, state.videoPermission)
     }
 
     @Test
     fun `a failed scan is reported and clears the scanning flag`() = runTest(dispatcher.scheduler) {
-        val repository = FakeLibraryRepository(failure = IllegalStateException("unreadable"))
+        val repository = FakeLibraryRepository(
+            audioFailure = IllegalStateException("unreadable"),
+            videoFailure = IllegalStateException("unreadable"),
+        )
         val viewModel = LibraryViewModel(repository)
 
-        viewModel.refresh()
+        viewModel.onPermissionsChanged(audioGranted = true, videoGranted = true)
 
         val state = viewModel.uiState.first { it.hasScanned }
-        assertTrue(state.scanFailed)
+        assertTrue(state.audioScanFailed)
+        assertTrue(state.videoScanFailed)
         assertFalse(state.isScanning)
     }
 
     @Test
-    fun `a later scan clears the previous failure`() = runTest(dispatcher.scheduler) {
-        val repository = FakeLibraryRepository(failure = IllegalStateException("unreadable"))
+    fun `a failed video scan leaves the audio section untouched`() = runTest(dispatcher.scheduler) {
+        val repository = FakeLibraryRepository(videoFailure = IllegalStateException("unreadable"))
         val viewModel = LibraryViewModel(repository)
-        viewModel.refresh()
-        assertTrue(viewModel.uiState.first { it.hasScanned }.scanFailed)
 
-        repository.failure = null
+        viewModel.onPermissionsChanged(audioGranted = true, videoGranted = true)
+
+        val state = viewModel.uiState.first { it.hasScanned }
+        assertFalse(state.audioScanFailed)
+        assertTrue(state.videoScanFailed)
+    }
+
+    @Test
+    fun `a later scan clears the previous failure`() = runTest(dispatcher.scheduler) {
+        val repository = FakeLibraryRepository(
+            audioFailure = IllegalStateException("unreadable"),
+            videoFailure = IllegalStateException("unreadable"),
+        )
+        val viewModel = LibraryViewModel(repository)
+        viewModel.onPermissionsChanged(audioGranted = true, videoGranted = true)
+        assertTrue(viewModel.uiState.first { it.hasScanned }.audioScanFailed)
+
+        repository.audioFailure = null
+        repository.videoFailure = null
         viewModel.refresh()
 
-        assertFalse(viewModel.uiState.first { it.hasScanned && !it.scanFailed }.scanFailed)
+        val state = viewModel.uiState.first { it.hasScanned && !it.audioScanFailed }
+        assertFalse(state.audioScanFailed)
+        assertFalse(state.videoScanFailed)
     }
 
     @Test
@@ -117,7 +140,7 @@ class LibraryViewModelTest {
         assertFalse(LibraryUiState().audioEmpty)
         assertTrue(LibraryUiState(hasScanned = true).audioEmpty)
         assertFalse(LibraryUiState(hasScanned = true, isScanning = true).audioEmpty)
-        assertFalse(LibraryUiState(hasScanned = true, scanFailed = true).audioEmpty)
+        assertFalse(LibraryUiState(hasScanned = true, audioScanFailed = true).audioEmpty)
         assertFalse(LibraryUiState(hasScanned = true, tracks = listOf(sampleTrack)).audioEmpty)
     }
 
@@ -131,7 +154,7 @@ class LibraryViewModelTest {
         assertTrue(granted.videoEmpty)
         assertFalse(LibraryUiState(hasScanned = true).videoEmpty)
         assertFalse(granted.copy(isScanning = true).videoEmpty)
-        assertFalse(granted.copy(scanFailed = true).videoEmpty)
+        assertFalse(granted.copy(videoScanFailed = true).videoEmpty)
         assertFalse(granted.copy(videos = listOf(sampleVideo)).videoEmpty)
     }
 
@@ -285,7 +308,8 @@ private val sampleVideo = Video(
 private class FakeLibraryRepository(
     tracks: List<Track> = emptyList(),
     videos: List<Video> = emptyList(),
-    var failure: Throwable? = null,
+    var audioFailure: Throwable? = null,
+    var videoFailure: Throwable? = null,
 ) : LibraryRepository {
     private val trackState = MutableStateFlow(tracks)
     private val videoState = MutableStateFlow(videos)
@@ -302,7 +326,8 @@ private class FakeLibraryRepository(
     override suspend fun refresh(audio: Boolean, video: Boolean) {
         refreshCount++
         refreshes.add(audio to video)
-        failure?.let { throw it }
+        if (audio) audioFailure?.let { throw it }
+        if (video) videoFailure?.let { throw it }
     }
 
     override suspend fun removeTrack(id: Long) {
