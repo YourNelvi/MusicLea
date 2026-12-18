@@ -320,6 +320,52 @@ class FileCookieStoreTest {
         assertEquals(JAR, JAR.byteInputStream().readJarText())
     }
 
+    @Test
+    fun `a failed clear keeps the backup intact`() {
+        val serviceDirectory = File(root, CookieStoreId.INSTAGRAM.directoryName).apply { mkdirs() }
+        // A non-empty directory at the target path cannot be deleted by File.delete().
+        val blocker = File(serviceDirectory, "cookies.txt").apply { mkdirs() }
+        File(blocker, "child").writeText("keep")
+        val backup = File(serviceDirectory, "cookies.txt.bak").apply { writeText(JAR) }
+        val store = FileCookieStore(root)
+
+        val removed = store.clear(CookieStoreId.INSTAGRAM)
+
+        assertFalse(removed)
+        assertTrue("backup should stay on disk when target could not be removed", backup.isFile)
+        assertEquals(JAR, backup.readText())
+    }
+
+    @Test
+    fun `replaceJar preserves the backup and records suppressed error when restore fails`() {
+        val serviceDirectory = File(root, CookieStoreId.INSTAGRAM.directoryName).apply { mkdirs() }
+        val source = File(serviceDirectory, "cookies.txt.tmp").apply { writeText(ONE_COOKIE) }
+        val target = File(serviceDirectory, "cookies.txt").apply { writeText(JAR) }
+        val backup = File(serviceDirectory, "cookies.txt.bak")
+
+        var caught: IOException? = null
+        try {
+            replaceJar(
+                source = source,
+                target = target,
+                move = { _, dest ->
+                    // Simulate a failed replacement that removed the old target.
+                    dest.delete()
+                    throw IOException("disk full")
+                },
+                restore = { _, _ -> throw IOException("restore failed") },
+            )
+        } catch (error: IOException) {
+            caught = error
+        }
+
+        assertNotNull(caught)
+        assertTrue("backup must not be deleted when restore failed", backup.isFile)
+        assertEquals(JAR, backup.readText())
+        assertEquals(1, caught!!.suppressed.size)
+        assertEquals("restore failed", caught.suppressed.single().message)
+    }
+
     private companion object {
         /** A jar as a browser exports it: a header, blank lines, comments and cookies. */
         val JAR = listOf(

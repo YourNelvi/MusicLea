@@ -106,10 +106,15 @@ class FileCookieStore internal constructor(
         val directory = directoryFor(id)
         val target = fileFor(id)
         val removed = !target.exists() || target.delete()
+        if (!removed) {
+            // The jar is still there, so the temporary file and the backup are still the only
+            // copies of what the service had. They stay until the jar is really gone.
+            return false
+        }
         File(directory, TEMPORARY_FILE_NAME).delete()
         File(directory, BACKUP_FILE_NAME).delete()
         counts[id] = 0
-        return removed
+        return true
     }
 
     private fun directoryFor(id: CookieStoreId): File = File(root, id.directoryName)
@@ -123,36 +128,60 @@ class FileCookieStore internal constructor(
  * The previous jar is kept as a private backup until the move succeeds; if the move fails after
  * the old jar disappeared, the backup is restored. Both the backup and the temporary file live
  * beside the target so a failure never crosses a filesystem boundary.
+ *
+ * The two moves are parameters so the failure path can be exercised without a broken filesystem:
+ * the production behaviour stays the one below, and a test can make a move or a restore fail on
+ * purpose. When the restore itself fails, the backup stays on disk (it is then the only copy of the
+ * previous jar) and the failure travels with the error that caused it instead of being swallowed.
  */
-internal fun replaceJar(source: File, target: File) {
+internal fun replaceJar(
+    source: File,
+    target: File,
+    move: (File, File) -> Unit = ::moveAtomically,
+    restore: (File, File) -> Unit = ::moveReplacing,
+) {
     val directory = target.parentFile
     val backup = File(directory, BACKUP_FILE_NAME)
     val hadPrevious = target.isFile
+    var restoreFailed = false
     try {
         if (hadPrevious) {
             backup.delete()
             Files.copy(target.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
-        try {
-            Files.move(
-                source.toPath(),
-                target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE,
-            )
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }
-    } catch (error: IOException) {
+        move(source, target)
+    } catch (error: Exception) {
         if (!target.isFile && hadPrevious && backup.isFile) {
-            runCatching {
-                Files.move(backup.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            try {
+                restore(backup, target)
+            } catch (restoreError: Exception) {
+                error.addSuppressed(restoreError)
+                restoreFailed = true
             }
         }
         throw error
     } finally {
-        backup.delete()
+        if (!restoreFailed) backup.delete()
     }
+}
+
+/** Moves [source] over [target], atomically when the filesystem allows it. */
+private fun moveAtomically(source: File, target: File) {
+    try {
+        Files.move(
+            source.toPath(),
+            target.toPath(),
+            StandardCopyOption.REPLACE_EXISTING,
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+    } catch (_: AtomicMoveNotSupportedException) {
+        Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
+/** Moves [source] over [target], replacing whatever is there. */
+private fun moveReplacing(source: File, target: File) {
+    Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
 }
 
 /** The directory name the app uses under its private files. */
