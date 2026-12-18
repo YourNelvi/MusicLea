@@ -131,7 +131,8 @@ class RealVideoDownloadDeviceTest {
                 )
                 assertEquals(expectedName, cursor.getString(0))
                 assertEquals(downloaded.bytes, cursor.getLong(1))
-                assertEquals(VIDEO_COLLECTION_ROOT, cursor.getString(2))
+                // MediaStore reports the relative path with a trailing slash.
+                assertEquals("$VIDEO_COLLECTION_ROOT/", cursor.getString(2))
             }
 
             assertFalse("the private copy was left behind ($name)", downloaded.file.exists())
