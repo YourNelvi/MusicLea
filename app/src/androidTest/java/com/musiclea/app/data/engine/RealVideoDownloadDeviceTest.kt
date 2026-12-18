@@ -63,6 +63,11 @@ class RealVideoDownloadDeviceTest {
         verifyVideo(FACEBOOK_REEL, "facebook")
     }
 
+    @Test
+    fun downloadsThePinterestVideoPinAndPublishesIt() = runBlocking {
+        verifyVideo(PINTEREST_VIDEO_PIN, "pinterest")
+    }
+
     /** Reads the link, downloads the video and checks it lands in the movies collection. */
     private suspend fun verifyVideo(url: String, name: String) {
         val engine = YtDlpDownloadEngine(context, cookieStore())
@@ -214,6 +219,15 @@ class RealVideoDownloadDeviceTest {
 
         /** The reel the user asked to be tried. */
         const val FACEBOOK_REEL = "https://www.facebook.com/share/r/1A27RnvUdP/"
+
+        /**
+         * A Pinterest video pin.
+         *
+         * Pinterest serves its videos as one file with the picture and the sound together, so it
+         * is the source that proves the video request asks for a whole file when there is no
+         * separate video stream to pick.
+         */
+        const val PINTEREST_VIDEO_PIN = "https://www.pinterest.com/pin/664281013778109217/"
 
         /** The containers a video may arrive in. */
         val VIDEO_CONTAINERS = setOf("mp4", "webm", "mkv", "mov", "m4v", "avi", "flv", "ts")
