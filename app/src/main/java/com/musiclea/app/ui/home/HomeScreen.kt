@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,10 +113,12 @@ fun HomeRoute(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = koinViewModel(),
+    catalogViewModel: MusicCatalogViewModel = koinViewModel(),
     sharedLink: String? = null,
     onSharedLinkHandled: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val catalogState by catalogViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -124,6 +127,14 @@ fun HomeRoute(
     // have changed: a jar picked for Instagram never lands in another service's jar.
     var importTarget by rememberSaveable { mutableStateOf<CookieStoreId?>(null) }
     var webLoginTarget by rememberSaveable { mutableStateOf<CookieStoreId?>(null) }
+    var audioSource by rememberSaveable { mutableStateOf(AudioSource.LINK) }
+    var catalogLogin by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(audioSource) {
+        if (audioSource == AudioSource.CATALOG) {
+            catalogViewModel.refreshSession()
+        }
+    }
     val cookiePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -162,6 +173,27 @@ fun HomeRoute(
             onOpenPlaylistPicker = viewModel::onOpenPlaylistPicker,
             onOpenSearchConfigSheet = viewModel::onOpenSearchConfigSheet,
             onOpenSettings = onOpenSettings,
+            audioSource = audioSource,
+            onAudioSourceChange = { audioSource = it },
+            audioCatalogContent = {
+                MusicCatalogSection(
+                    state = catalogState,
+                    onTabChange = catalogViewModel::onTabChange,
+                    onQueryChange = catalogViewModel::onQueryChange,
+                    onSearch = catalogViewModel::onSearch,
+                    onDownloadSong = catalogViewModel::onDownloadSong,
+                    onLoadPlaylists = catalogViewModel::onLoadPlaylists,
+                    onOpenPlaylist = { url ->
+                        audioSource = AudioSource.LINK
+                        viewModel.onModeChange(HomeMode.AUDIO)
+                        viewModel.onUrlChange(url)
+                    },
+                    onLogin = {
+                        catalogLogin = true
+                        webLoginTarget = CookieStoreId.YOUTUBE_MUSIC
+                    },
+                )
+            },
             onImportCookies = {
                 state.sessionService?.let { service ->
                     importTarget = service
@@ -197,12 +229,18 @@ fun HomeRoute(
                 WebLoginDialog(
                     config = config,
                     onCookiesCaptured = { netscapeJar ->
-                        if (viewModel.uiState.value.sessionService == target) {
+                        if (catalogLogin) {
+                            catalogViewModel.onSessionCaptured(netscapeJar)
+                        } else if (viewModel.uiState.value.sessionService == target) {
                             viewModel.onImportCookies(netscapeJar)
                         }
+                        catalogLogin = false
                         webLoginTarget = null
                     },
-                    onDismiss = { webLoginTarget = null },
+                    onDismiss = {
+                        catalogLogin = false
+                        webLoginTarget = null
+                    },
                 )
             }
         }
@@ -738,6 +776,9 @@ fun HomeScreen(
     onSubtitleChange: (String?) -> Unit = {},
     onOpenPlaylistPicker: () -> Unit = {},
     onOpenSearchConfigSheet: () -> Unit = {},
+    audioSource: AudioSource = AudioSource.LINK,
+    onAudioSourceChange: (AudioSource) -> Unit = {},
+    audioCatalogContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val mode = state.mode
@@ -761,7 +802,7 @@ fun HomeScreen(
                 )
                 Text(
                     text = when (mode) {
-                        HomeMode.AUDIO -> "Pega un enlace y el audio se guardará en tu música."
+                        HomeMode.AUDIO -> "Solo enlaces de YouTube Music; el audio se guardará en tu música."
                         HomeMode.VIDEO -> "Pega un enlace para ver su información y elegir cómo descargarlo."
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -780,18 +821,35 @@ fun HomeScreen(
         ModeSwitch(selected = mode, onSelect = onModeChange)
 
         when (mode) {
-            HomeMode.AUDIO -> AudioCommandCenter(
-                state = state,
-                onUrlChange = onUrlChange,
-                onPaste = onPaste,
-                onDownload = onDownload,
-                onFormatChange = onFormatChange,
-                onQualityChange = onQualityChange,
-                onStreamChange = onStreamChange,
-                onImportCookies = onImportCookies,
-                onWebLogin = onWebLogin,
-                onOpenPlaylistPicker = onOpenPlaylistPicker,
-            )
+            HomeMode.AUDIO -> {
+                if (audioCatalogContent != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AudioSource.entries.forEach { source ->
+                            GlassChoice(
+                                label = source.label,
+                                selected = audioSource == source,
+                                onClick = { onAudioSourceChange(source) },
+                            )
+                        }
+                    }
+                }
+                if (audioSource == AudioSource.CATALOG && audioCatalogContent != null) {
+                    audioCatalogContent()
+                } else {
+                    AudioCommandCenter(
+                        state = state,
+                        onUrlChange = onUrlChange,
+                        onPaste = onPaste,
+                        onDownload = onDownload,
+                        onFormatChange = onFormatChange,
+                        onQualityChange = onQualityChange,
+                        onStreamChange = onStreamChange,
+                        onImportCookies = onImportCookies,
+                        onWebLogin = onWebLogin,
+                        onOpenPlaylistPicker = onOpenPlaylistPicker,
+                    )
+                }
+            }
 
             HomeMode.VIDEO -> VideoCommandCenter(
                 state = state,
@@ -901,6 +959,7 @@ private fun AudioCommandCenter(
             onValueChange = onUrlChange,
             onPaste = onPaste,
             onGo = onDownload,
+            placeholder = "Pega un enlace de YouTube Music",
         )
 
         state.rejection?.let { reason ->
@@ -1248,6 +1307,7 @@ private fun UrlConsole(
     onValueChange: (String) -> Unit,
     onPaste: () -> Unit,
     onGo: () -> Unit,
+    placeholder: String = "Pega un enlace",
 ) {
     var focused by remember { mutableStateOf(false) }
 
@@ -1286,7 +1346,7 @@ private fun UrlConsole(
                     ) {
                         if (value.isEmpty()) {
                             Text(
-                                text = "Pega un enlace",
+                                text = placeholder,
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

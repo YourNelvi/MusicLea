@@ -2,6 +2,7 @@ package com.musiclea.app.data.lyrics
 
 import android.content.Context
 import android.net.Uri
+import com.musiclea.app.domain.lyrics.EmbedOutcome
 import com.musiclea.app.domain.lyrics.LyricsEmbedder
 import com.yausername.ffmpeg.FFmpeg
 import kotlinx.coroutines.Dispatchers
@@ -47,9 +48,15 @@ class FfmpegLyricsEmbedder(
         contentUri: String,
         fileExtensionHint: String,
         lyrics: String,
-    ): Boolean = withContext(Dispatchers.IO) {
-        if (lyrics.isBlank()) return@withContext false
-        val uri = runCatching { Uri.parse(contentUri) }.getOrNull() ?: return@withContext false
+    ): Boolean = embedInContentUriWithOutcome(contentUri, fileExtensionHint, lyrics) == EmbedOutcome.Success
+
+    override suspend fun embedInContentUriWithOutcome(
+        contentUri: String,
+        fileExtensionHint: String,
+        lyrics: String,
+    ): EmbedOutcome = withContext(Dispatchers.IO) {
+        if (lyrics.isBlank()) return@withContext EmbedOutcome.Failed
+        val uri = runCatching { Uri.parse(contentUri) }.getOrNull() ?: return@withContext EmbedOutcome.Failed
         val resolver = appContext.contentResolver
         val ext = resolveExtension(resolver.getType(uri), fileExtensionHint)
         val tempInput = File(appContext.cacheDir, "lyrics_in_${System.nanoTime()}.$ext")
@@ -58,15 +65,17 @@ class FfmpegLyricsEmbedder(
                 tempInput.outputStream().use { output -> input.copyTo(output) }
                 true
             } ?: false
-            if (!copied || !embedInFile(tempInput, lyrics)) return@withContext false
+            if (!copied || !embedInFile(tempInput, lyrics)) return@withContext EmbedOutcome.Failed
 
             val written = resolver.openOutputStream(uri, "wt")?.use { output ->
                 tempInput.inputStream().use { input -> input.copyTo(output) }
                 true
             } ?: false
-            written
+            if (written) EmbedOutcome.Success else EmbedOutcome.Failed
+        } catch (_: SecurityException) {
+            EmbedOutcome.NeedsWritePermission
         } catch (_: Exception) {
-            false
+            EmbedOutcome.Failed
         } finally {
             tempInput.delete()
         }
@@ -113,9 +122,13 @@ class FfmpegLyricsEmbedder(
         return process.waitFor()
     }
 
-    private fun resolveExtension(mimeType: String?, hint: String): String = when {
+    internal fun resolveExtension(mimeType: String?, hint: String): String = when {
         mimeType?.contains("opus", ignoreCase = true) == true ||
             mimeType?.contains("ogg", ignoreCase = true) == true -> "opus"
+        mimeType?.contains("mpeg", ignoreCase = true) == true ||
+            mimeType?.contains("mp3", ignoreCase = true) == true -> "mp3"
+        mimeType?.contains("flac", ignoreCase = true) == true -> "flac"
+        mimeType?.contains("wav", ignoreCase = true) == true -> "wav"
         mimeType?.contains("mp4", ignoreCase = true) == true ||
             mimeType?.contains("m4a", ignoreCase = true) == true -> "m4a"
         hint.isNotBlank() -> hint

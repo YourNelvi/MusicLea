@@ -13,8 +13,12 @@ import java.net.URI
  * fields an entry needs. The fields are separated by a character a title cannot hold, so a title
  * with any punctuation still arrives whole.
  */
-internal fun playlistArguments(auth: EngineAuthOptions): List<Pair<String, String?>> = buildList {
+internal fun playlistArguments(
+    auth: EngineAuthOptions,
+    maxEntries: Int? = null,
+): List<Pair<String, String?>> = buildList {
     add("--flat-playlist" to null)
+    maxEntries?.let { add("--playlist-end" to it.toString()) }
     add(JS_RUNTIME_OPTION to JS_RUNTIME_VALUE)
     add("--print" to PLAYLIST_ENTRY_TEMPLATE)
     auth.cookieFile?.let { add("--cookies" to it.absolutePath) }

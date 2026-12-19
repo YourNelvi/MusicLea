@@ -42,4 +42,29 @@ internal object MusicLeaIcons {
             }
         }.build()
     }
+
+    /** A music note: the mark for the Letras tab. */
+    val Lyrics: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Lyrics",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 3f)
+                verticalLineTo(13.55f)
+                curveTo(11.41f, 13.21f, 10.73f, 13f, 10f, 13f)
+                curveTo(7.79f, 13f, 6f, 14.79f, 6f, 17f)
+                curveTo(6f, 19.21f, 7.79f, 21f, 10f, 21f)
+                curveTo(12.21f, 21f, 14f, 19.21f, 14f, 17f)
+                verticalLineTo(7f)
+                horizontalLineTo(18f)
+                verticalLineTo(3f)
+                horizontalLineTo(12f)
+                close()
+            }
+        }.build()
+    }
 }

@@ -63,4 +63,8 @@ interface DownloadEngine {
      * @throws DownloadEngineException when the update cannot be attempted.
      */
     suspend fun update(): EngineUpdate
+
+    /** Lists the entries behind [url] (playlist, feed, search page) without downloading. */
+    suspend fun listEntries(url: String, maxEntries: Int? = null): ResolvedPlaylist =
+        throw DownloadEngineException("Esta fuente no puede listar entradas")
 }

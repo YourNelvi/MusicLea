@@ -59,6 +59,8 @@ class FakeDownloadRepository : DownloadRepository {
 
     var startResult: StartDownload = StartDownload.Started("download-1")
 
+    var requestedUrl: String? = null
+
     /** The stream the last [start] pinned, so a test can check what the screen asked for. */
     var requestedStreamId: String? = null
 
@@ -127,6 +129,7 @@ class FakeDownloadRepository : DownloadRepository {
         subtitleLanguage: String?,
         selectedPlaylistEntryIds: Set<String>?,
     ): StartDownload {
+        requestedUrl = url
         requestedStreamId = sourceStreamId
         requestedOutputType = outputType
         requestedVideoQuality = videoQuality

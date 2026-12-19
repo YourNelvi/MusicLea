@@ -50,6 +50,15 @@ class PlaylistReadingTest {
     }
 
     @Test
+    fun `the listing passes playlist-end only when a limit is given`() {
+        val unlimited = playlistArguments(EngineAuthOptions(null))
+        assertFalse(unlimited.any { it.first == "--playlist-end" })
+
+        val limited = playlistArguments(EngineAuthOptions(null), maxEntries = 25)
+        assertEquals("25", limited.first { it.first == "--playlist-end" }.second)
+    }
+
+    @Test
     fun `the printed lines become the playlist in play order`() {
         val output = listOf(
             row(1, "aaa", "First", "Artist", "120", "Mixtape"),

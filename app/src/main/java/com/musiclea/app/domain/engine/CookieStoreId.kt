@@ -22,6 +22,17 @@ enum class CookieStoreId(val directoryName: String, val displayName: String) {
 }
 
 /**
+ * Returns [id] plus any sibling store that shares the same account cookies (YouTube and YouTube
+ * Music use the same Google account session).
+ */
+fun sharedSessionStoresFor(id: CookieStoreId): List<CookieStoreId> = when (id) {
+    CookieStoreId.YOUTUBE,
+    CookieStoreId.YOUTUBE_MUSIC,
+    -> listOf(CookieStoreId.YOUTUBE, CookieStoreId.YOUTUBE_MUSIC)
+    else -> listOf(id)
+}
+
+/**
  * What a cookie store currently holds for one service.
  *
  * [formatValid] is `null` when no jar exists. A syntactically valid jar only means the file can

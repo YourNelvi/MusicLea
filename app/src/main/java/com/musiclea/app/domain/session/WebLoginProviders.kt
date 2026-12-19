@@ -21,13 +21,32 @@ data class WebLoginConfig(
 
 /**
  * Services that support in-app WebView sign-in to capture a Netscape `cookies.txt` jar.
- *
- * Only Instagram is enabled for now; other platforms can be added here without changing the
- * underlying `CookieStore` or `yt-dlp` integration.
  */
 object WebLoginProviders {
 
+    private val youtubeCookieUrls = listOf(
+        "https://www.youtube.com",
+        "https://music.youtube.com",
+        "https://m.youtube.com",
+    )
+
+    private val youtubeRequiredCookies = setOf("SAPISID", "SID")
+
     private val configs = listOf(
+        WebLoginConfig(
+            storeId = CookieStoreId.YOUTUBE_MUSIC,
+            loginUrl = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com/",
+            cookieUrls = youtubeCookieUrls,
+            cookieDomain = ".youtube.com",
+            requiredCookieNames = youtubeRequiredCookies,
+        ),
+        WebLoginConfig(
+            storeId = CookieStoreId.YOUTUBE,
+            loginUrl = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/",
+            cookieUrls = youtubeCookieUrls,
+            cookieDomain = ".youtube.com",
+            requiredCookieNames = youtubeRequiredCookies,
+        ),
         WebLoginConfig(
             storeId = CookieStoreId.INSTAGRAM,
             loginUrl = "https://www.instagram.com/accounts/login/",

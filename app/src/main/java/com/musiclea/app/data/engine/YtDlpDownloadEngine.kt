@@ -82,6 +82,11 @@ class YtDlpDownloadEngine(
         }
     }
 
+    override suspend fun listEntries(url: String, maxEntries: Int?): ResolvedPlaylist {
+        ensureReady()
+        return withContext(Dispatchers.IO) { readPlaylist(url, maxEntries) }
+    }
+
     private fun readTrack(url: String): ResolvedSource {
         val auth = engineAuthFor(url, cookies)
         val request = YoutubeDLRequest(url)
@@ -109,10 +114,10 @@ class YtDlpDownloadEngine(
         )
     }
 
-    private fun readPlaylist(url: String): ResolvedPlaylist {
+    private fun readPlaylist(url: String, maxEntries: Int? = null): ResolvedPlaylist {
         val auth = engineAuthFor(url, cookies)
         val request = YoutubeDLRequest(url)
-            .applyArguments(playlistArguments(auth))
+            .applyArguments(playlistArguments(auth, maxEntries))
         val response = try {
             YoutubeDL.execute(request)
         } catch (error: Exception) {

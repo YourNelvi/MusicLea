@@ -14,6 +14,7 @@ import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.engine.cookieStoreIdFor
+import com.musiclea.app.domain.engine.sharedSessionStoresFor
 import com.musiclea.app.domain.engine.selectVideoQualities
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.repository.DownloadRepository
@@ -481,7 +482,12 @@ class HomeViewModel(
             return
         }
         when (val result = cookies.import(service, text)) {
-            is CookieImport.Imported -> onUrlChange(currentDraft(targetMode).url)
+            is CookieImport.Imported -> {
+                sharedSessionStoresFor(service)
+                    .filter { it != service }
+                    .forEach { sibling -> cookies.import(sibling, text) }
+                onUrlChange(currentDraft(targetMode).url)
+            }
             CookieImport.NotNetscape ->
                 updateDraft(targetMode) {
                     it.copy(sessionNotice = "Ese archivo no es un cookies.txt en formato Netscape")

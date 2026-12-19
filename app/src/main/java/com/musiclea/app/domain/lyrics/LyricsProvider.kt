@@ -30,8 +30,24 @@ interface LyricsProvider {
     ): LyricsResult?
 }
 
+/** Result of embedding lyrics into a MediaStore URI. */
+sealed interface EmbedOutcome {
+    data object Success : EmbedOutcome
+    data object NeedsWritePermission : EmbedOutcome
+    data object Failed : EmbedOutcome
+}
+
 /** Embeds lyrics metadata into an audio file or a published MediaStore URI. */
 interface LyricsEmbedder {
     suspend fun embedInFile(file: File, lyrics: String): Boolean
     suspend fun embedInContentUri(contentUri: String, fileExtensionHint: String, lyrics: String): Boolean
+    suspend fun embedInContentUriWithOutcome(
+        contentUri: String,
+        fileExtensionHint: String,
+        lyrics: String,
+    ): EmbedOutcome = if (embedInContentUri(contentUri, fileExtensionHint, lyrics)) {
+        EmbedOutcome.Success
+    } else {
+        EmbedOutcome.Failed
+    }
 }

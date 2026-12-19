@@ -28,6 +28,7 @@ import com.musiclea.app.ui.components.GlassDock
 import com.musiclea.app.ui.components.StudioBackdrop
 import com.musiclea.app.ui.downloads.DownloadsRoute
 import com.musiclea.app.ui.home.HomeRoute
+import com.musiclea.app.ui.lyrics.LyricsRoute
 import com.musiclea.app.ui.navigation.MusicLeaDestination
 import com.musiclea.app.ui.navigation.SETTINGS_ROUTE
 import com.musiclea.app.ui.settings.SettingsRoute
@@ -110,6 +111,7 @@ fun MusicLeaApp(
                         )
                     }
                     composable(MusicLeaDestination.Downloads.route) { DownloadsRoute() }
+                    composable(MusicLeaDestination.Lyrics.route) { LyricsRoute() }
                     composable(SETTINGS_ROUTE) {
                         SettingsRoute(
                             onBack = { navController.popBackStack() },

@@ -43,9 +43,10 @@ class NetscapeCookieConverterTest {
     }
 
     @Test
-    fun `only Instagram supports in-app web login for now`() {
+    fun `youtube, youtube music and instagram support in-app web login`() {
         assertTrue(WebLoginProviders.isSupported(CookieStoreId.INSTAGRAM))
-        assertFalse(WebLoginProviders.isSupported(CookieStoreId.YOUTUBE))
+        assertTrue(WebLoginProviders.isSupported(CookieStoreId.YOUTUBE))
+        assertTrue(WebLoginProviders.isSupported(CookieStoreId.YOUTUBE_MUSIC))
         assertFalse(WebLoginProviders.isSupported(CookieStoreId.TIKTOK))
     }
 }

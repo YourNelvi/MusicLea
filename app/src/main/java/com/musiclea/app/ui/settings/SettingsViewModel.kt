@@ -7,6 +7,7 @@ import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.CookieImport
 import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.CookieStoreId
+import com.musiclea.app.domain.engine.sharedSessionStoresFor
 import com.musiclea.app.domain.engine.CookieStoreStatus
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.engine.DownloadOptions
@@ -207,17 +208,22 @@ class SettingsViewModel(
      * service's jar is replaced; the other services keep theirs.
      */
     fun onImportCookies(id: CookieStoreId, text: String?) {
+        val targets = sharedSessionStoresFor(id)
         sessionMessage.value = if (text == null) {
             "No se pudo leer el archivo"
         } else {
-            when (val result = cookies.import(id, text)) {
-                is CookieImport.Imported -> "${result.count} cookies importadas"
+            val primary = cookies.import(id, text)
+            if (primary is CookieImport.Imported) {
+                targets.filter { it != id }.forEach { sibling -> cookies.import(sibling, text) }
+            }
+            when (primary) {
+                is CookieImport.Imported -> "${primary.count} cookies importadas"
                 CookieImport.NotNetscape -> "Ese archivo no es un cookies.txt en formato Netscape"
                 CookieImport.Empty -> "El archivo no contenía cookies"
-                is CookieImport.Failed -> result.reason
+                is CookieImport.Failed -> primary.reason
             }
         }
-        refreshCookieStatus(id)
+        targets.forEach(::refreshCookieStatus)
     }
 
     /**

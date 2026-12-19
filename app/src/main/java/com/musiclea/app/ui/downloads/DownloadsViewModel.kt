@@ -6,6 +6,7 @@ import com.musiclea.app.domain.engine.CookieImport
 import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.engine.cookieStoreIdFor
+import com.musiclea.app.domain.engine.sharedSessionStoresFor
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.repository.DownloadRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -163,6 +164,9 @@ class DownloadsViewModel(
         val store = cookies ?: return
         viewModelScope.launch {
             if (store.import(service, netscapeJar) is CookieImport.Imported) {
+                sharedSessionStoresFor(service)
+                    .filter { it != service }
+                    .forEach { sibling -> store.import(sibling, netscapeJar) }
                 repository.start(
                     url = download.sourceUrl,
                     outputType = download.outputType,

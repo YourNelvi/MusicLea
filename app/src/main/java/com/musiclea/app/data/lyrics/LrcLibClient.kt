@@ -136,7 +136,7 @@ class LrcLibClient(
     }
 }
 
-private class SimpleJson(private val text: String) {
+internal class SimpleJson(private val text: String) {
     private var index = 0
 
     private fun parseValue(): Any? {

@@ -1,12 +1,16 @@
 package com.musiclea.app.di
 
 import androidx.room.Room
+import com.musiclea.app.data.catalog.YouTubeMusicCatalog
 import com.musiclea.app.data.download.OfflineDownloadRepository
 import com.musiclea.app.data.engine.COOKIE_DIRECTORY_NAME
 import com.musiclea.app.data.engine.FileCookieStore
 import com.musiclea.app.data.engine.YtDlpDownloadEngine
 import com.musiclea.app.data.lyrics.FfmpegLyricsEmbedder
 import com.musiclea.app.data.lyrics.LrcLibClient
+import com.musiclea.app.data.library.LibraryScanner
+import com.musiclea.app.data.library.MediaStoreLibraryScanner
+import com.musiclea.app.data.library.OfflineLibraryRepository
 import com.musiclea.app.data.local.MIGRATION_1_2
 import com.musiclea.app.data.local.MIGRATION_2_3
 import com.musiclea.app.data.local.MIGRATION_3_4
@@ -22,6 +26,7 @@ import com.musiclea.app.data.update.PublishedApkDownloader
 import com.musiclea.app.data.update.SystemApkInstaller
 import com.musiclea.app.data.update.UpdateChecker
 import com.musiclea.app.data.update.UpdatePreferences
+import com.musiclea.app.domain.catalog.MusicCatalog
 import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.lyrics.LyricsEmbedder
@@ -31,6 +36,7 @@ import com.musiclea.app.domain.network.NetworkPolicy
 import com.musiclea.app.domain.publish.MediaPublisher
 import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.DownloadServiceController
+import com.musiclea.app.domain.repository.LibraryRepository
 import com.musiclea.app.domain.settings.DownloadSettings
 import com.musiclea.app.domain.update.ApkDownloader
 import com.musiclea.app.domain.update.ApkInstaller
@@ -40,6 +46,8 @@ import com.musiclea.app.platform.AndroidNetworkPolicy
 import com.musiclea.app.ui.AppViewModel
 import com.musiclea.app.ui.downloads.DownloadsViewModel
 import com.musiclea.app.ui.home.HomeViewModel
+import com.musiclea.app.ui.home.MusicCatalogViewModel
+import com.musiclea.app.ui.lyrics.LyricsViewModel
 import com.musiclea.app.ui.settings.SettingsViewModel
 import com.musiclea.app.ui.update.UpdateViewModel
 import org.koin.android.ext.koin.androidContext
@@ -88,6 +96,8 @@ val appModule = module {
 
     single<DownloadEngine> { YtDlpDownloadEngine(androidContext(), get()) }
 
+    single<MusicCatalog> { YouTubeMusicCatalog(get()) }
+
     single<DownloadSettings> { SharedPreferencesDownloadSettings(androidContext()) }
 
     single<MediaPublisher> { MediaStorePublisher(androidContext()) }
@@ -97,6 +107,10 @@ val appModule = module {
     single<LyricsProvider> { LrcLibClient() }
 
     single<LyricsEmbedder> { FfmpegLyricsEmbedder(androidContext()) }
+
+    single<LibraryScanner> { MediaStoreLibraryScanner(androidContext().contentResolver) }
+
+    single<LibraryRepository> { OfflineLibraryRepository(get(), get(), get()) }
 
     single<NetworkPolicy> { AndroidNetworkPolicy(androidContext()) }
 
@@ -128,7 +142,9 @@ val appModule = module {
 
     viewModelOf(::AppViewModel)
     viewModelOf(::HomeViewModel)
+    viewModelOf(::MusicCatalogViewModel)
     viewModel { DownloadsViewModel(get(), get()) }
+    viewModelOf(::LyricsViewModel)
     viewModelOf(::SettingsViewModel)
     viewModelOf(::UpdateViewModel)
 }

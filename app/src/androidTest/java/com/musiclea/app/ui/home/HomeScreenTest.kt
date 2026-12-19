@@ -323,7 +323,7 @@ class HomeScreenTest {
         compose.onNodeWithText("MÚSICA").performClick()
 
         compose.onNodeWithContentDescription("Descargar música").assertIsSelected()
-        compose.onNodeWithText("Pega un enlace").assertIsDisplayed()
+        compose.onNodeWithText("Pega un enlace de YouTube Music").assertIsDisplayed()
         compose.onNodeWithText("INICIAR DESCARGA").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("CALIDAD").performScrollTo().assertIsDisplayed()
     }

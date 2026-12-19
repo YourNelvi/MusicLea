@@ -17,6 +17,7 @@ enum class MusicLeaDestination(
 ) {
     Home(route = "home", label = "Inicio", icon = Icons.Filled.Home),
     Downloads(route = "downloads", label = "Descargas", icon = MusicLeaIcons.Download),
+    Lyrics(route = "lyrics", label = "Letras", icon = MusicLeaIcons.Lyrics),
 }
 
 /** The route Settings is pushed onto, outside the bar. */
