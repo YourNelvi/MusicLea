@@ -211,8 +211,8 @@ class HomeScreenTest {
     fun opensInAudioWithItsCommandCenter() {
         showSwitchable(HomeUiState())
 
-        compose.onNodeWithContentDescription("Descargar audio").assertIsSelected()
-        compose.onNodeWithContentDescription("Descargar video").assertIsNotSelected()
+        compose.onNodeWithContentDescription("Descargar música").assertIsSelected()
+        compose.onNodeWithContentDescription("Buscar y descargar").assertIsNotSelected()
         // The column scrolls, so the action is reached the way a thumb reaches it: scrolled
         // into view and then required to be on screen, whatever the device height.
         compose.onNodeWithText("INICIAR DESCARGA").performScrollTo().assertIsDisplayed()
@@ -226,10 +226,10 @@ class HomeScreenTest {
     fun videoOffersItsOwnCommandCenter() {
         showSwitchable(HomeUiState())
 
-        compose.onNodeWithText("VIDEO").performClick()
+        compose.onNodeWithText("BUSCAR").performClick()
 
-        compose.onNodeWithContentDescription("Descargar video").assertIsSelected()
-        compose.onNodeWithContentDescription("Descargar audio").assertIsNotSelected()
+        compose.onNodeWithContentDescription("Buscar y descargar").assertIsSelected()
+        compose.onNodeWithContentDescription("Descargar música").assertIsNotSelected()
         compose.onNodeWithText("Pega un enlace").assertIsDisplayed()
         compose.onNodeWithText("INICIAR DESCARGA").performScrollTo().assertIsDisplayed()
         // The audio choices decide what a song is, and none of them decides what a video is.
@@ -250,7 +250,7 @@ class HomeScreenTest {
             ),
             onVideoQualityChange = { chosen = it },
         )
-        compose.onNodeWithText("VIDEO").performClick()
+        compose.onNodeWithText("BUSCAR").performClick()
 
         compose.onNodeWithText("CALIDAD DE VIDEO").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("720p").performScrollTo().performClick()
@@ -265,7 +265,7 @@ class HomeScreenTest {
             HomeUiState(url = "https://www.youtube.com/watch?v=jNQXAC9IVRw"),
             onDownloadAudio = { downloadedAudio = true },
         )
-        compose.onNodeWithText("VIDEO").performClick()
+        compose.onNodeWithText("BUSCAR").performClick()
 
         compose.onNodeWithText("DESCARGAR SOLO AUDIO").performScrollTo().performClick()
 
@@ -319,10 +319,10 @@ class HomeScreenTest {
     fun goingBackToAudioRestoresTheLinkConsole() {
         showSwitchable(HomeUiState())
 
-        compose.onNodeWithText("VIDEO").performClick()
-        compose.onNodeWithText("AUDIO").performClick()
+        compose.onNodeWithText("BUSCAR").performClick()
+        compose.onNodeWithText("MÚSICA").performClick()
 
-        compose.onNodeWithContentDescription("Descargar audio").assertIsSelected()
+        compose.onNodeWithContentDescription("Descargar música").assertIsSelected()
         compose.onNodeWithText("Pega un enlace").assertIsDisplayed()
         compose.onNodeWithText("INICIAR DESCARGA").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("CALIDAD").performScrollTo().assertIsDisplayed()
@@ -357,7 +357,7 @@ class HomeScreenTest {
             }
         }
 
-        compose.onNodeWithText("VIDEO").performClick()
+        compose.onNodeWithText("BUSCAR").performClick()
         state.value = state.value.copy(
             url = "https://youtu.be/jNQXAC9IVRw",
             rejection = "That link cannot be read.",
@@ -365,7 +365,7 @@ class HomeScreenTest {
 
         // The section the user picked belongs to the screen, so a new state does not throw it
         // away: the video field is still the one on screen.
-        compose.onNodeWithContentDescription("Descargar video").assertIsSelected()
+        compose.onNodeWithContentDescription("Buscar y descargar").assertIsSelected()
         compose.onNodeWithText("That link cannot be read.").assertIsDisplayed()
         compose.onNodeWithText("INICIAR DESCARGA").performScrollTo().assertIsDisplayed()
     }
@@ -426,7 +426,7 @@ class HomeScreenTest {
             ),
             onSubtitleChange = { chosen = it },
         )
-        compose.onNodeWithText("VIDEO").performClick()
+        compose.onNodeWithText("BUSCAR").performClick()
 
         compose.onNodeWithText("SUBTÍTULOS").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("English").performScrollTo().assertIsSelected()
@@ -446,7 +446,7 @@ class HomeScreenTest {
             ),
             onListSubtitles = { listed++ },
         )
-        compose.onNodeWithText("VIDEO").performClick()
+        compose.onNodeWithText("BUSCAR").performClick()
 
         compose.onNodeWithText("Buscar subtítulos").performScrollTo().performClick()
 
@@ -462,7 +462,7 @@ class HomeScreenTest {
                 options = DownloadOptions(downloadSubtitles = false),
             ),
         )
-        compose.onNodeWithText("VIDEO").performClick()
+        compose.onNodeWithText("BUSCAR").performClick()
 
         compose.onNodeWithText("SUBTÍTULOS").assertDoesNotExist()
     }

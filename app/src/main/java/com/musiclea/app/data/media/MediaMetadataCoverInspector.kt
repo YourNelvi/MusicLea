@@ -26,4 +26,24 @@ class MediaMetadataCoverInspector : CoverInspector {
             runCatching { retriever.release() }
         }
     }
+
+    override suspend fun videoHeight(file: File): Int? = withContext(Dispatchers.IO) {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(file.absolutePath)
+            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                ?.toIntOrNull()
+            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                ?.toIntOrNull()
+            if (width != null && height != null && width > 0 && height > 0) {
+                minOf(width, height)
+            } else {
+                height?.takeIf { it > 0 }
+            }
+        } catch (error: Exception) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
 }

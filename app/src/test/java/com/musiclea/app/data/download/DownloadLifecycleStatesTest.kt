@@ -97,7 +97,7 @@ class DownloadLifecycleStatesTest {
 
         val row = dao.snapshot().single()
         assertEquals(DownloadState.CANCELED, row.state)
-        assertEquals("Cancelled", row.errorMessage)
+        assertEquals("Cancelada", row.errorMessage)
 
         engine.downloadGate?.complete(Unit)
         advanceUntilIdle()

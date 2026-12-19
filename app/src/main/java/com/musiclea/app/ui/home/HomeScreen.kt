@@ -28,20 +28,27 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -153,6 +160,7 @@ fun HomeRoute(
             onListSubtitles = viewModel::onListSubtitles,
             onSubtitleChange = viewModel::onSubtitleChange,
             onOpenPlaylistPicker = viewModel::onOpenPlaylistPicker,
+            onOpenSearchConfigSheet = viewModel::onOpenSearchConfigSheet,
             onOpenSettings = onOpenSettings,
             onImportCookies = {
                 state.sessionService?.let { service ->
@@ -220,6 +228,222 @@ fun HomeRoute(
                 onDownloadAll = viewModel::onDownloadAllPlaylistEntries,
                 onDismiss = viewModel::onDismissPlaylistPicker,
             )
+        }
+
+        if (state.mode == HomeMode.VIDEO && state.searchConfigSheet.visible) {
+            SearchConfigBottomSheet(
+                state = state,
+                onDownloadTypeChange = viewModel::onSearchDownloadTypeChange,
+                onFormatSelectionChange = viewModel::onSearchFormatSelectionChange,
+                onVideoQualityChange = viewModel::onVideoQualityChange,
+                onFormatChange = viewModel::onFormatChange,
+                onQualityChange = viewModel::onQualityChange,
+                onStreamChange = viewModel::onStreamChange,
+                onEmbedSubtitlesChange = viewModel::onSearchEmbedSubtitlesChange,
+                onSubtitleChange = viewModel::onSubtitleChange,
+                onListSubtitles = viewModel::onListSubtitles,
+                onStartDownload = viewModel::onStartConfiguredSearchDownload,
+                onDismiss = viewModel::onDismissSearchConfigSheet,
+            )
+        }
+    }
+}
+
+/**
+ * Pre-download configuration bottom sheet shown when a link is resolved in BUSCAR.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun SearchConfigBottomSheet(
+    state: HomeUiState,
+    onDownloadTypeChange: (HomeMode) -> Unit,
+    onFormatSelectionChange: (SearchFormatSelection) -> Unit,
+    onVideoQualityChange: (VideoQuality) -> Unit,
+    onFormatChange: (AudioFormat) -> Unit,
+    onQualityChange: (AudioQuality) -> Unit,
+    onStreamChange: (String?) -> Unit,
+    onEmbedSubtitlesChange: (Boolean) -> Unit,
+    onSubtitleChange: (String?) -> Unit,
+    onListSubtitles: () -> Unit,
+    onStartDownload: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val config = state.searchConfigSheet
+    val isCustom = config.formatSelection == SearchFormatSelection.CUSTOM
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = "Configurar antes de la descarga",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Configurar esta descarga",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            (state.preview as? ResolvedLink.Track)?.let { track ->
+                TrackPreviewCard(source = track.source)
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Tipo de descarga",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                val types = listOf(HomeMode.AUDIO to "Audio", HomeMode.VIDEO to "Vídeo")
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    types.forEachIndexed { index, (type, label) ->
+                        SegmentedButton(
+                            selected = config.downloadType == type,
+                            onClick = { onDownloadTypeChange(type) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = types.size,
+                            ),
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Selección de formato",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassChoice(
+                        label = "Automática",
+                        selected = config.formatSelection == SearchFormatSelection.AUTOMATIC,
+                        onClick = { onFormatSelectionChange(SearchFormatSelection.AUTOMATIC) },
+                    )
+                    GlassChoice(
+                        label = "Personalizada",
+                        selected = config.formatSelection == SearchFormatSelection.CUSTOM,
+                        onClick = { onFormatSelectionChange(SearchFormatSelection.CUSTOM) },
+                    )
+                }
+            }
+
+            if (isCustom) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "Preferencia del formato",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (config.downloadType == HomeMode.VIDEO) {
+                        VideoQualityChooser(
+                            qualities = state.videoQualities,
+                            selected = state.selectedVideoQuality,
+                            cap = state.options.resolutionCap,
+                            onSelect = onVideoQualityChange,
+                        )
+                    } else {
+                        FormatGrid(
+                            selected = state.options.format,
+                            onSelect = onFormatChange,
+                        )
+                        QualityRow(
+                            options = state.options,
+                            onSelect = onQualityChange,
+                        )
+                        val streams = (state.preview as? ResolvedLink.Track)?.source?.audioStreams.orEmpty()
+                        if (streams.isNotEmpty()) {
+                            SourceQualityChooser(
+                                streams = streams,
+                                format = state.options.format,
+                                selectedId = state.chosenStreamId,
+                                onSelect = onStreamChange,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (config.downloadType == HomeMode.VIDEO && state.options.downloadSubtitles) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Ajustes adicionales",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassChoice(
+                            label = "Descargar subtítulos",
+                            selected = config.embedSubtitles,
+                            onClick = { onEmbedSubtitlesChange(!config.embedSubtitles) },
+                        )
+                    }
+                    if (config.embedSubtitles) {
+                        SubtitleChooser(
+                            tracks = state.subtitles,
+                            selected = state.selectedSubtitleLanguage,
+                            listed = state.subtitlesListed,
+                            loading = state.subtitlesLoading,
+                            onList = onListSubtitles,
+                            onSelect = onSubtitleChange,
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = GlassMainShape,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                ) {
+                    Text("Cancelar")
+                }
+                Button(
+                    onClick = onStartDownload,
+                    shape = GlassMainShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                ) {
+                    Text("Iniciar descarga")
+                }
+            }
         }
     }
 }
@@ -513,6 +737,7 @@ fun HomeScreen(
     onListSubtitles: () -> Unit = {},
     onSubtitleChange: (String?) -> Unit = {},
     onOpenPlaylistPicker: () -> Unit = {},
+    onOpenSearchConfigSheet: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val mode = state.mode
@@ -530,14 +755,14 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = "MusicLea",
+                    text = "SoundReel",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = when (mode) {
                         HomeMode.AUDIO -> "Pega un enlace y el audio se guardará en tu música."
-                        HomeMode.VIDEO -> "Pega un enlace y el video se guardará en tus videos."
+                        HomeMode.VIDEO -> "Pega un enlace para ver su información y elegir cómo descargarlo."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -580,6 +805,7 @@ fun HomeScreen(
                 onListSubtitles = onListSubtitles,
                 onSubtitleChange = onSubtitleChange,
                 onOpenPlaylistPicker = onOpenPlaylistPicker,
+                onOpenSearchConfigSheet = onOpenSearchConfigSheet,
             )
         }
 
@@ -784,6 +1010,7 @@ private fun VideoCommandCenter(
     onListSubtitles: () -> Unit,
     onSubtitleChange: (String?) -> Unit,
     onOpenPlaylistPicker: () -> Unit,
+    onOpenSearchConfigSheet: () -> Unit,
     onWebLogin: () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -822,6 +1049,9 @@ private fun VideoCommandCenter(
             when (preview) {
                 is ResolvedLink.Track -> {
                     TrackPreviewCard(source = preview.source)
+                    TextButton(onClick = onOpenSearchConfigSheet) {
+                        Text("Configurar antes de la descarga")
+                    }
                     VideoQualityChooser(
                         qualities = state.videoQualities,
                         selected = state.selectedVideoQuality,
@@ -1189,8 +1419,8 @@ private fun QualityRow(
 }
 
 private fun AudioFormat.technical(): String = when (this) {
-    AudioFormat.OPUS -> "OGG · NATIVE"
-    AudioFormat.M4A -> "AAC · NATIVE"
+    AudioFormat.OPUS -> "OGG · NATIVO"
+    AudioFormat.M4A -> "AAC · NATIVO"
 }
 
 /**
@@ -1250,7 +1480,7 @@ private fun AudioStream.label(): String =
  */
 private fun List<AudioStream>.planNote(format: AudioFormat, selectedId: String?): String {
     val chosen = firstOrNull { it.formatId == selectedId }
-        ?: return "The app copies the best audio stream the source offers."
+        ?: return "La app copia el mejor flujo de audio que ofrece la fuente."
     val copied = when (format) {
         AudioFormat.OPUS -> chosen.codec == "opus"
         AudioFormat.M4A -> chosen.codec == "aac"
@@ -1283,7 +1513,7 @@ private fun TrackPreviewCard(source: ResolvedSource) {
             DownloadArtwork(
                 url = source.thumbnailUrl,
                 state = DownloadState.QUEUED,
-                label = "Cover art",
+                label = "Carátula",
                 size = 64.dp,
             )
 

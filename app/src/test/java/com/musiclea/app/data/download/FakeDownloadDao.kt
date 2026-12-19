@@ -63,6 +63,12 @@ class FakeDownloadDao : DownloadDao() {
         publish()
     }
 
+    override suspend fun updateQualityLabel(id: String, qualityLabel: String) {
+        val row = rows[id] ?: return
+        rows[id] = row.copy(qualityLabel = qualityLabel)
+        publish()
+    }
+
     /** Blocks the completion write until it is released, so the window right after a publish can be observed. */
     var completeGate: CompletableDeferred<Unit>? = null
 

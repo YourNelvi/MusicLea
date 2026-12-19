@@ -11,7 +11,14 @@ package com.musiclea.app.domain.engine
 fun downloadQualityLabel(options: DownloadOptions): String = when (options.outputType) {
     OutputType.AUDIO -> "${options.format.containerLabel()} · ${options.quality.ceilingLabel()}"
     OutputType.VIDEO -> options.videoQuality?.qualityLabel()
-        ?: "Best up to ${options.resolutionCap.maxHeight}p"
+        ?: "Mejor hasta ${options.resolutionCap.maxHeight}p"
+}
+
+/** Formats the actual resolution and container detected on a finished video file. */
+fun detectedVideoQualityLabel(height: Int?, extension: String): String {
+    val resolution = height?.takeIf { it > 0 }?.let { "${it}p" }
+    val container = extension.trim().takeIf { it.isNotEmpty() }?.uppercase()
+    return listOfNotNull(resolution, container).joinToString(" · ")
 }
 
 /** The container as the file will be named, not as the enum spells it. */

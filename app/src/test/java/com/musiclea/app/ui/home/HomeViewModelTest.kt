@@ -342,10 +342,9 @@ class HomeViewModelTest {
         repository.source = sourceWithVideo()
         val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
+        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
-
-        viewModel.onModeChange(HomeMode.VIDEO)
 
         val state = viewModel.uiState.value
         assertEquals(listOf("1080p", "720p", "480p"), state.videoQualities.map { it.label })
@@ -359,10 +358,9 @@ class HomeViewModelTest {
         repository.source = sourceWithVideo()
         val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
+        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
-
-        viewModel.onModeChange(HomeMode.VIDEO)
 
         assertEquals(
             listOf("720p", "480p"),
@@ -376,9 +374,8 @@ class HomeViewModelTest {
         repository.source = sourceWithVideo()
         val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
-        viewModel.onUrlChange(LINK)
-        advanceUntilIdle()
         viewModel.onModeChange(HomeMode.VIDEO)
+        viewModel.onUrlChange(LINK)
         advanceUntilIdle()
 
         viewModel.onVideoQualityChange(viewModel.uiState.value.videoQualities[1])
@@ -413,9 +410,8 @@ class HomeViewModelTest {
         repository.source = sourceWithVideo()
         val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
-        viewModel.onUrlChange(LINK)
-        advanceUntilIdle()
         viewModel.onModeChange(HomeMode.VIDEO)
+        viewModel.onUrlChange(LINK)
         advanceUntilIdle()
 
         viewModel.onDownloadAudio()
@@ -443,9 +439,9 @@ class HomeViewModelTest {
         repository.source = sourceWithVideo()
         val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
+        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
-        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onVideoQualityChange(viewModel.uiState.value.videoQualities[1])
 
         viewModel.onUrlChange(LINK_TWO)
@@ -579,9 +575,9 @@ class HomeViewModelTest {
         )
         val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
+        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
-        viewModel.onModeChange(HomeMode.VIDEO)
 
         viewModel.onListSubtitles()
         advanceUntilIdle()
@@ -599,9 +595,9 @@ class HomeViewModelTest {
         repository.source = sourceWithVideo()
         val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
+        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
-        viewModel.onModeChange(HomeMode.VIDEO)
 
         viewModel.onListSubtitles()
         advanceUntilIdle()
@@ -622,9 +618,9 @@ class HomeViewModelTest {
         )
         val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
+        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
-        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onListSubtitles()
         advanceUntilIdle()
 
@@ -644,9 +640,9 @@ class HomeViewModelTest {
         )
         val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
+        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
-        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onListSubtitles()
         advanceUntilIdle()
 
@@ -665,15 +661,14 @@ class HomeViewModelTest {
         )
         val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
+        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
-        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onListSubtitles()
         advanceUntilIdle()
         viewModel.onSubtitleChange("es")
-        viewModel.onModeChange(HomeMode.AUDIO)
 
-        viewModel.onDownload()
+        viewModel.onDownloadAudio()
         advanceUntilIdle()
 
         assertEquals(OutputType.AUDIO, repository.requestedOutputType)
@@ -689,9 +684,9 @@ class HomeViewModelTest {
         )
         val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
+        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
-        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onListSubtitles()
         advanceUntilIdle()
         viewModel.onSubtitleChange("es")
@@ -714,9 +709,9 @@ class HomeViewModelTest {
         )
         val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
+        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
-        viewModel.onModeChange(HomeMode.VIDEO)
 
         viewModel.onListSubtitles()
         advanceUntilIdle()
@@ -735,9 +730,9 @@ class HomeViewModelTest {
         )
         val viewModel = HomeViewModel(repository, settings, cookies)
         observe(viewModel)
+        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onUrlChange(LINK)
         advanceUntilIdle()
-        viewModel.onModeChange(HomeMode.VIDEO)
         viewModel.onListSubtitles()
         advanceUntilIdle()
         viewModel.onSubtitleChange("es")
@@ -882,6 +877,51 @@ class HomeViewModelTest {
 
         assertNull(repository.requestedPlaylistEntryIds)
         assertNull(viewModel.uiState.value.playlistPicker)
+        assertEquals("", viewModel.uiState.value.url)
+    }
+
+    @Test
+    fun `music and search tabs keep their pasted links completely separate`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+
+        viewModel.onUrlChange(LINK)
+        assertEquals(LINK, viewModel.uiState.value.url)
+
+        viewModel.onModeChange(HomeMode.VIDEO)
+        assertEquals("", viewModel.uiState.value.url)
+
+        viewModel.onUrlChange(LINK_TWO)
+        assertEquals(LINK_TWO, viewModel.uiState.value.url)
+
+        viewModel.onModeChange(HomeMode.AUDIO)
+        assertEquals(LINK, viewModel.uiState.value.url)
+    }
+
+    @Test
+    fun `resolving a link in search mode opens the pre-download config sheet`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        repository.source = sourceWithVideo()
+        val viewModel = HomeViewModel(repository, settings, cookies)
+        observe(viewModel)
+
+        viewModel.onUrlChange(LINK)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.searchConfigSheet.visible)
+
+        viewModel.onModeChange(HomeMode.VIDEO)
+        viewModel.onUrlChange(LINK_TWO)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.searchConfigSheet.visible)
+
+        viewModel.onSearchDownloadTypeChange(HomeMode.AUDIO)
+        viewModel.onStartConfiguredSearchDownload()
+        advanceUntilIdle()
+
+        assertEquals(OutputType.AUDIO, repository.requestedOutputType)
+        assertFalse(viewModel.uiState.value.searchConfigSheet.visible)
         assertEquals("", viewModel.uiState.value.url)
     }
 

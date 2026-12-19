@@ -205,13 +205,13 @@ private fun moveReplacing(source: File, target: File) {
 internal const val COOKIE_DIRECTORY_NAME = "cookies"
 
 /** The message shown when the persisted jar cannot be written. */
-internal const val JAR_TOO_LARGE = "The cookies file is too large"
+internal const val JAR_TOO_LARGE = "El archivo de cookies es demasiado grande"
 
 private const val COOKIE_FILE_NAME = "cookies.txt"
 private const val TEMPORARY_FILE_NAME = "cookies.txt.tmp"
 private const val BACKUP_FILE_NAME = "cookies.txt.bak"
 private const val IMPORT_MARKER_FILE_NAME = "imported-at"
-private const val STORAGE_FAILURE = "The cookies could not be stored"
+private const val STORAGE_FAILURE = "No se pudieron guardar las cookies"
 
 /** Netscape writes one cookie per line, in seven tab separated fields. */
 private const val FIELDS = 7

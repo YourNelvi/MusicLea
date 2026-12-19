@@ -111,7 +111,7 @@ class QueueStateTransitionsTest {
         active.forEach { state ->
             val row = rows.getValue("active-${state.name}")
             assertEquals(DownloadState.FAILED, row.state)
-            assertEquals("The app closed before the download finished", row.errorMessage)
+            assertEquals("La app se cerró antes de terminar la descarga", row.errorMessage)
         }
         ended.forEach { (state, before) -> assertEquals(before, rows.getValue("ended-${state.name}")) }
     }
@@ -197,7 +197,7 @@ class QueueStateTransitionsTest {
         advanceUntilIdle()
         val cancelled = dao.snapshot().first { it.id == third.id }
         assertEquals(DownloadState.CANCELED, cancelled.state)
-        assertEquals("Cancelled", cancelled.errorMessage)
+        assertEquals("Cancelada", cancelled.errorMessage)
         assertTrue(
             "the other two attempts keep going",
             dao.snapshot().filter { it.id != third.id }.all { it.state == DownloadState.DOWNLOADING },
@@ -220,7 +220,7 @@ class QueueStateTransitionsTest {
 
         val row = dao.snapshot().single()
         assertEquals(DownloadState.CANCELED, row.state)
-        assertEquals("Cancelled", row.errorMessage)
+        assertEquals("Cancelada", row.errorMessage)
         assertTrue(repository.start("https://example.com/song") is StartDownload.Started)
     }
 
@@ -237,7 +237,7 @@ class QueueStateTransitionsTest {
 
         val attempt = dao.snapshot().first { it.id == started.id }
         assertEquals(DownloadState.CANCELED, attempt.state)
-        assertEquals("Cancelled", attempt.errorMessage)
+        assertEquals("Cancelada", attempt.errorMessage)
         assertNull(engine.requestedOptions)
     }
 
@@ -252,7 +252,7 @@ class QueueStateTransitionsTest {
 
         val attempt = dao.snapshot().first { it.id == started.id }
         assertEquals(DownloadState.CANCELED, attempt.state)
-        assertEquals("That song is already in your collection", attempt.errorMessage)
+        assertEquals("Esa canción ya está en tu colección", attempt.errorMessage)
         assertNull(engine.requestedOptions)
     }
 

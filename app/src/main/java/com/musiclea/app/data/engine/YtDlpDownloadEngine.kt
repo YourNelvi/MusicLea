@@ -130,7 +130,7 @@ class YtDlpDownloadEngine(
     ): DownloadedFile {
         ensureReady()
         if (!destination.exists() && !destination.mkdirs()) {
-            throw DownloadEngineException("The download folder could not be created")
+            throw DownloadEngineException("No se pudo crear la carpeta de descargas")
         }
         return withContext(Dispatchers.IO) {
             val auth = engineAuthFor(url, cookies)
@@ -152,7 +152,7 @@ class YtDlpDownloadEngine(
                 throw engineFailure(error, auth.hasSession)
             }
             val file = selectProducedFile(destination.listFiles())
-                ?: throw DownloadEngineException("The download finished without producing a file")
+                ?: throw DownloadEngineException("La descarga terminó sin generar ningún archivo")
             DownloadedFile(
                 file = file,
                 extension = file.extension,
@@ -222,7 +222,7 @@ class YtDlpDownloadEngine(
                     FFmpeg.init(appContext)
                     YoutubeDL.init(appContext)
                 } catch (error: Exception) {
-                    throw DownloadEngineException("The download engine could not start", error)
+                    throw DownloadEngineException("No se pudo iniciar el motor de descargas", error)
                 }
             }
             initialized = true
@@ -494,7 +494,7 @@ internal fun describe(error: Throwable): String {
         ?: lines.lastOrNull()
         ?: ""
     val cleaned = text.removePrefix(ERROR_PREFIX).trim()
-    return cleaned.ifEmpty { "The download failed" }
+    return cleaned.ifEmpty { "La descarga falló" }
 }
 
 /**

@@ -15,8 +15,8 @@ enum class MusicLeaDestination(
     val label: String,
     val icon: ImageVector,
 ) {
-    Home(route = "home", label = "Home", icon = Icons.Filled.Home),
-    Downloads(route = "downloads", label = "Downloads", icon = MusicLeaIcons.Download),
+    Home(route = "home", label = "Inicio", icon = Icons.Filled.Home),
+    Downloads(route = "downloads", label = "Descargas", icon = MusicLeaIcons.Download),
 }
 
 /** The route Settings is pushed onto, outside the bar. */

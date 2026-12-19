@@ -57,6 +57,9 @@ abstract class DownloadDao {
     @Query("UPDATE downloads SET state = :state, bytesWritten = :bytesWritten WHERE id = :id")
     abstract suspend fun updateProgress(id: String, state: DownloadState, bytesWritten: Long)
 
+    @Query("UPDATE downloads SET qualityLabel = :qualityLabel WHERE id = :id")
+    abstract suspend fun updateQualityLabel(id: String, qualityLabel: String)
+
     @Query(
         "UPDATE downloads SET state = :state, destinationUri = :destinationUri, " +
             "bytesWritten = :bytesWritten, errorMessage = NULL, warning = :warning " +

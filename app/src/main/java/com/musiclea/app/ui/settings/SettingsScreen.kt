@@ -334,7 +334,7 @@ fun SettingsScreen(
                 )
                 ListItem(
                     headlineContent = { Text("Tema") },
-                    supportingContent = { Text("Siempre oscuro, con la paleta propia de MusicLea.") },
+                    supportingContent = { Text("Siempre oscuro, con la paleta propia de SoundReel.") },
                     colors = sectionItemColors(),
                 )
             }
@@ -584,7 +584,7 @@ private fun sectionItemColors(): ListItemColors =
     ListItemDefaults.colors(containerColor = Color.Transparent)
 
 private val LICENSE_ENTRIES = listOf(
-    LicenseEntry("MusicLea", "GNU General Public License v3.0", R.raw.gpl_3_0),
+    LicenseEntry("SoundReel", "GNU General Public License v3.0", R.raw.gpl_3_0),
     LicenseEntry("yt-dlp", "Unlicense", R.raw.unlicense),
     LicenseEntry(
         "youtubedl-android",

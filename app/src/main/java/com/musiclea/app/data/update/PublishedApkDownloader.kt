@@ -119,8 +119,7 @@ class PublishedApkDownloader(
             if (!actualSha256.equals(expectedSha256.trim(), ignoreCase = true)) {
                 partial.delete()
                 return@withContext ApkDownloadResult.Failure(
-                    "The APK does not match the published SHA-256. It was discarded without " +
-                        "installing it.",
+                    "El APK no coincide con el SHA-256 publicado. Se descartó sin instalar.",
                 )
             }
 
@@ -130,14 +129,14 @@ class PublishedApkDownloader(
             if (!partial.renameTo(target)) {
                 partial.delete()
                 return@withContext ApkDownloadResult.Failure(
-                    "The downloaded APK could not be saved.",
+                    "No se pudo guardar el APK descargado.",
                 )
             }
 
             ApkDownloadResult.Success(target)
         } catch (error: IOException) {
             partial.delete()
-            ApkDownloadResult.Failure("No connection. Check your network and try again.")
+            ApkDownloadResult.Failure("Sin conexión. Revisa tu red e inténtalo de nuevo.")
         } finally {
             connection.disconnect()
             if (!currentCoroutineContext().isActive) {

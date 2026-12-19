@@ -140,7 +140,7 @@ class OfflineDownloadRepositoryTest {
         repository.start("https://example.com/clip", null, OutputType.VIDEO)
         advanceUntilIdle()
 
-        assertEquals("Best up to 720p", dao.snapshot().single().qualityLabel)
+        assertEquals("Mejor hasta 720p", dao.snapshot().single().qualityLabel)
     }
 
     @Test
@@ -257,7 +257,7 @@ class OfflineDownloadRepositoryTest {
         assertEquals(2, recovered)
         val attempts = dao.snapshot()
         assertTrue(attempts.all { it.state == DownloadState.FAILED })
-        assertTrue(attempts.all { it.errorMessage == "The app closed before the download finished" })
+        assertTrue(attempts.all { it.errorMessage == "La app se cerró antes de terminar la descarga" })
     }
 
     @Test
@@ -282,7 +282,7 @@ class OfflineDownloadRepositoryTest {
 
         val attempt = dao.snapshot().single()
         assertEquals(DownloadState.CANCELED, attempt.state)
-        assertEquals("Cancelled", attempt.errorMessage)
+        assertEquals("Cancelada", attempt.errorMessage)
         assertEquals(started.id, engine.cancelledProcess)
     }
 
@@ -298,7 +298,7 @@ class OfflineDownloadRepositoryTest {
 
         val attempt = dao.snapshot().single()
         assertEquals(DownloadState.CANCELED, attempt.state)
-        assertEquals("Cancelled", attempt.errorMessage)
+        assertEquals("Cancelada", attempt.errorMessage)
         assertTrue(repository.start("https://example.com/song") is StartDownload.Started)
     }
 
@@ -568,7 +568,7 @@ class OfflineDownloadRepositoryTest {
 
         val row = dao.snapshot().single()
         assertEquals(DownloadState.FAILED, row.state)
-        assertTrue(row.errorMessage.orEmpty().contains("nothing to download"))
+        assertTrue(row.errorMessage.orEmpty().contains("nada para descargar"))
     }
 
     @Test
@@ -606,7 +606,7 @@ class OfflineDownloadRepositoryTest {
 
         val attempt = dao.snapshot().single()
         assertEquals(DownloadState.CANCELED, attempt.state)
-        assertEquals("Cancelled", attempt.errorMessage)
+        assertEquals("Cancelada", attempt.errorMessage)
         assertNull(attempt.destinationUri)
         assertNull(publisher.publishedFile)
         assertTrue("the staging directory survived the cancellation", !staging.exists())
@@ -734,7 +734,7 @@ class OfflineDownloadRepositoryTest {
         val attempt = dao.snapshot().first { it.id == started.id }
         // The attempt was stopped on purpose by the policy the user set, so it did not fail.
         assertEquals(DownloadState.CANCELED, attempt.state)
-        assertEquals("That song is already in your collection", attempt.errorMessage)
+        assertEquals("Esa canción ya está en tu colección", attempt.errorMessage)
         assertNull(engine.requestedOptions)
         assertTrue(repository.observeDecisions().first().isEmpty())
     }
@@ -793,7 +793,7 @@ class OfflineDownloadRepositoryTest {
 
         val attempt = dao.snapshot().first { it.id == started.id }
         assertEquals(DownloadState.CANCELED, attempt.state)
-        assertEquals("Cancelled", attempt.errorMessage)
+        assertEquals("Cancelada", attempt.errorMessage)
         assertNull(engine.requestedOptions)
     }
 
@@ -846,7 +846,7 @@ class OfflineDownloadRepositoryTest {
 
         val attempt = dao.snapshot().single()
         assertEquals(DownloadState.COMPLETED, attempt.state)
-        assertEquals("Saved without the cover art", attempt.warning)
+        assertEquals("Guardado sin carátula", attempt.warning)
         assertEquals(1, cover.inspected.size)
         assertEquals(attempt.warning, repository.observeDownloads().first().single().warning)
     }

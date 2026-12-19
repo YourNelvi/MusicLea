@@ -90,7 +90,7 @@ class UpdateCheckerTest {
 
     @Test
     fun `a release without notes says so`() {
-        assertEquals("No release notes.", cleanReleaseNotes("   "))
+        assertEquals("Sin notas de la versión.", cleanReleaseNotes("   "))
     }
 
     @Test

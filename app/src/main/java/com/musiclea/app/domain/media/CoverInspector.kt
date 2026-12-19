@@ -13,4 +13,7 @@ interface CoverInspector {
 
     /** True when [file] carries an embedded picture. */
     suspend fun hasEmbeddedCover(file: File): Boolean
+
+    /** Returns the actual video resolution height in pixels, or null when unknown. */
+    suspend fun videoHeight(file: File): Int? = null
 }

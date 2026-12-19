@@ -22,8 +22,8 @@ class VideoRowMapperTest {
     fun `falls back to an unknown title and artist when the device reports none`() {
         val entity = row(title = "  ", artist = "<unknown>").toVideoEntity()
 
-        assertEquals("Unknown title", entity.title)
-        assertEquals("Unknown artist", entity.artist)
+        assertEquals("Título desconocido", entity.title)
+        assertEquals("Artista desconocido", entity.artist)
     }
 
     @Test

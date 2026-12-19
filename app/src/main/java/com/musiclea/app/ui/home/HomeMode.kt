@@ -13,8 +13,8 @@ import com.musiclea.app.domain.engine.OutputType
  * @property description what a screen reader announces for the section.
  */
 enum class HomeMode(val label: String, val description: String) {
-    AUDIO(label = "AUDIO", description = "Descargar audio"),
-    VIDEO(label = "VIDEO", description = "Descargar video"),
+    AUDIO(label = "MÚSICA", description = "Descargar música"),
+    VIDEO(label = "BUSCAR", description = "Buscar y descargar"),
 }
 
 /** The medium this section produces. */

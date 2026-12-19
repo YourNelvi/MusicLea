@@ -131,7 +131,7 @@ class YtDlpDownloadEngineTest {
 
     @Test
     fun `never reports an empty reason`() {
-        assertEquals("The download failed", describe(RuntimeException("   ")))
+        assertEquals("La descarga falló", describe(RuntimeException("   ")))
     }
 
     @Test

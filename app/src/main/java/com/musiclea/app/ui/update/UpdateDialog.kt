@@ -54,7 +54,7 @@ fun UpdateDialog(
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "MusicLea ${update.versionName}",
+                    text = "SoundReel ${update.versionName}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                 )
@@ -86,7 +86,7 @@ fun UpdateDialog(
                     // the fear of a malware warning that is only about the distribution channel.
                     Text(
                         text = "Si Android muestra un aviso de Play Protect, elige " +
-                            "\"Instalar de todas formas\": MusicLea se publica fuera de Play Store.",
+                            "\"Instalar de todas formas\": SoundReel se publica fuera de Play Store.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -195,7 +195,7 @@ fun InstallPermissionDialog(
             Text(
                 text = "Android no permite que una app instale un paquete descargado fuera de " +
                     "la tienda sin tu permiso.\n\nActiva \"Instalar aplicaciones desconocidas\" para " +
-                    "MusicLea e inténtalo de nuevo.",
+                    "SoundReel e inténtalo de nuevo.",
                 style = MaterialTheme.typography.bodyMedium,
             )
         },

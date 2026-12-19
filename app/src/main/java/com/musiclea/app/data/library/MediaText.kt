@@ -1,7 +1,7 @@
 package com.musiclea.app.data.library
 
-internal const val UNKNOWN_TITLE = "Unknown title"
-internal const val UNKNOWN_ARTIST = "Unknown artist"
+internal const val UNKNOWN_TITLE = "Título desconocido"
+internal const val UNKNOWN_ARTIST = "Artista desconocido"
 private const val UNKNOWN_MARKER = "<unknown>"
 
 /**

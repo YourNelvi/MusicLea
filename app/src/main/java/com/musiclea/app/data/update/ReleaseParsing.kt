@@ -164,7 +164,7 @@ internal fun cleanReleaseNotes(body: String): String {
         .replace(Regex("\n{3,}"), "\n\n")
         .trim()
 
-    return cleaned.ifBlank { "No release notes." }
+    return cleaned.ifBlank { "Sin notas de la versión." }
 }
 
 /** Decimal megabytes, matching how APK sizes are usually quoted. */

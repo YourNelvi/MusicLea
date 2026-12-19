@@ -26,7 +26,7 @@ class SystemApkInstaller(
 
     override fun install(apk: File): ApkInstallResult {
         if (!apk.isFile || apk.length() <= 0L) {
-            return ApkInstallResult.Failed("The downloaded APK is no longer there.")
+            return ApkInstallResult.Failed("El APK descargado ya no está disponible.")
         }
 
         if (!canInstall()) return ApkInstallResult.NeedsPermission
@@ -50,7 +50,7 @@ class SystemApkInstaller(
 
             ApkInstallResult.Started
         } catch (error: Exception) {
-            ApkInstallResult.Failed("Android's installer could not be opened.")
+            ApkInstallResult.Failed("No se pudo abrir el instalador de Android.")
         }
     }
 

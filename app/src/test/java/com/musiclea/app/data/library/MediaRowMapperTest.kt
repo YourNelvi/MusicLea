@@ -19,21 +19,21 @@ class MediaRowMapperTest {
 
     @Test
     fun `falls back to an unknown title when the title is missing`() {
-        assertEquals("Unknown title", row(title = null).toTrackEntity().title)
-        assertEquals("Unknown title", row(title = "   ").toTrackEntity().title)
+        assertEquals("Título desconocido", row(title = null).toTrackEntity().title)
+        assertEquals("Título desconocido", row(title = "   ").toTrackEntity().title)
     }
 
     @Test
     fun `falls back to an unknown artist when the artist is missing`() {
-        assertEquals("Unknown artist", row(artist = null).toTrackEntity().artist)
-        assertEquals("Unknown artist", row(artist = "  ").toTrackEntity().artist)
+        assertEquals("Artista desconocido", row(artist = null).toTrackEntity().artist)
+        assertEquals("Artista desconocido", row(artist = "  ").toTrackEntity().artist)
     }
 
     @Test
     fun `never stores the literal unknown marker`() {
         val entity = row(artist = "<unknown>", album = "<unknown>").toTrackEntity()
 
-        assertEquals("Unknown artist", entity.artist)
+        assertEquals("Artista desconocido", entity.artist)
         assertNull(entity.album)
     }
 
@@ -64,8 +64,8 @@ class MediaRowMapperTest {
             durationMs = 0L,
         ).toTrackEntity()
 
-        assertEquals("Unknown title", entity.title)
-        assertEquals("Unknown artist", entity.artist)
+        assertEquals("Título desconocido", entity.title)
+        assertEquals("Artista desconocido", entity.artist)
         assertNull(entity.album)
         assertEquals(0L, entity.durationMs)
     }

@@ -18,6 +18,7 @@ import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
+import com.musiclea.app.domain.engine.detectedVideoQualityLabel
 import com.musiclea.app.domain.engine.downloadQualityLabel
 import com.musiclea.app.domain.lyrics.LyricsEmbedder
 import com.musiclea.app.domain.lyrics.LyricsProvider
@@ -332,7 +333,7 @@ class OfflineDownloadRepository(
             playlist.entries.filter { it.sourceId in selectedEntryIds }
         }
         if (entries.isEmpty()) {
-            markFailed(placeholderId, DownloadEngineException("That playlist has nothing to download"))
+            markFailed(placeholderId, DownloadEngineException("Esa playlist no tiene nada para descargar"))
             return
         }
         // The list appears atomically: a cancellation that lands while the rows are written must
@@ -451,6 +452,12 @@ class OfflineDownloadRepository(
                     // staging copy is deleted right after.
                     val coverMissing = options.embedCover && !coverInspector.hasEmbeddedCover(downloaded.file)
                     val warning = if (coverMissing) NO_COVER_WARNING else null
+                    val actualVideoLabel = if (outputType == OutputType.VIDEO) {
+                        coverInspector.videoHeight(downloaded.file)
+                            ?.let { height -> detectedVideoQualityLabel(height, downloaded.extension) }
+                    } else {
+                        null
+                    }
 
                     if (outputType == OutputType.AUDIO && options.embedLyrics) {
                         val queryTitle = cleanTitle(resolved.title).ifBlank { resolved.title }
@@ -511,6 +518,7 @@ class OfflineDownloadRepository(
                         // file no attempt points at, while the list shows a cancelled download that
                         // left nothing.
                         withContext(NonCancellable) {
+                            actualVideoLabel?.let { downloadDao.updateQualityLabel(id, it) }
                             downloadDao.updateCompleted(
                                 id = id,
                                 state = DownloadState.COMPLETED,
@@ -607,7 +615,7 @@ class OfflineDownloadRepository(
                 directory.deleteRecursively()
             }
         }
-        throw lastError ?: DownloadEngineException("The download failed")
+        throw lastError ?: DownloadEngineException("La descarga falló")
     }
 
     /**
@@ -763,10 +771,10 @@ private fun DownloadEntity.toDomain(): Download = Download(
 )
 
 private const val ALBUM = "MusicLea"
-private const val NO_COVER_WARNING = "Saved without the cover art"
-private const val CANCELLED_MESSAGE = "Cancelled"
-private const val DUPLICATE_MESSAGE = "That song is already in your collection"
-private const val INTERRUPTED_MESSAGE = "The app closed before the download finished"
+private const val NO_COVER_WARNING = "Guardado sin carátula"
+private const val CANCELLED_MESSAGE = "Cancelada"
+private const val DUPLICATE_MESSAGE = "Esa canción ya está en tu colección"
+private const val INTERRUPTED_MESSAGE = "La app se cerró antes de terminar la descarga"
 
 /** One try, plus the one retry S14 asks for. */
 private const val MAX_DOWNLOAD_ATTEMPTS = 2

@@ -72,12 +72,12 @@ class DownloadRecoveryAndCancelTest {
         assertEquals(2, recovered)
         val rows = dao.snapshot().associateBy { it.id }
         assertEquals(DownloadState.FAILED, rows.getValue("queued").state)
-        assertEquals("The app closed before the download finished", rows.getValue("queued").errorMessage)
+        assertEquals("La app se cerró antes de terminar la descarga", rows.getValue("queued").errorMessage)
         assertEquals("Queued song", rows.getValue("queued").title)
         assertEquals(7L, rows.getValue("queued").bytesWritten)
         assertEquals(123L, rows.getValue("queued").createdAt)
         assertEquals(DownloadState.FAILED, rows.getValue("running").state)
-        assertEquals("The app closed before the download finished", rows.getValue("running").errorMessage)
+        assertEquals("La app se cerró antes de terminar la descarga", rows.getValue("running").errorMessage)
         assertEquals(completed, rows.getValue("done"))
         assertEquals(failed, rows.getValue("failed"))
     }
@@ -121,7 +121,7 @@ class DownloadRecoveryAndCancelTest {
         val row = dao.snapshot().single()
         assertEquals(started.id, row.id)
         assertEquals(DownloadState.CANCELED, row.state)
-        assertEquals("Cancelled", row.errorMessage)
+        assertEquals("Cancelada", row.errorMessage)
         assertEquals(0, engine.resolveCalls)
         assertEquals(listOf(started.id), engine.cancelled)
         assertTrue(repository.observeProgress().first().isEmpty())
@@ -140,7 +140,7 @@ class DownloadRecoveryAndCancelTest {
 
         val row = dao.snapshot().single()
         assertEquals(DownloadState.CANCELED, row.state)
-        assertEquals("Cancelled", row.errorMessage)
+        assertEquals("Cancelada", row.errorMessage)
     }
 
     @Test
@@ -156,7 +156,7 @@ class DownloadRecoveryAndCancelTest {
 
         val row = dao.snapshot().single()
         assertEquals(DownloadState.CANCELED, row.state)
-        assertEquals("Cancelled", row.errorMessage)
+        assertEquals("Cancelada", row.errorMessage)
         assertEquals(listOf(started.id), engine.cancelled)
         assertTrue(repository.observeProgress().first().isEmpty())
 
@@ -207,7 +207,7 @@ class DownloadRecoveryAndCancelTest {
 
         val row = dao.snapshot().single()
         assertEquals(DownloadState.FAILED, row.state)
-        assertEquals("The app closed before the download finished", row.errorMessage)
+        assertEquals("La app se cerró antes de terminar la descarga", row.errorMessage)
     }
 
     @Test
@@ -234,7 +234,7 @@ class DownloadRecoveryAndCancelTest {
 
         val row = dao.snapshot().single()
         assertEquals(DownloadState.CANCELED, row.state)
-        assertEquals("Cancelled", row.errorMessage)
+        assertEquals("Cancelada", row.errorMessage)
     }
 
     @Test
@@ -250,7 +250,7 @@ class DownloadRecoveryAndCancelTest {
 
         val rows = dao.snapshot().associateBy { it.id }
         assertEquals(DownloadState.CANCELED, rows.getValue(a.id).state)
-        assertEquals("Cancelled", rows.getValue(a.id).errorMessage)
+        assertEquals("Cancelada", rows.getValue(a.id).errorMessage)
         assertEquals(DownloadState.DOWNLOADING, rows.getValue(b.id).state)
         assertNull(rows.getValue(b.id).errorMessage)
 

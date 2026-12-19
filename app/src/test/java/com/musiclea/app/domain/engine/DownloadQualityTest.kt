@@ -65,14 +65,20 @@ class DownloadQualityTest {
     @Test
     fun `a video download without a pinned quality names the ceiling it chose under`() {
         assertEquals(
-            "Best up to 1080p",
+            "Mejor hasta 1080p",
             downloadQualityLabel(DownloadOptions(outputType = OutputType.VIDEO)),
         )
         assertEquals(
-            "Best up to 720p",
+            "Mejor hasta 720p",
             downloadQualityLabel(
                 DownloadOptions(outputType = OutputType.VIDEO, resolutionCap = ResolutionCap.P720),
             ),
         )
+    }
+
+    @Test
+    fun `detected video quality formats actual height and container`() {
+        assertEquals("1080p · MP4", detectedVideoQualityLabel(1080, "mp4"))
+        assertEquals("MP4", detectedVideoQualityLabel(null, "mp4"))
     }
 }
