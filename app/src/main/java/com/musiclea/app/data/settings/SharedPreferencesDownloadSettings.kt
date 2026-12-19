@@ -56,6 +56,7 @@ class SharedPreferencesDownloadSettings(
             putString(RESOLUTION_CAP_KEY, next.resolutionCap.name)
             putBoolean(DOWNLOAD_SUBTITLES_KEY, next.downloadSubtitles)
             putString(MAX_CONCURRENT_KEY, next.maxConcurrentDownloads.name)
+            putBoolean(WIFI_ONLY_KEY, next.wifiOnly)
         }
         state.value = read()
     }
@@ -83,6 +84,7 @@ class SharedPreferencesDownloadSettings(
                 fallback.downloadSubtitles,
             ),
             maxConcurrentDownloads = maxConcurrentDownloads(),
+            wifiOnly = preferences.getBoolean(WIFI_ONLY_KEY, fallback.wifiOnly),
         )
     }
 
@@ -165,5 +167,6 @@ class SharedPreferencesDownloadSettings(
         const val RESOLUTION_CAP_KEY = "resolution_cap"
         const val DOWNLOAD_SUBTITLES_KEY = "download_subtitles"
         const val MAX_CONCURRENT_KEY = "max_concurrent_downloads"
+        const val WIFI_ONLY_KEY = "wifi_only"
     }
 }

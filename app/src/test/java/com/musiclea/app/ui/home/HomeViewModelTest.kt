@@ -533,7 +533,7 @@ class HomeViewModelTest {
         viewModel.onImportCookies("nothing")
         advanceUntilIdle()
 
-        assertEquals("That file is not a Netscape cookies.txt", viewModel.uiState.value.sessionNotice)
+        assertEquals("Ese archivo no es un cookies.txt en formato Netscape", viewModel.uiState.value.sessionNotice)
         assertEquals(CookieStoreId.INSTAGRAM, viewModel.uiState.value.sessionService)
         assertEquals(1, repository.previewCount)
     }
@@ -550,7 +550,7 @@ class HomeViewModelTest {
         viewModel.onImportCookies(null)
         advanceUntilIdle()
 
-        assertEquals("The file could not be read", viewModel.uiState.value.sessionNotice)
+        assertEquals("No se pudo leer el archivo", viewModel.uiState.value.sessionNotice)
         assertEquals(0, cookies.importCount)
     }
 

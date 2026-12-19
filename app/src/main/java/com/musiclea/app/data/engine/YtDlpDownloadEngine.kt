@@ -101,6 +101,11 @@ class YtDlpDownloadEngine(
             thumbnail = info.thumbnail,
             formats = info.formats.toRawFormats(),
             fallbackUrl = url,
+            album = runCatching { info.javaClass.getMethod("getAlbum").invoke(info) as? String }.getOrNull(),
+            trackNumber = runCatching {
+                (info.javaClass.getMethod("getTrackNumber").invoke(info) as? Number)?.toInt()
+                    ?: (info.javaClass.getMethod("getPlaylistIndex").invoke(info) as? Number)?.toInt()
+            }.getOrNull(),
         )
     }
 
@@ -340,6 +345,8 @@ internal fun buildResolvedSource(
     thumbnail: String?,
     formats: List<RawFormat>? = null,
     fallbackUrl: String,
+    album: String? = null,
+    trackNumber: Int? = null,
 ): ResolvedSource = ResolvedSource(
     sourceId = id?.takeIf { it.isNotBlank() }
         ?: displayId?.takeIf { it.isNotBlank() }
@@ -352,6 +359,8 @@ internal fun buildResolvedSource(
     thumbnailUrl = thumbnail?.takeIf { it.isNotBlank() },
     audioStreams = buildAudioStreams(formats),
     videoQualities = buildVideoQualities(formats),
+    album = album?.takeIf { it.isNotBlank() },
+    trackNumber = trackNumber?.takeIf { it > 0 },
 )
 
 /**

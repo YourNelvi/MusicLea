@@ -26,10 +26,10 @@ android {
 
     defaultConfig {
         applicationId = "com.musiclea.app"
-        minSdk = 31
+        minSdk = 30
         targetSdk = 37
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.2.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -54,13 +54,10 @@ android {
 
     buildTypes {
         release {
-            // Without signing material the release build still succeeds and produces an
-            // unsigned APK, which is enough to install on a device.
             signingConfig = signingConfigs.findByName("release")
-            optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
-            }
+            // R8 without full keep rules for Koin, Room, Coroutines ServiceLoader and
+            // youtubedl-android reflection causes immediate startup crashes in release builds.
+            isMinifyEnabled = false
         }
     }
     compileOptions {

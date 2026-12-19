@@ -69,6 +69,15 @@ interface DownloadRepository {
     /** Stops the attempt running under [id]. */
     fun cancel(id: String)
 
+    /** Retries a failed or canceled attempt under [id]. */
+    suspend fun retry(id: String): StartDownload
+
+    /** Removes a finished, failed or canceled attempt from the queue history. */
+    suspend fun delete(id: String)
+
+    /** Removes all completed, failed and canceled entries from the queue history. */
+    suspend fun clearFinished()
+
     /**
      * The attempts waiting for an answer about a duplicate, newest last.
      *

@@ -15,6 +15,7 @@ class PlaylistReadingTest {
         assertTrue(isPlaylistLink("https://www.youtube.com/playlist?list=PL123"))
         assertTrue(isPlaylistLink("https://music.youtube.com/playlist?list=PL123"))
         assertTrue(isPlaylistLink("https://m.youtube.com/playlist/?list=PL123"))
+        assertTrue(isPlaylistLink("https://music.youtube.com/browse/MPREb_123456"))
     }
 
     @Test

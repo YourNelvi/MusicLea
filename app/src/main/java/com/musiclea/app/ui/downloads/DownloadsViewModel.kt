@@ -23,17 +23,17 @@ import kotlinx.coroutines.launch
  * without losing the other.
  */
 enum class DownloadFilter(val label: String) {
-    ALL(label = "All"),
+    ALL(label = "Todos"),
     AUDIO(label = "Audio"),
     VIDEO(label = "Video"),
 }
 
 /** How the downloads queue orders what it shows. */
 enum class DownloadSort(val label: String) {
-    NEWEST(label = "Newest"),
-    OLDEST(label = "Oldest"),
-    NAME(label = "Name"),
-    SIZE(label = "Size"),
+    NEWEST(label = "Más reciente"),
+    OLDEST(label = "Más antiguo"),
+    NAME(label = "Nombre"),
+    SIZE(label = "Tamaño"),
 }
 
 data class DownloadsUiState(
@@ -119,6 +119,27 @@ class DownloadsViewModel(
     /** Stops the attempt running under [id] and marks it cancelled. */
     fun cancel(id: String) {
         repository.cancel(id)
+    }
+
+    /** Retries a failed or canceled attempt under [id]. */
+    fun retry(id: String) {
+        viewModelScope.launch {
+            repository.retry(id)
+        }
+    }
+
+    /** Removes a finished, failed or canceled attempt from the queue history. */
+    fun delete(id: String) {
+        viewModelScope.launch {
+            repository.delete(id)
+        }
+    }
+
+    /** Removes all completed, failed and canceled entries from the queue history. */
+    fun clearFinished() {
+        viewModelScope.launch {
+            repository.clearFinished()
+        }
     }
 
     /** Shows only the attempts of one medium, or all of them. */

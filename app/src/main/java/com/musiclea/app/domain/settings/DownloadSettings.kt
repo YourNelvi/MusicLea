@@ -84,6 +84,11 @@ interface DownloadSettings {
         update { it.copy(maxConcurrentDownloads = value) }
     }
 
+    /** Whether downloads are restricted to Wi-Fi / unmetered networks. */
+    fun setWifiOnly(enabled: Boolean) {
+        update { it.copy(wifiOnly = enabled) }
+    }
+
     /** Whether the video section offers the subtitles a link has and embeds the one picked. */
     fun setDownloadSubtitles(enabled: Boolean) {
         update { it.copy(downloadSubtitles = enabled) }

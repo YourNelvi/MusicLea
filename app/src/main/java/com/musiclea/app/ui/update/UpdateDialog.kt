@@ -46,7 +46,7 @@ fun UpdateDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Update available",
+                text = "Actualización disponible",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -59,7 +59,7 @@ fun UpdateDialog(
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    text = "Version $installedVersion is installed.",
+                    text = "Versión $installedVersion instalada.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -68,7 +68,7 @@ fun UpdateDialog(
                     val size = formatApkSize(bytes)
                     if (size.isNotEmpty()) {
                         Text(
-                            text = "APK size: $size",
+                            text = "Tamaño del APK: $size",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -77,7 +77,7 @@ fun UpdateDialog(
 
                 if (update.downloadable) {
                     Text(
-                        text = "The SHA-256 is checked before installing.",
+                        text = "Se verificará el SHA-256 antes de instalar.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -85,8 +85,8 @@ fun UpdateDialog(
                     // it warns on apps Google has never seen published there. Saying so here saves
                     // the fear of a malware warning that is only about the distribution channel.
                     Text(
-                        text = "If Android shows a Play Protect warning, choose " +
-                            "\"Install anyway\": MusicLea is published outside the Play Store.",
+                        text = "Si Android muestra un aviso de Play Protect, elige " +
+                            "\"Instalar de todas formas\": MusicLea se publica fuera de Play Store.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -127,19 +127,19 @@ fun UpdateDialog(
         confirmButton = {
             Row(horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onOpenRelease) {
-                    Text("View release")
+                    Text("Ver versión")
                 }
 
                 if (update.downloadable) {
                     TextButton(onClick = if (downloading) onCancelDownload else onDownload) {
-                        Text(if (downloading) "Cancel" else "Download")
+                        Text(if (downloading) "Cancelar" else "Descargar")
                     }
                 }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Later")
+                Text("Más tarde")
             }
         },
     )
@@ -151,7 +151,7 @@ private fun DownloadProgress(state: UpdateDownloadState.Downloading) {
 
     Spacer(modifier = Modifier.height(12.dp))
     Text(
-        text = if (percent != null) "Downloading… $percent %" else "Downloading…",
+        text = if (percent != null) "Descargando… $percent %" else "Descargando…",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -186,32 +186,32 @@ fun InstallPermissionDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Permission needed",
+                text = "Permiso necesario",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
             )
         },
         text = {
             Text(
-                text = "Android does not let an app install a package downloaded outside the " +
-                    "store without your permission.\n\nTurn on \"Install unknown apps\" for " +
-                    "MusicLea and try again.",
+                text = "Android no permite que una app instale un paquete descargado fuera de " +
+                    "la tienda sin tu permiso.\n\nActiva \"Instalar aplicaciones desconocidas\" para " +
+                    "MusicLea e inténtalo de nuevo.",
                 style = MaterialTheme.typography.bodyMedium,
             )
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onOpenSettings) {
-                    Text("Open settings")
+                    Text("Abrir ajustes")
                 }
                 TextButton(onClick = onRetry) {
-                    Text("I enabled it")
+                    Text("Ya lo activé")
                 }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Later")
+                Text("Más tarde")
             }
         },
     )

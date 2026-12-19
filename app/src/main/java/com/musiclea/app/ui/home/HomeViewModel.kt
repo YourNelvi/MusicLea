@@ -385,7 +385,7 @@ private data class PlaylistDialogState(
     ) {
         val target = url.value.trim()
         if (target.isEmpty()) {
-            rejection.value = "Paste a link first"
+            rejection.value = "Pega un enlace primero"
             return
         }
         // The medium decides what the download produces, and the quality the user pinned travels
@@ -447,13 +447,13 @@ private data class PlaylistDialogState(
     fun onImportCookies(text: String?) {
         val service = sessionService.value ?: return
         if (text == null) {
-            sessionNotice.value = "The file could not be read"
+            sessionNotice.value = "No se pudo leer el archivo"
             return
         }
         when (val result = cookies.import(service, text)) {
             is CookieImport.Imported -> onUrlChange(url.value)
-            CookieImport.NotNetscape -> sessionNotice.value = "That file is not a Netscape cookies.txt"
-            CookieImport.Empty -> sessionNotice.value = "The file held no cookies"
+            CookieImport.NotNetscape -> sessionNotice.value = "Ese archivo no es un cookies.txt en formato Netscape"
+            CookieImport.Empty -> sessionNotice.value = "El archivo no contenía cookies"
             is CookieImport.Failed -> sessionNotice.value = result.reason
         }
     }
@@ -502,7 +502,7 @@ private data class PlaylistDialogState(
                     throw cancellation
                 } catch (error: Exception) {
                     if (generation == previewGeneration) {
-                        rejection.value = error.message ?: "The subtitles could not be listed"
+                        rejection.value = error.message ?: "No se pudieron listar los subtítulos"
                     }
                     null
                 }

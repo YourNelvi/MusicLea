@@ -130,7 +130,7 @@ class QueueStateTransitionsTest {
             val result = repository().start(url)
             assertTrue(
                 "$state must keep its link busy, got $result",
-                result is StartDownload.Rejected && result.reason == "That link is already downloading",
+                result is StartDownload.Rejected && result.reason == "Ese enlace ya se está descargando",
             )
         }
         listOf(DownloadState.COMPLETED, DownloadState.FAILED, DownloadState.CANCELED).forEach { state ->

@@ -5,9 +5,6 @@ import com.musiclea.app.data.download.OfflineDownloadRepository
 import com.musiclea.app.data.engine.COOKIE_DIRECTORY_NAME
 import com.musiclea.app.data.engine.FileCookieStore
 import com.musiclea.app.data.engine.YtDlpDownloadEngine
-import com.musiclea.app.data.library.LibraryScanner
-import com.musiclea.app.data.library.MediaStoreLibraryScanner
-import com.musiclea.app.data.library.OfflineLibraryRepository
 import com.musiclea.app.data.lyrics.FfmpegLyricsEmbedder
 import com.musiclea.app.data.lyrics.LrcLibClient
 import com.musiclea.app.data.local.MIGRATION_1_2
@@ -30,17 +27,19 @@ import com.musiclea.app.domain.engine.DownloadEngine
 import com.musiclea.app.domain.lyrics.LyricsEmbedder
 import com.musiclea.app.domain.lyrics.LyricsProvider
 import com.musiclea.app.domain.media.CoverInspector
+import com.musiclea.app.domain.network.NetworkPolicy
 import com.musiclea.app.domain.publish.MediaPublisher
 import com.musiclea.app.domain.repository.DownloadRepository
-import com.musiclea.app.domain.repository.LibraryRepository
+import com.musiclea.app.domain.repository.DownloadServiceController
 import com.musiclea.app.domain.settings.DownloadSettings
 import com.musiclea.app.domain.update.ApkDownloader
 import com.musiclea.app.domain.update.ApkInstaller
 import com.musiclea.app.domain.update.AppUpdateChecker
+import com.musiclea.app.platform.AndroidDownloadServiceController
+import com.musiclea.app.platform.AndroidNetworkPolicy
 import com.musiclea.app.ui.AppViewModel
 import com.musiclea.app.ui.downloads.DownloadsViewModel
 import com.musiclea.app.ui.home.HomeViewModel
-import com.musiclea.app.ui.library.LibraryViewModel
 import com.musiclea.app.ui.settings.SettingsViewModel
 import com.musiclea.app.ui.update.UpdateViewModel
 import org.koin.android.ext.koin.androidContext
@@ -72,10 +71,6 @@ val appModule = module {
     single { get<MusicLeaDatabase>().downloadDao() }
     single { get<MusicLeaDatabase>().videoDao() }
 
-    single<LibraryScanner> { MediaStoreLibraryScanner(androidContext().contentResolver) }
-
-    single<LibraryRepository> { OfflineLibraryRepository(get(), get(), get()) }
-
     single { ApplicationScope() }
 
     single {
@@ -103,8 +98,24 @@ val appModule = module {
 
     single<LyricsEmbedder> { FfmpegLyricsEmbedder(androidContext()) }
 
+    single<NetworkPolicy> { AndroidNetworkPolicy(androidContext()) }
+
+    single<DownloadServiceController> { AndroidDownloadServiceController(androidContext()) }
+
     single<DownloadRepository> {
-        OfflineDownloadRepository(get(), get(), get(), get(), get(), get(), get(), get(), get())
+        OfflineDownloadRepository(
+            downloadDao = get(),
+            engine = get(),
+            publisher = get(),
+            coverInspector = get(),
+            settings = get(),
+            applicationScope = get(),
+            downloadRoot = get(),
+            lyricsProvider = get(),
+            lyricsEmbedder = get(),
+            networkPolicy = get(),
+            serviceController = get(),
+        )
     }
 
     single { UpdatePreferences(androidContext()) }
@@ -116,7 +127,6 @@ val appModule = module {
     single<ApkInstaller> { SystemApkInstaller(androidContext()) }
 
     viewModelOf(::AppViewModel)
-    viewModel { LibraryViewModel(get(), get(), get(), get()) }
     viewModelOf(::HomeViewModel)
     viewModel { DownloadsViewModel(get(), get()) }
     viewModelOf(::SettingsViewModel)

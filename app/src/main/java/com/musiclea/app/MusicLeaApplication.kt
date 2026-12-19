@@ -1,9 +1,11 @@
 package com.musiclea.app
 
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import com.musiclea.app.di.ApplicationScope
 import com.musiclea.app.di.appModule
 import com.musiclea.app.domain.repository.DownloadRepository
+import com.musiclea.app.platform.DownloadForegroundService
 import kotlinx.coroutines.launch
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
@@ -13,8 +15,10 @@ import org.koin.core.context.startKoin
 class MusicLeaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        DownloadForegroundService.ensureChannel(this)
         startKoin {
-            androidLogger()
+            if (isDebuggable) androidLogger()
             androidContext(this@MusicLeaApplication)
             modules(appModule)
         }

@@ -18,6 +18,7 @@ import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.engine.ResolutionCap
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.model.DownloadState
+import com.musiclea.app.domain.model.IN_FLIGHT_STATES
 import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.domain.repository.StartDownload
 import kotlinx.coroutines.CompletableDeferred
@@ -205,7 +206,7 @@ class OfflineDownloadRepositoryTest {
 
         val result = repository.start("not a link")
 
-        assertEquals(StartDownload.Rejected("That does not look like a link"), result)
+        assertEquals(StartDownload.Rejected("El enlace no parece válido"), result)
         assertTrue(dao.snapshot().isEmpty())
     }
 
@@ -220,7 +221,7 @@ class OfflineDownloadRepositoryTest {
 
         val second = repository.start("https://example.com/song")
 
-        assertEquals(StartDownload.Rejected("That link is already downloading"), second)
+        assertEquals(StartDownload.Rejected("Ese enlace ya se está descargando"), second)
         assertEquals(1, dao.snapshot().size)
 
         gate.complete(Unit)
@@ -937,6 +938,55 @@ class OfflineDownloadRepositoryTest {
         assertTrue(repository.observeDecisions().first().isNotEmpty())
     }
 
+    @Test
+    fun `wifi only rejects downloads when not on unmetered network`() = runTest {
+        settings.setWifiOnly(true)
+        val repository = repository(networkPolicy = { false })
+
+        val result = repository.start("https://example.com/song")
+
+        assertTrue(result is StartDownload.Rejected)
+        assertEquals(0, engine.downloadCount)
+    }
+
+    @Test
+    fun `real album and track number from source are published`() = runTest {
+        engine.resolved = ResolvedSource(
+            sourceId = "s-1",
+            title = "Track",
+            artist = "Artist",
+            durationMs = 120_000L,
+            thumbnailUrl = null,
+            album = "Real Album",
+            trackNumber = 4,
+        )
+        val repository = repository()
+
+        repository.start("https://example.com/song")
+        advanceUntilIdle()
+
+        assertEquals("Real Album", publisher.publishedMetadata?.album)
+        assertEquals(4, publisher.publishedMetadata?.trackNumber)
+    }
+
+    @Test
+    fun `retry, delete and clearFinished manage queue history`() = runTest {
+        dao.upsert(row("failed-1", DownloadState.FAILED, "https://example.com/a"))
+        dao.upsert(row("done-1", DownloadState.COMPLETED, "https://example.com/b"))
+        dao.upsert(row("active-1", DownloadState.DOWNLOADING, "https://example.com/c"))
+        val repository = repository()
+
+        repository.delete("done-1")
+        assertNull(dao.findById("done-1"))
+
+        val retried = repository.retry("failed-1")
+        advanceUntilIdle()
+        assertTrue(retried is StartDownload.Started)
+
+        repository.clearFinished()
+        assertTrue(dao.snapshot().all { it.state in IN_FLIGHT_STATES })
+    }
+
     private fun row(
         id: String,
         state: DownloadState,
@@ -966,7 +1016,10 @@ class OfflineDownloadRepositoryTest {
         durationMs = 60_000L,
     )
 
-    private fun TestScope.repository(): OfflineDownloadRepository {
+    private fun TestScope.repository(
+        networkPolicy: com.musiclea.app.domain.network.NetworkPolicy =
+            com.musiclea.app.domain.network.NetworkPolicy { true },
+    ): OfflineDownloadRepository {
         val applicationScope = ApplicationScope(
             CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
         )
@@ -979,6 +1032,7 @@ class OfflineDownloadRepositoryTest {
             settings = settings,
             applicationScope = applicationScope,
             downloadRoot = DownloadRoot(root),
+            networkPolicy = networkPolicy,
         )
     }
 }

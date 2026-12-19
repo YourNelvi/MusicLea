@@ -363,7 +363,7 @@ internal fun SharedLinkDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Open shared link?") },
+        title = { Text("¿Abrir enlace compartido?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -371,17 +371,17 @@ internal fun SharedLinkDialog(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    text = "Nothing downloads until you press START DOWNLOAD.",
+                    text = "No se descargará nada hasta que toques INICIAR DESCARGA.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = onAccept) { Text("Use link") }
+            TextButton(onClick = onAccept) { Text("Usar enlace") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
         },
     )
 }
@@ -421,7 +421,7 @@ private fun SessionNotice(
                     }
                 }
                 TextButton(onClick = onImportCookies) {
-                    Text("Import cookies for ${service.displayName}")
+                    Text("Importar cookies para ${service.displayName}")
                 }
             }
         }
@@ -447,38 +447,38 @@ private fun DuplicateDialog(
         title = {
             Text(
                 text = if (step == DuplicateStep.CONFIRM) {
-                    "Already in your collection"
+                    "Ya está en tu colección"
                 } else {
-                    "Keep the file?"
+                    "¿Conservar el archivo?"
                 },
             )
         },
         text = {
             Text(
                 text = if (step == DuplicateStep.CONFIRM) {
-                    "\"${decision.title}\" is already downloaded. Download it again?"
+                    "\"${decision.title}\" ya fue descargado. ¿Descargar de nuevo?"
                 } else {
-                    "Replace the copy that is there, or keep both files?"
+                    "¿Reemplazar la copia existente o conservar ambos archivos?"
                 },
             )
         },
         confirmButton = {
             if (step == DuplicateStep.CONFIRM) {
-                TextButton(onClick = onConfirm) { Text("Download again") }
+                TextButton(onClick = onConfirm) { Text("Descargar de nuevo") }
             } else {
-                TextButton(onClick = { onAction(DuplicateResolution.REPLACE) }) { Text("Replace") }
+                TextButton(onClick = { onAction(DuplicateResolution.REPLACE) }) { Text("Reemplazar") }
             }
         },
         dismissButton = {
             if (step == DuplicateStep.CHOOSE) {
                 Row {
                     TextButton(onClick = { onAction(DuplicateResolution.KEEP_BOTH) }) {
-                        Text("Keep both")
+                        Text("Conservar ambos")
                     }
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text("Cancelar") }
                 }
             } else {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = onDismiss) { Text("Cancelar") }
             }
         },
     )
@@ -536,8 +536,8 @@ fun HomeScreen(
                 )
                 Text(
                     text = when (mode) {
-                        HomeMode.AUDIO -> "Paste a link and the audio lands in your music collection."
-                        HomeMode.VIDEO -> "Paste a link and the video lands in your video collection."
+                        HomeMode.AUDIO -> "Pega un enlace y el audio se guardará en tu música."
+                        HomeMode.VIDEO -> "Pega un enlace y el video se guardará en tus videos."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -546,7 +546,7 @@ fun HomeScreen(
             IconButton(onClick = onOpenSettings) {
                 Icon(
                     imageVector = Icons.Filled.Settings,
-                    contentDescription = "Settings",
+                    contentDescription = "Configuración",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -697,7 +697,7 @@ private fun AudioCommandCenter(
         // line says the app is working instead of leaving the field looking dead.
         if (state.previewReading && state.preview == null) {
             Text(
-                text = "Reading the link…",
+                text = "Leyendo el enlace…",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -733,7 +733,7 @@ private fun AudioCommandCenter(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "QUALITY",
+                text = "CALIDAD",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -756,7 +756,7 @@ private fun AudioCommandCenter(
                 .height(54.dp),
         ) {
             Text(
-                text = "START DOWNLOAD",
+                text = "INICIAR DESCARGA",
                 style = MaterialTheme.typography.labelLarge,
                 letterSpacing = 1.sp,
             )
@@ -812,7 +812,7 @@ private fun VideoCommandCenter(
 
         if (state.previewReading && state.preview == null) {
             Text(
-                text = "Reading the link…",
+                text = "Leyendo el enlace…",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -862,7 +862,7 @@ private fun VideoCommandCenter(
                 .height(54.dp),
         ) {
             Text(
-                text = "START DOWNLOAD",
+                text = "INICIAR DESCARGA",
                 style = MaterialTheme.typography.labelLarge,
                 letterSpacing = 1.sp,
             )
@@ -877,7 +877,7 @@ private fun VideoCommandCenter(
                 .height(48.dp),
         ) {
             Text(
-                text = "DOWNLOAD AUDIO INSTEAD",
+                text = "DESCARGAR SOLO AUDIO",
                 style = MaterialTheme.typography.labelLarge,
                 letterSpacing = 1.sp,
             )
@@ -902,13 +902,13 @@ private fun VideoQualityChooser(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "VIDEO QUALITY",
+            text = "CALIDAD DE VIDEO",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (qualities.isEmpty()) {
             Text(
-                text = "This link has no video track the app can read.",
+                text = "Este enlace no tiene una pista de video legible.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -924,7 +924,7 @@ private fun VideoQualityChooser(
             }
         }
         Text(
-            text = "The app offers the qualities this link really has, up to ${cap.label()}.",
+            text = "Se ofrecen las calidades reales del enlace, hasta ${cap.label()}.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -950,14 +950,14 @@ private fun SubtitleChooser(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "SUBTITLES",
+            text = "SUBTÍTULOS",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         when {
             loading -> {
                 Text(
-                    text = "Looking for subtitles…",
+                    text = "Buscando subtítulos…",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -965,13 +965,13 @@ private fun SubtitleChooser(
 
             !listed -> {
                 TextButton(onClick = onList) {
-                    Text("Check subtitles")
+                    Text("Buscar subtítulos")
                 }
             }
 
             tracks.isEmpty() -> {
                 Text(
-                    text = "This link has no subtitles.",
+                    text = "Este enlace no tiene subtítulos.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -980,7 +980,7 @@ private fun SubtitleChooser(
             else -> {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlassChoice(
-                        label = "Off",
+                        label = "Desactivado",
                         selected = selected == null,
                         onClick = { onSelect(null) },
                     )
@@ -993,7 +993,7 @@ private fun SubtitleChooser(
                     }
                 }
                 Text(
-                    text = "Only the picked language is embedded in the video.",
+                    text = "Solo se incrustará el idioma seleccionado en el video.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1056,7 +1056,7 @@ private fun UrlConsole(
                     ) {
                         if (value.isEmpty()) {
                             Text(
-                                text = "Paste a link",
+                                text = "Pega un enlace",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1077,7 +1077,7 @@ private fun UrlConsole(
                 modifier = Modifier.height(38.dp),
             ) {
                 Text(
-                    text = "PASTE",
+                    text = "PEGAR",
                     style = MaterialTheme.typography.labelLarge,
                     letterSpacing = 1.sp,
                 )
@@ -1211,7 +1211,7 @@ private fun SourceQualityChooser(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "SOURCE QUALITY",
+            text = "CALIDAD DE FUENTE",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1256,9 +1256,9 @@ private fun List<AudioStream>.planNote(format: AudioFormat, selectedId: String?)
         AudioFormat.M4A -> chosen.codec == "aac"
     }
     return if (copied) {
-        "Copied from the source without re-encoding."
+        "Se copia directo sin recodificar."
     } else {
-        "The source stream is ${chosen.codec.uppercase()}; the file is re-encoded to ${format.label()}."
+        "El flujo de origen es ${chosen.codec.uppercase()}; se recodificará a ${format.label()}."
     }
 }
 
@@ -1356,9 +1356,9 @@ private fun PlaylistPreviewCard(
                 )
                 Text(
                     text = if (playlist.entries.size == 1) {
-                        "1 song"
+                        "1 canción"
                     } else {
-                        "${playlist.entries.size} songs"
+                        "${playlist.entries.size} canciones"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1484,7 +1484,7 @@ private fun DownloadStatusCard(
                 IconButton(onClick = onCancel) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Cancel download",
+                        contentDescription = "Cancelar descarga",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

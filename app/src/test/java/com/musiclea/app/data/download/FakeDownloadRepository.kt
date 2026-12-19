@@ -149,5 +149,15 @@ class FakeDownloadRepository : DownloadRepository {
 
     override fun cancel(id: String) = Unit
 
+    override suspend fun retry(id: String): StartDownload = startResult
+
+    override suspend fun delete(id: String) {
+        downloads.value = downloads.value.filterNot { it.id == id }
+    }
+
+    override suspend fun clearFinished() {
+        downloads.value = downloads.value.filter { it.state in com.musiclea.app.domain.model.IN_FLIGHT_STATES }
+    }
+
     override suspend fun recoverInterrupted(): Int = 0
 }

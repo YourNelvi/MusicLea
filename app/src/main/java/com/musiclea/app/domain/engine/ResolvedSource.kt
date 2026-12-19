@@ -12,6 +12,8 @@ package com.musiclea.app.domain.engine
  *   reports none, which is the case for the sources that hide their format list.
  * @property videoQualities the video qualities the source offers, best first. Empty when the
  *   source reports no image track.
+ * @property album album name reported by the source, when known.
+ * @property trackNumber track number reported by the source, when known.
  */
 data class ResolvedSource(
     val sourceId: String,
@@ -21,4 +23,6 @@ data class ResolvedSource(
     val thumbnailUrl: String?,
     val audioStreams: List<AudioStream> = emptyList(),
     val videoQualities: List<VideoQuality> = emptyList(),
+    val album: String? = null,
+    val trackNumber: Int? = null,
 )

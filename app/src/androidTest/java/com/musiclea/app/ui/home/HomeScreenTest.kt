@@ -60,7 +60,7 @@ class HomeScreenTest {
     fun startDownloadWaitsForALink() {
         show(HomeUiState())
 
-        compose.onNodeWithText("START DOWNLOAD").assertIsNotEnabled()
+        compose.onNodeWithText("INICIAR DESCARGA").assertIsNotEnabled()
     }
 
     @Test
@@ -77,10 +77,10 @@ class HomeScreenTest {
             }
         }
 
-        compose.onNodeWithText("Open shared link?").assertIsDisplayed()
+        compose.onNodeWithText("¿Abrir enlace compartido?").assertIsDisplayed()
         compose.onNodeWithText("https://youtu.be/abc").assertIsDisplayed()
-        compose.onNodeWithText("Nothing downloads until you press START DOWNLOAD.").assertIsDisplayed()
-        compose.onNodeWithText("Use link").performClick()
+        compose.onNodeWithText("No se descargará nada hasta que toques INICIAR DESCARGA.").assertIsDisplayed()
+        compose.onNodeWithText("Usar enlace").performClick()
 
         assertEquals("https://youtu.be/abc", accepted)
         assertEquals(0, dismissed)
@@ -100,7 +100,7 @@ class HomeScreenTest {
             }
         }
 
-        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Cancelar").performClick()
 
         assertEquals(0, accepted)
         assertEquals(1, dismissed)
@@ -110,7 +110,7 @@ class HomeScreenTest {
     fun startDownloadIsReadyOnceThereIsALink() {
         show(HomeUiState(url = "https://www.youtube.com/watch?v=jNQXAC9IVRw"))
 
-        compose.onNodeWithText("START DOWNLOAD").assertIsEnabled()
+        compose.onNodeWithText("INICIAR DESCARGA").assertIsEnabled()
     }
 
     @Test
@@ -118,7 +118,7 @@ class HomeScreenTest {
         var pastes = 0
         show(HomeUiState(), onPaste = { pastes++ })
 
-        compose.onNodeWithText("PASTE").performClick()
+        compose.onNodeWithText("PEGAR").performClick()
 
         assertEquals(1, pastes)
     }
@@ -211,12 +211,12 @@ class HomeScreenTest {
     fun opensInAudioWithItsCommandCenter() {
         showSwitchable(HomeUiState())
 
-        compose.onNodeWithContentDescription("Download audio").assertIsSelected()
-        compose.onNodeWithContentDescription("Download video").assertIsNotSelected()
+        compose.onNodeWithContentDescription("Descargar audio").assertIsSelected()
+        compose.onNodeWithContentDescription("Descargar video").assertIsNotSelected()
         // The column scrolls, so the action is reached the way a thumb reaches it: scrolled
         // into view and then required to be on screen, whatever the device height.
-        compose.onNodeWithText("START DOWNLOAD").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("QUALITY").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("INICIAR DESCARGA").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("CALIDAD").performScrollTo().assertIsDisplayed()
         AudioFormat.entries.forEach { format ->
             compose.onNodeWithText(format.label().uppercase()).performScrollTo().assertIsDisplayed()
         }
@@ -228,12 +228,12 @@ class HomeScreenTest {
 
         compose.onNodeWithText("VIDEO").performClick()
 
-        compose.onNodeWithContentDescription("Download video").assertIsSelected()
-        compose.onNodeWithContentDescription("Download audio").assertIsNotSelected()
-        compose.onNodeWithText("Paste a link").assertIsDisplayed()
-        compose.onNodeWithText("START DOWNLOAD").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Descargar video").assertIsSelected()
+        compose.onNodeWithContentDescription("Descargar audio").assertIsNotSelected()
+        compose.onNodeWithText("Pega un enlace").assertIsDisplayed()
+        compose.onNodeWithText("INICIAR DESCARGA").performScrollTo().assertIsDisplayed()
         // The audio choices decide what a song is, and none of them decides what a video is.
-        compose.onNodeWithText("QUALITY").assertDoesNotExist()
+        compose.onNodeWithText("CALIDAD").assertDoesNotExist()
         AudioFormat.entries.forEach { format ->
             compose.onNodeWithText(format.label().uppercase()).assertDoesNotExist()
         }
@@ -252,7 +252,7 @@ class HomeScreenTest {
         )
         compose.onNodeWithText("VIDEO").performClick()
 
-        compose.onNodeWithText("VIDEO QUALITY").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("CALIDAD DE VIDEO").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("720p").performScrollTo().performClick()
 
         assertEquals("136", chosen?.formatId)
@@ -267,7 +267,7 @@ class HomeScreenTest {
         )
         compose.onNodeWithText("VIDEO").performClick()
 
-        compose.onNodeWithText("DOWNLOAD AUDIO INSTEAD").performScrollTo().performClick()
+        compose.onNodeWithText("DESCARGAR SOLO AUDIO").performScrollTo().performClick()
 
         assertTrue(downloadedAudio)
     }
@@ -322,18 +322,18 @@ class HomeScreenTest {
         compose.onNodeWithText("VIDEO").performClick()
         compose.onNodeWithText("AUDIO").performClick()
 
-        compose.onNodeWithContentDescription("Download audio").assertIsSelected()
-        compose.onNodeWithText("Paste a link").assertIsDisplayed()
-        compose.onNodeWithText("START DOWNLOAD").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("QUALITY").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Descargar audio").assertIsSelected()
+        compose.onNodeWithText("Pega un enlace").assertIsDisplayed()
+        compose.onNodeWithText("INICIAR DESCARGA").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("CALIDAD").performScrollTo().assertIsDisplayed()
     }
 
     @Test
     fun aSlowReadSaysItIsReading() {
         show(HomeUiState(url = "https://youtu.be/jNQXAC9IVRw", previewReading = true))
 
-        compose.onNodeWithText("Reading the link…").assertExists()
-        compose.onNodeWithText("START DOWNLOAD").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Leyendo el enlace…").assertExists()
+        compose.onNodeWithText("INICIAR DESCARGA").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -365,9 +365,9 @@ class HomeScreenTest {
 
         // The section the user picked belongs to the screen, so a new state does not throw it
         // away: the video field is still the one on screen.
-        compose.onNodeWithContentDescription("Download video").assertIsSelected()
+        compose.onNodeWithContentDescription("Descargar video").assertIsSelected()
         compose.onNodeWithText("That link cannot be read.").assertIsDisplayed()
-        compose.onNodeWithText("START DOWNLOAD").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("INICIAR DESCARGA").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -428,11 +428,11 @@ class HomeScreenTest {
         )
         compose.onNodeWithText("VIDEO").performClick()
 
-        compose.onNodeWithText("SUBTITLES").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("SUBTÍTULOS").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("English").performScrollTo().assertIsSelected()
         compose.onNodeWithText("es (auto)").performScrollTo().performClick()
         assertEquals("es", chosen)
-        compose.onNodeWithText("Off").performScrollTo().performClick()
+        compose.onNodeWithText("Desactivado").performScrollTo().performClick()
         assertNull(chosen)
     }
 
@@ -448,7 +448,7 @@ class HomeScreenTest {
         )
         compose.onNodeWithText("VIDEO").performClick()
 
-        compose.onNodeWithText("Check subtitles").performScrollTo().performClick()
+        compose.onNodeWithText("Buscar subtítulos").performScrollTo().performClick()
 
         assertEquals(1, listed)
     }
@@ -464,7 +464,7 @@ class HomeScreenTest {
         )
         compose.onNodeWithText("VIDEO").performClick()
 
-        compose.onNodeWithText("SUBTITLES").assertDoesNotExist()
+        compose.onNodeWithText("SUBTÍTULOS").assertDoesNotExist()
     }
 
     private fun previewWithStreams() = ResolvedLink.Track(
@@ -511,7 +511,7 @@ class HomeScreenTest {
             onImportCookies = { imports++ },
         )
 
-        compose.onNodeWithText("Import cookies for Instagram").performScrollTo().performClick()
+        compose.onNodeWithText("Importar cookies para Instagram").performScrollTo().performClick()
 
         assertEquals(1, imports)
     }
@@ -525,7 +525,7 @@ class HomeScreenTest {
             ),
         )
 
-        compose.onNodeWithText("Import cookies", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Importar cookies", substring = true).assertDoesNotExist()
     }
 
     private fun show(

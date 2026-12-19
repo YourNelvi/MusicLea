@@ -22,7 +22,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -82,9 +85,16 @@ fun DownloadsRoute(
         handoffError = handoffError,
         onOpen = { download ->
             val opened = context.openInPlayer(download.destinationUri, download.outputType)
-            handoffError = if (opened) null else "No app on this device can open that file"
+            handoffError = if (opened) null else "Ninguna app en este dispositivo puede abrir ese archivo"
+        },
+        onShare = { download ->
+            val shared = context.shareFile(download.destinationUri, download.outputType, download.title)
+            handoffError = if (shared) null else "No se pudo compartir ese archivo"
         },
         onCancel = { download -> viewModel.cancel(download.id) },
+        onRetry = { download -> viewModel.retry(download.id) },
+        onDelete = { download -> viewModel.delete(download.id) },
+        onClearFinished = viewModel::clearFinished,
         onFilterChange = viewModel::onFilterChange,
         onSortChange = viewModel::onSortChange,
         onQueryChange = viewModel::onQueryChange,
@@ -117,14 +127,28 @@ fun DownloadsScreen(
     onSortChange: (DownloadSort) -> Unit = {},
     onQueryChange: (String) -> Unit = {},
     onReauth: (Download) -> Unit = {},
+    onRetry: (Download) -> Unit = {},
+    onDelete: (Download) -> Unit = {},
+    onClearFinished: () -> Unit = {},
+    onShare: (Download) -> Unit = {},
     handoffError: String? = null,
 ) {
     val visible = state.visibleDownloads
+    val hasFinished = state.downloads.any { it.state !in IN_FLIGHT_STATES }
 
     Column(modifier = modifier.fillMaxSize()) {
         ScreenHeader(
-            title = "Downloads",
+            title = "Descargas",
             subtitle = state.summary(),
+            trailing = if (hasFinished) {
+                {
+                    TextButton(onClick = onClearFinished) {
+                        Text("Limpiar")
+                    }
+                }
+            } else {
+                null
+            },
         )
 
         DownloadFilterRow(
@@ -174,7 +198,10 @@ fun DownloadsScreen(
                         download = download,
                         progress = state.progress[download.id],
                         onOpen = onOpen,
+                        onShare = { onShare(download) },
                         onCancel = { onCancel(download) },
+                        onRetry = { onRetry(download) },
+                        onDelete = { onDelete(download) },
                         onReauth = { onReauth(download) },
                     )
                 }
@@ -230,7 +257,7 @@ private fun DownloadSearchConsole(
                     ) {
                         if (value.isEmpty()) {
                             Text(
-                                text = "Search by name or artist",
+                                text = "Buscar por nombre o artista",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -243,7 +270,7 @@ private fun DownloadSearchConsole(
                 IconButton(onClick = { onValueChange("") }) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Clear search",
+                        contentDescription = "Limpiar búsqueda",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -310,13 +337,18 @@ private fun DownloadRowCard(
     download: Download,
     progress: Float?,
     onOpen: (Download) -> Unit,
+    onShare: () -> Unit,
     onCancel: () -> Unit,
+    onRetry: () -> Unit,
+    onDelete: () -> Unit,
     onReauth: () -> Unit,
 ) {
     val row = downloadRow(download, progress)
     val failed = row.state == DownloadState.FAILED
     val active = row.state == DownloadState.DOWNLOADING
     val cancellable = row.state in IN_FLIGHT_STATES
+    val retryable = row.state == DownloadState.FAILED || row.state == DownloadState.CANCELED
+    val shareable = row.state == DownloadState.COMPLETED && download.destinationUri != null
 
     val open: (() -> Unit)? =
         if (download.state == DownloadState.COMPLETED && download.destinationUri != null) {
@@ -429,9 +461,37 @@ private fun DownloadRowCard(
             IconButton(onClick = onCancel) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Cancel download",
+                    contentDescription = "Cancelar descarga",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (retryable) {
+                    IconButton(onClick = onRetry) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Reintentar descarga",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                if (shareable) {
+                    IconButton(onClick = onShare) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Compartir archivo",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Eliminar del historial",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -461,22 +521,22 @@ private fun EmptyDownloads(
         Artwork(url = null, size = 96.dp, corner = 28.dp)
         Text(
             text = when {
-                hasQuery -> "No matching downloads"
-                filter == DownloadFilter.ALL -> "Nothing downloaded yet"
-                filter == DownloadFilter.AUDIO -> "No songs yet"
-                else -> "No videos yet"
+                hasQuery -> "Sin descargas coincidentes"
+                filter == DownloadFilter.ALL -> "Nada descargado aún"
+                filter == DownloadFilter.AUDIO -> "Sin canciones aún"
+                else -> "Sin videos aún"
             },
             style = MaterialTheme.typography.titleMedium,
         )
         Text(
             text = when {
-                hasQuery -> "Try another file name, artist or clear the search."
+                hasQuery -> "Prueba otro nombre, artista o limpia la búsqueda."
                 filter == DownloadFilter.ALL ->
-                    "Tracks you download will appear here, ready to hand off to your player."
+                    "Las descargas que realices aparecerán aquí, listas para abrir o compartir."
                 filter == DownloadFilter.AUDIO ->
-                    "The songs you download will appear here, ready to hand off to your player."
+                    "Las canciones que descargues aparecerán aquí, listas para reproducir."
                 else ->
-                    "The videos you download will appear here, ready to hand off to your player."
+                    "Los videos que descargues aparecerán aquí, listos para reproducir."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -488,12 +548,12 @@ private fun EmptyDownloads(
 /** The count under the title, in the words that fit it. */
 private fun DownloadsUiState.summary(): String = when (visibleDownloads.size) {
     0 -> when (filter) {
-        DownloadFilter.ALL -> "Nothing yet"
-        DownloadFilter.AUDIO -> "No songs yet"
-        DownloadFilter.VIDEO -> "No videos yet"
+        DownloadFilter.ALL -> "Nada aún"
+        DownloadFilter.AUDIO -> "Sin canciones"
+        DownloadFilter.VIDEO -> "Sin videos"
     }
-    1 -> "1 file"
-    else -> "${visibleDownloads.size} files"
+    1 -> "1 archivo"
+    else -> "${visibleDownloads.size} archivos"
 }
 
 /**
@@ -511,6 +571,24 @@ private fun Context.openInPlayer(uriText: String?, outputType: OutputType): Bool
     }
     return try {
         startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+}
+
+private fun Context.shareFile(uriText: String?, outputType: OutputType, title: String): Boolean {
+    if (uriText == null) return false
+    val uri = uriText.toUri()
+    val mimeType = if (outputType == OutputType.VIDEO) "video/*" else "audio/*"
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = mimeType
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    return try {
+        startActivity(Intent.createChooser(shareIntent, "Compartir archivo"))
         true
     } catch (_: ActivityNotFoundException) {
         false

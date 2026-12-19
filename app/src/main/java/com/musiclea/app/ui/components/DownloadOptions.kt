@@ -45,6 +45,7 @@ data class DownloadSettingsActions(
     val onNamePatternChange: (NamePattern) -> Unit = {},
     val onResolutionCapChange: (ResolutionCap) -> Unit = {},
     val onMaxConcurrentDownloadsChange: (MaxConcurrentDownloads) -> Unit = {},
+    val onWifiOnlyChange: (Boolean) -> Unit = {},
     val onDownloadSubtitlesChange: (Boolean) -> Unit = {},
     val onEmbedLyricsChange: (Boolean) -> Unit = {},
     val onLyricsModeChange: (LyricsMode) -> Unit = {},
@@ -262,6 +263,13 @@ fun DownloadSettingsPanel(
             selected = options.maxConcurrentDownloads,
             label = { it.label() },
             onSelect = actions.onMaxConcurrentDownloadsChange,
+        )
+
+        SwitchRow(
+            title = "Solo descargar con Wi-Fi",
+            description = "Evita usar datos móviles al iniciar o reintentar descargas.",
+            checked = options.wifiOnly,
+            onCheckedChange = actions.onWifiOnlyChange,
         )
     }
 }

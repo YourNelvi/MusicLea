@@ -44,16 +44,16 @@ class DownloadsScreenTest {
 
         compose.onNodeWithText("Me at the zoo").assertIsDisplayed()
         compose.onNodeWithText("jawed · 0:19 · 247.7 kB").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Saved").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Guardado").assertIsDisplayed()
     }
 
     @Test
     fun runningDownloadShowsHowFarItGot() {
         show(download(state = DownloadState.DOWNLOADING), progress = 0.42f)
 
-        compose.onNodeWithText("Downloading").assertIsDisplayed()
+        compose.onNodeWithText("Descargando").assertIsDisplayed()
         compose.onNodeWithText("42%").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Downloading").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Descargando").assertIsDisplayed()
     }
 
     @Test
@@ -61,15 +61,15 @@ class DownloadsScreenTest {
         show(download(state = DownloadState.FAILED, errorMessage = "HTTP Error 403"))
 
         compose.onNodeWithText("HTTP Error 403").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Failed").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Error").assertIsDisplayed()
     }
 
     @Test
     fun waitingDownloadSaysItIsWaiting() {
         show(download(state = DownloadState.QUEUED))
 
-        compose.onNodeWithText("Waiting to start").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Starting").assertIsDisplayed()
+        compose.onNodeWithText("En cola").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Iniciando").assertIsDisplayed()
     }
 
     @Test
@@ -77,8 +77,8 @@ class DownloadsScreenTest {
         var cancelled: Download? = null
         show(download(state = DownloadState.DOWNLOADING), progress = 0.42f, onCancel = { cancelled = it })
 
-        compose.onNodeWithContentDescription("Cancel download").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Cancel download").performClick()
+        compose.onNodeWithContentDescription("Cancelar descarga").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cancelar descarga").performClick()
 
         assertEquals("id", cancelled?.id)
     }
@@ -88,8 +88,8 @@ class DownloadsScreenTest {
         var cancelled: Download? = null
         show(download(state = DownloadState.QUEUED), onCancel = { cancelled = it })
 
-        compose.onNodeWithContentDescription("Cancel download").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Cancel download").performClick()
+        compose.onNodeWithContentDescription("Cancelar descarga").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cancelar descarga").performClick()
 
         assertEquals("id", cancelled?.id)
     }
@@ -98,28 +98,28 @@ class DownloadsScreenTest {
     fun finishedDownloadOffersNoCancel() {
         show(download(state = DownloadState.COMPLETED))
 
-        compose.onAllNodesWithContentDescription("Cancel download").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("Cancelar descarga").assertCountEquals(0)
     }
 
     @Test
     fun failedDownloadOffersNoCancel() {
         show(download(state = DownloadState.FAILED, errorMessage = "HTTP Error 403"))
 
-        compose.onAllNodesWithContentDescription("Cancel download").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("Cancelar descarga").assertCountEquals(0)
     }
 
     @Test
     fun emptyListExplainsWhatWillLandThere() {
         show(null)
 
-        compose.onNodeWithText("Nothing downloaded yet").assertIsDisplayed()
+        compose.onNodeWithText("Nada descargado aún").assertIsDisplayed()
     }
 
     @Test
     fun theQueueOffersOneChoicePerMedium() {
         show(download(state = DownloadState.COMPLETED))
 
-        compose.onNodeWithText("All").assertIsDisplayed()
+        compose.onNodeWithText("Todos").assertIsDisplayed()
         compose.onNodeWithText("Audio").assertIsDisplayed()
         compose.onNodeWithText("Video").assertIsDisplayed()
     }
@@ -157,13 +157,14 @@ class DownloadsScreenTest {
             }
         }
 
-        compose.onNodeWithText("Search by name or artist").assertIsDisplayed()
-        compose.onNodeWithText("Newest").assertIsDisplayed()
-        compose.onNodeWithText("Oldest").assertIsDisplayed()
-        compose.onNodeWithText("Name").assertIsDisplayed()
-        compose.onNodeWithText("Size").assertIsDisplayed()
+        compose.onNodeWithText("Buscar por nombre o artista").assertIsDisplayed()
+        compose.onNodeWithText("Más reciente").assertIsDisplayed()
+        compose.onNodeWithText("Más antiguo").assertIsDisplayed()
+        compose.onNodeWithText("Nombre").assertIsDisplayed()
+        compose.onNodeWithText("Tamaño").assertIsDisplayed()
+        compose.onNodeWithText("Limpiar").assertIsDisplayed()
 
-        compose.onNodeWithText("Name").performClick()
+        compose.onNodeWithText("Nombre").performClick()
 
         assertEquals(DownloadSort.NAME, chosenSort)
     }

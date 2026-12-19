@@ -123,6 +123,8 @@ data class DownloadOptions(
     val downloadSubtitles: Boolean = true,
     /** How many downloads may run at the same time. */
     val maxConcurrentDownloads: MaxConcurrentDownloads = MaxConcurrentDownloads.FOUR,
+    /** Restricts downloads to unmetered / Wi-Fi connections. */
+    val wifiOnly: Boolean = false,
     /** Ask which of the available audio streams to use right after the link resolves. */
     val askQualityOnPaste: Boolean = true,
     /** Embed the cover in the file. */

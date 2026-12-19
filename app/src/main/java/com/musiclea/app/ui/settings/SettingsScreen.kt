@@ -97,6 +97,7 @@ fun SettingsRoute(
             onNamePatternChange = viewModel::onNamePatternChange,
             onResolutionCapChange = viewModel::onResolutionCapChange,
             onMaxConcurrentDownloadsChange = viewModel::onMaxConcurrentDownloadsChange,
+            onWifiOnlyChange = viewModel::onWifiOnlyChange,
             onDownloadSubtitlesChange = viewModel::onDownloadSubtitlesChange,
             onEmbedLyricsChange = viewModel::onEmbedLyricsChange,
             onLyricsModeChange = viewModel::onLyricsModeChange,

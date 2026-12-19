@@ -47,6 +47,11 @@ class FakeDownloadDao : DownloadDao() {
         publish()
     }
 
+    override suspend fun deleteByStates(states: List<DownloadState>) {
+        rows.entries.removeAll { it.value.state in states }
+        publish()
+    }
+
     override suspend fun upsert(download: DownloadEntity) {
         rows[download.id] = download
         publish()

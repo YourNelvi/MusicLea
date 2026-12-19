@@ -25,11 +25,13 @@ import com.musiclea.app.domain.media.CoverInspector
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.model.IN_FLIGHT_STATES
+import com.musiclea.app.domain.network.NetworkPolicy
 import com.musiclea.app.domain.publish.MediaPublisher
 import com.musiclea.app.domain.publish.PublishMetadata
 import com.musiclea.app.domain.publish.deliveryFolder
 import com.musiclea.app.domain.publish.deliveryName
 import com.musiclea.app.domain.repository.DownloadRepository
+import com.musiclea.app.domain.repository.DownloadServiceController
 import com.musiclea.app.domain.repository.DuplicateDecision
 import com.musiclea.app.domain.repository.DuplicateResolution
 import com.musiclea.app.domain.repository.StartDownload
@@ -66,6 +68,8 @@ class OfflineDownloadRepository(
     private val downloadRoot: DownloadRoot,
     private val lyricsProvider: LyricsProvider? = null,
     private val lyricsEmbedder: LyricsEmbedder? = null,
+    private val networkPolicy: NetworkPolicy = NetworkPolicy { true },
+    private val serviceController: DownloadServiceController = DownloadServiceController.Noop,
 ) : DownloadRepository {
 
     private val progress = MutableStateFlow<Map<String, Float>>(emptyMap())
@@ -121,14 +125,17 @@ class OfflineDownloadRepository(
     ): StartDownload {
         val target = url.trim()
         if (!isSupportedUrl(target)) {
-            return StartDownload.Rejected("That does not look like a link")
+            return StartDownload.Rejected("El enlace no parece válido")
+        }
+        if (settings.current().wifiOnly && !networkPolicy.isUnmeteredConnected()) {
+            return StartDownload.Rejected("Conéctate a Wi-Fi para descargar (modo Solo Wi-Fi activado)")
         }
         val running = downloadDao.countActiveForUrl(
             url = target,
             states = IN_FLIGHT_STATES,
         )
         if (running > 0) {
-            return StartDownload.Rejected("That link is already downloading")
+            return StartDownload.Rejected("Ese enlace ya se está descargando")
         }
 
         val id = UUID.randomUUID().toString()
@@ -167,8 +174,48 @@ class OfflineDownloadRepository(
             )
         }
         jobs[id] = job
-        job.invokeOnCompletion { jobs.remove(id) }
+        job.invokeOnCompletion {
+            jobs.remove(id)
+            syncForegroundService()
+        }
+        syncForegroundService()
         return StartDownload.Started(id)
+    }
+
+    override suspend fun retry(id: String): StartDownload {
+        val existing = downloadDao.findById(id)
+            ?: return StartDownload.Rejected("No se encontró la descarga")
+        if (existing.state in IN_FLIGHT_STATES) {
+            return StartDownload.Rejected("La descarga ya está en curso")
+        }
+        if (settings.current().wifiOnly && !networkPolicy.isUnmeteredConnected()) {
+            return StartDownload.Rejected("Conéctate a Wi-Fi para reintentar (modo Solo Wi-Fi activado)")
+        }
+        downloadDao.delete(id)
+        return start(
+            url = existing.sourceUrl,
+            outputType = existing.outputType,
+        )
+    }
+
+    override suspend fun delete(id: String) {
+        if (jobs.containsKey(id)) return
+        downloadDao.delete(id)
+        progress.update { it - id }
+    }
+
+    override suspend fun clearFinished() {
+        val finishedStates = DownloadState.entries.filter { it !in IN_FLIGHT_STATES }
+        downloadDao.deleteByStates(finishedStates)
+    }
+
+    private fun syncForegroundService(activeTitle: String? = null, activeProgress: Float? = null) {
+        val count = jobs.size
+        if (count <= 0) {
+            serviceController.stop()
+        } else {
+            serviceController.update(count, activeTitle, activeProgress)
+        }
     }
 
     override fun cancel(id: String) {
@@ -374,14 +421,20 @@ class OfflineDownloadRepository(
                     ),
                 )
 
+                val albumName = resolved.album?.takeIf { it.isNotBlank() }
+                    ?: options.playlistTitle?.takeIf { it.isNotBlank() }
+                    ?: ALBUM
+                val resolvedTrackNumber = options.trackNumber ?: resolved.trackNumber
+                val resolvedOptions = options.copy(trackNumber = resolvedTrackNumber)
                 val directory = File(downloadRoot.directory, id)
                 var keepStaging = false
                 try {
                     val downloaded = downloadWithRetry(
                         url = url,
                         directory = directory,
-                        options = options,
+                        options = resolvedOptions,
                         processId = id,
+                        displayTitle = resolved.title,
                     )
 
                     // The file is there and the app is still working on it: the cover is checked
@@ -431,7 +484,7 @@ class OfflineDownloadRepository(
                             PublishMetadata(
                                 title = publishedTitle,
                                 artist = publishedArtist,
-                                album = ALBUM,
+                                album = albumName,
                                 durationMs = resolved.durationMs ?: 0L,
                                 fileName = deliveryName(
                                     pattern = options.namePattern,
@@ -439,17 +492,17 @@ class OfflineDownloadRepository(
                                     artist = publishedArtist,
                                     // A single video has no position of its own; a playlist entry
                                     // carries the one the source listed it under.
-                                    trackNumber = options.trackNumber,
+                                    trackNumber = resolvedTrackNumber,
                                     extension = downloaded.extension,
                                 ),
                                 folder = deliveryFolder(
                                     layout = options.folderLayout,
                                     artist = publishedArtist,
-                                    album = ALBUM,
+                                    album = albumName,
                                     playlist = options.playlistTitle,
                                     outputType = outputType,
                                 ),
-                                trackNumber = options.trackNumber,
+                                trackNumber = resolvedTrackNumber,
                                 outputType = outputType,
                             ),
                         )
@@ -536,12 +589,14 @@ class OfflineDownloadRepository(
         directory: File,
         options: DownloadOptions,
         processId: String,
+        displayTitle: String,
     ): DownloadedFile {
         var lastError: Exception? = null
         repeat(MAX_DOWNLOAD_ATTEMPTS) {
             try {
                 return engine.download(url, directory, options, processId) { fraction ->
                     progress.update { current -> current + (processId to fraction) }
+                    syncForegroundService(activeTitle = displayTitle, activeProgress = fraction)
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation

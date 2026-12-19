@@ -49,12 +49,12 @@ class QueueStatePresentationTest {
     @Test
     fun `every state names itself with the expected label and line`() {
         val expected = mapOf(
-            DownloadState.QUEUED to ("Starting" to "Waiting to start"),
-            DownloadState.INSPECTING to ("Reading" to "Reading the link"),
-            DownloadState.DOWNLOADING to ("Downloading" to "Downloading"),
-            DownloadState.POST_PROCESSING to ("Finishing" to "Finishing the file"),
-            DownloadState.FAILED to ("Failed" to "The download failed"),
-            DownloadState.CANCELED to ("Canceled" to "The download was canceled"),
+            DownloadState.QUEUED to ("Iniciando" to "En cola"),
+            DownloadState.INSPECTING to ("Leyendo" to "Leyendo el enlace"),
+            DownloadState.DOWNLOADING to ("Descargando" to "Descargando"),
+            DownloadState.POST_PROCESSING to ("Finalizando" to "Finalizando archivo"),
+            DownloadState.FAILED to ("Error" to "La descarga falló"),
+            DownloadState.CANCELED to ("Cancelado" to "Descarga cancelada"),
         )
         expected.forEach { (state, labels) ->
             val row = downloadRow(download(state = state, errorMessage = null))
@@ -62,14 +62,14 @@ class QueueStatePresentationTest {
             assertEquals(state.name, labels.second, row.detail)
         }
         val blank = downloadRow(download(state = DownloadState.CANCELED, errorMessage = "   "))
-        assertEquals("The download was canceled", blank.detail)
+        assertEquals("Descarga cancelada", blank.detail)
         val cancelled = downloadRow(download(state = DownloadState.CANCELED, errorMessage = "Cancelled"))
         assertEquals("Cancelled", cancelled.detail)
         val skipped = downloadRow(
             download(state = DownloadState.CANCELED, errorMessage = "That song is already in your collection"),
         )
         assertEquals("That song is already in your collection", skipped.detail)
-        assertEquals("Saved", downloadRow(download(state = DownloadState.COMPLETED)).label)
+        assertEquals("Guardado", downloadRow(download(state = DownloadState.COMPLETED)).label)
     }
 
     @Test

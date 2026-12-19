@@ -40,7 +40,9 @@ internal val PLAYLIST_ENTRY_TEMPLATE: String = listOf(
 internal fun isPlaylistLink(url: String): Boolean {
     val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
     val host = uri.host?.lowercase() ?: return false
-    return host in YOUTUBE_HOSTS && uri.path.orEmpty().trimEnd('/') == PLAYLIST_PATH
+    val path = uri.path.orEmpty().trimEnd('/')
+    if (host in YOUTUBE_HOSTS && path == PLAYLIST_PATH) return true
+    return host == MUSIC_YOUTUBE_HOST && path.startsWith(MUSIC_BROWSE_PREFIX)
 }
 
 /**
@@ -110,6 +112,8 @@ private fun String.sourceValue(): String? =
 private const val FIELD_SEPARATOR = '\u001F'
 private const val PLAYLIST_FIELDS = 7
 private const val PLAYLIST_PATH = "/playlist"
+private const val MUSIC_BROWSE_PREFIX = "/browse/"
+private const val MUSIC_YOUTUBE_HOST = "music.youtube.com"
 private const val WATCH_URL = "https://www.youtube.com/watch?v="
 private const val MISSING_VALUE = "NA"
 private const val MILLIS_PER_SECOND = 1_000L

@@ -14,7 +14,7 @@ class DownloadPresentationTest {
     fun `a waiting download says it is waiting`() {
         val row = downloadRow(download(state = DownloadState.QUEUED))
 
-        assertEquals("Waiting to start", row.detail)
+        assertEquals("En cola", row.detail)
         assertNull(row.progress)
     }
 
@@ -22,7 +22,7 @@ class DownloadPresentationTest {
     fun `a running download says it is running and carries the fraction`() {
         val row = downloadRow(download(state = DownloadState.DOWNLOADING), progress = 0.42f)
 
-        assertEquals("Downloading", row.detail)
+        assertEquals("Descargando", row.detail)
         assertEquals(0.42f, row.progress!!, 0.001f)
         assertEquals(42, row.percent)
     }
@@ -31,7 +31,7 @@ class DownloadPresentationTest {
     fun `a running download without a report has no percentage and no bar`() {
         val row = downloadRow(download(state = DownloadState.DOWNLOADING), progress = null)
 
-        assertEquals("Downloading", row.detail)
+        assertEquals("Descargando", row.detail)
         assertNull(row.progress)
         assertNull(row.percent)
     }
@@ -45,8 +45,8 @@ class DownloadPresentationTest {
     fun `a download reading the link says so and carries no fraction`() {
         val row = downloadRow(download(state = DownloadState.INSPECTING), progress = 0.42f)
 
-        assertEquals("Reading the link", row.detail)
-        assertEquals("Reading", row.label)
+        assertEquals("Leyendo el enlace", row.detail)
+        assertEquals("Leyendo", row.label)
         assertNull(row.progress)
     }
 
@@ -54,8 +54,8 @@ class DownloadPresentationTest {
     fun `a download being finished says so and carries no fraction`() {
         val row = downloadRow(download(state = DownloadState.POST_PROCESSING), progress = 0.42f)
 
-        assertEquals("Finishing the file", row.detail)
-        assertEquals("Finishing", row.label)
+        assertEquals("Finalizando archivo", row.detail)
+        assertEquals("Finalizando", row.label)
         assertNull(row.progress)
     }
 
@@ -66,7 +66,7 @@ class DownloadPresentationTest {
         )
 
         assertEquals("Cancelled", row.detail)
-        assertEquals("Canceled", row.label)
+        assertEquals("Cancelado", row.label)
     }
 
     @Test
@@ -103,7 +103,7 @@ class DownloadPresentationTest {
             download(state = DownloadState.COMPLETED, artist = null, durationMs = null, bytesWritten = 0),
         )
 
-        assertEquals("In your music collection", row.detail)
+        assertEquals("En tu colección de música", row.detail)
     }
 
     @Test
@@ -118,7 +118,7 @@ class DownloadPresentationTest {
             ),
         )
 
-        assertEquals("In your video collection", row.detail)
+        assertEquals("En tu colección de videos", row.detail)
     }
 
     @Test
@@ -141,18 +141,18 @@ class DownloadPresentationTest {
     fun `a failed download without a reason still says it failed`() {
         val row = downloadRow(download(state = DownloadState.FAILED, errorMessage = null))
 
-        assertEquals("The download failed", row.detail)
+        assertEquals("La descarga falló", row.detail)
     }
 
     @Test
     fun `every state carries the word that names it`() {
-        assertEquals("Starting", downloadRow(download(state = DownloadState.QUEUED)).label)
-        assertEquals("Reading", downloadRow(download(state = DownloadState.INSPECTING)).label)
-        assertEquals("Downloading", downloadRow(download(state = DownloadState.DOWNLOADING)).label)
-        assertEquals("Finishing", downloadRow(download(state = DownloadState.POST_PROCESSING)).label)
-        assertEquals("Saved", downloadRow(download(state = DownloadState.COMPLETED)).label)
-        assertEquals("Failed", downloadRow(download(state = DownloadState.FAILED)).label)
-        assertEquals("Canceled", downloadRow(download(state = DownloadState.CANCELED)).label)
+        assertEquals("Iniciando", downloadRow(download(state = DownloadState.QUEUED)).label)
+        assertEquals("Leyendo", downloadRow(download(state = DownloadState.INSPECTING)).label)
+        assertEquals("Descargando", downloadRow(download(state = DownloadState.DOWNLOADING)).label)
+        assertEquals("Finalizando", downloadRow(download(state = DownloadState.POST_PROCESSING)).label)
+        assertEquals("Guardado", downloadRow(download(state = DownloadState.COMPLETED)).label)
+        assertEquals("Error", downloadRow(download(state = DownloadState.FAILED)).label)
+        assertEquals("Cancelado", downloadRow(download(state = DownloadState.CANCELED)).label)
     }
 
     @Test
@@ -167,11 +167,11 @@ class DownloadPresentationTest {
     @Test
     fun `the headline never repeats the link while the source is being resolved`() {
         assertEquals(
-            "Resolving the link",
+            "Leyendo el enlace",
             downloadRow(download(title = "", sourceUrl = "https://www.youtube.com/watch?v=jNQXAC9IVRw")).title,
         )
         assertEquals(
-            "Resolving the link",
+            "Leyendo el enlace",
             downloadRow(download(title = "https://www.youtube.com/watch?v=jNQXAC9IVRw")).title,
         )
         assertEquals("Me at the zoo", downloadRow(download(title = "Me at the zoo")).title)

@@ -48,6 +48,9 @@ abstract class DownloadDao {
     @Query("DELETE FROM downloads WHERE id = :id")
     abstract suspend fun delete(id: String)
 
+    @Query("DELETE FROM downloads WHERE state IN (:states)")
+    abstract suspend fun deleteByStates(states: List<DownloadState>)
+
     @Upsert
     abstract suspend fun upsert(download: DownloadEntity)
 

@@ -49,29 +49,29 @@ fun downloadRow(
         // link is not a name.
         title = download.title
             .takeIf { it.isNotBlank() && it != download.sourceUrl }
-            ?: "Resolving the link",
+            ?: "Leyendo el enlace",
         detail = when (state) {
-            DownloadState.QUEUED -> "Waiting to start"
-            DownloadState.INSPECTING -> "Reading the link"
+            DownloadState.QUEUED -> "En cola"
+            DownloadState.INSPECTING -> "Leyendo el enlace"
             // The ring over the artwork carries the fraction; the line stays a word.
-            DownloadState.DOWNLOADING -> "Downloading"
-            DownloadState.POST_PROCESSING -> "Finishing the file"
+            DownloadState.DOWNLOADING -> "Descargando"
+            DownloadState.POST_PROCESSING -> "Finalizando archivo"
             DownloadState.COMPLETED -> download.finishedDetail()
             DownloadState.FAILED -> download.errorMessage
                 ?.takeIf { it.isNotBlank() }
-                ?: "The download failed"
+                ?: "La descarga falló"
             DownloadState.CANCELED -> download.errorMessage
                 ?.takeIf { it.isNotBlank() }
-                ?: "The download was canceled"
+                ?: "Descarga cancelada"
         },
         label = when (state) {
-            DownloadState.QUEUED -> "Starting"
-            DownloadState.INSPECTING -> "Reading"
-            DownloadState.DOWNLOADING -> "Downloading"
-            DownloadState.POST_PROCESSING -> "Finishing"
-            DownloadState.COMPLETED -> "Saved"
-            DownloadState.FAILED -> "Failed"
-            DownloadState.CANCELED -> "Canceled"
+            DownloadState.QUEUED -> "Iniciando"
+            DownloadState.INSPECTING -> "Leyendo"
+            DownloadState.DOWNLOADING -> "Descargando"
+            DownloadState.POST_PROCESSING -> "Finalizando"
+            DownloadState.COMPLETED -> "Guardado"
+            DownloadState.FAILED -> "Error"
+            DownloadState.CANCELED -> "Cancelado"
         },
         state = state,
         progress = fraction,
@@ -108,8 +108,8 @@ private fun Download.finishedDetail(): String {
         warning?.takeIf { it.isNotBlank() },
     )
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: when (outputType) {
-        OutputType.AUDIO -> "In your music collection"
-        OutputType.VIDEO -> "In your video collection"
+        OutputType.AUDIO -> "En tu colección de música"
+        OutputType.VIDEO -> "En tu colección de videos"
     }
 }
 
