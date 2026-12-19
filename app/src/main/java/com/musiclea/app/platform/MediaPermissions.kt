@@ -39,4 +39,15 @@ object MediaPermissions {
         } else {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
+
+    @SuppressLint("InlinedApi")
+    fun initialRuntimePermissions(sdkInt: Int): List<String> =
+        if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+            listOf(
+                Manifest.permission.POST_NOTIFICATIONS,
+                Manifest.permission.READ_MEDIA_AUDIO,
+            )
+        } else {
+            listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
 }

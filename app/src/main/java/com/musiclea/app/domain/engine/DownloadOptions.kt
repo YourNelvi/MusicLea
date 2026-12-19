@@ -1,5 +1,8 @@
 package com.musiclea.app.domain.engine
 
+import com.musiclea.app.domain.publish.COLLECTION_ROOT
+import com.musiclea.app.domain.publish.VIDEO_COLLECTION_ROOT
+
 /**
  * The container the finished file is delivered in.
  *
@@ -103,6 +106,14 @@ enum class MaxConcurrentDownloads(val limit: Int) {
     FIVE(5),
 }
 
+enum class BandwidthLimit(val ytDlpRate: String?) {
+    UNLIMITED(null),
+    MB_5("5M"),
+    MB_2("2M"),
+    MB_1("1M"),
+    KB_500("500K"),
+}
+
 /** What the user asked a download to produce, and how it is delivered. */
 data class DownloadOptions(
     val format: AudioFormat = AudioFormat.OPUS,
@@ -123,6 +134,8 @@ data class DownloadOptions(
     val downloadSubtitles: Boolean = true,
     /** How many downloads may run at the same time. */
     val maxConcurrentDownloads: MaxConcurrentDownloads = MaxConcurrentDownloads.FOUR,
+    /** Optional per-download speed limit passed to yt-dlp (`--limit-rate`). */
+    val bandwidthLimit: BandwidthLimit = BandwidthLimit.UNLIMITED,
     /** Restricts downloads to unmetered / Wi-Fi connections. */
     val wifiOnly: Boolean = false,
     /** Ask which of the available audio streams to use right after the link resolves. */
@@ -144,6 +157,8 @@ data class DownloadOptions(
     val duplicatePolicy: DuplicatePolicy = DuplicatePolicy.ASK,
     val folderLayout: FolderLayout = FolderLayout.FLAT,
     val namePattern: NamePattern = NamePattern.TITLE_ARTIST,
+    val audioFolder: String = COLLECTION_ROOT,
+    val videoFolder: String = VIDEO_COLLECTION_ROOT,
     /**
      * The source stream the user pinned in the preview, or null to let the engine pick the best.
      *

@@ -9,6 +9,7 @@ import com.musiclea.app.domain.engine.CookieImport
 import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.CookieStoreId
 import com.musiclea.app.domain.engine.OutputType
+import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.engine.sharedSessionStoresFor
 import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.StartDownload
@@ -115,6 +116,13 @@ class MusicCatalogViewModel(
                 val result = repository.start(
                     url = song.url,
                     outputType = OutputType.AUDIO,
+                    knownSource = ResolvedSource(
+                        sourceId = song.videoId,
+                        title = song.title,
+                        artist = song.artists,
+                        durationMs = song.durationMs,
+                        thumbnailUrl = song.thumbnailUrl,
+                    ),
                 )
             ) {
                 is StartDownload.Started -> {

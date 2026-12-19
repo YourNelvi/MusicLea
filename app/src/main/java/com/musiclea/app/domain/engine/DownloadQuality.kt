@@ -21,6 +21,19 @@ fun detectedVideoQualityLabel(height: Int?, extension: String): String {
     return listOfNotNull(resolution, container).joinToString(" · ")
 }
 
+/** Formats the actual bitrate and container detected on a finished audio file. */
+fun detectedAudioQualityLabel(bitrateKbps: Int?, extension: String): String {
+    val normalized = extension.trim().lowercase()
+    val container = when (normalized) {
+        "opus", "ogg" -> "Opus"
+        "m4a", "mp4" -> "M4A"
+        "" -> null
+        else -> normalized.uppercase()
+    }
+    val bitrate = bitrateKbps?.takeIf { it > 0 }?.let { "$it kbps" }
+    return listOfNotNull(container, bitrate).joinToString(" · ")
+}
+
 /** The container as the file will be named, not as the enum spells it. */
 private fun AudioFormat.containerLabel(): String = when (this) {
     AudioFormat.OPUS -> "Opus"

@@ -14,7 +14,7 @@ class DownloadPresentationTest {
     fun `a waiting download says it is waiting`() {
         val row = downloadRow(download(state = DownloadState.QUEUED))
 
-        assertEquals("En cola", row.detail)
+        assertEquals("En cola (esperando turno)", row.detail)
         assertNull(row.progress)
     }
 
@@ -31,7 +31,7 @@ class DownloadPresentationTest {
     fun `a running download without a report has no percentage and no bar`() {
         val row = downloadRow(download(state = DownloadState.DOWNLOADING), progress = null)
 
-        assertEquals("Descargando", row.detail)
+        assertEquals("Conectando y descargando…", row.detail)
         assertNull(row.progress)
         assertNull(row.percent)
     }
@@ -45,7 +45,7 @@ class DownloadPresentationTest {
     fun `a download reading the link says so and carries no fraction`() {
         val row = downloadRow(download(state = DownloadState.INSPECTING), progress = 0.42f)
 
-        assertEquals("Leyendo el enlace", row.detail)
+        assertEquals("Leyendo enlace…", row.detail)
         assertEquals("Leyendo", row.label)
         assertNull(row.progress)
     }
@@ -54,7 +54,7 @@ class DownloadPresentationTest {
     fun `a download being finished says so and carries no fraction`() {
         val row = downloadRow(download(state = DownloadState.POST_PROCESSING), progress = 0.42f)
 
-        assertEquals("Finalizando archivo", row.detail)
+        assertEquals("Procesando y guardando…", row.detail)
         assertEquals("Finalizando", row.label)
         assertNull(row.progress)
     }

@@ -64,6 +64,7 @@ fun deliveryFolder(
     album: String?,
     playlist: String?,
     outputType: OutputType = OutputType.AUDIO,
+    customRoot: String? = null,
 ): String {
     val levels = when (layout) {
         FolderLayout.FLAT -> emptyList()
@@ -71,11 +72,40 @@ fun deliveryFolder(
         FolderLayout.ARTIST_ALBUM -> listOfNotNull(pathSegment(artist), pathSegment(album))
         FolderLayout.PLAYLIST -> listOfNotNull(pathSegment(playlist))
     }
-    val root = when (outputType) {
+    val defaultRoot = when (outputType) {
         OutputType.AUDIO -> COLLECTION_ROOT
         OutputType.VIDEO -> VIDEO_COLLECTION_ROOT
     }
+    val root = customRoot
+        ?.trim()
+        ?.trim('/')
+        ?.takeIf { it.isNotEmpty() }
+        ?: defaultRoot
     return (listOf(root) + levels).joinToString("/") + "/"
+}
+
+/**
+ * Extracts a MediaStore-compatible relative path (e.g. `Music/MySongs`) from a SAF tree URI,
+ * or returns null if the URI does not point to primary shared storage.
+ */
+fun relativePathFromTreeUri(treeUri: String): String? {
+    val decoded = runCatching { java.net.URLDecoder.decode(treeUri, "UTF-8") }.getOrNull() ?: return null
+    val marker = "/tree/primary:"
+    val index = decoded.indexOf(marker)
+    if (index < 0) return null
+    return decoded.substring(index + marker.length)
+        .trim()
+        .trim('/')
+        .takeIf { it.isNotEmpty() }
+}
+
+fun isValidMediaFolder(path: String, outputType: OutputType): Boolean {
+    val normalized = path.trim().trim('/')
+    val top = normalized.substringBefore('/').lowercase()
+    return when (outputType) {
+        OutputType.AUDIO -> top == "music" || top == "download"
+        OutputType.VIDEO -> top == "movies" || top == "dcim" || top == "download"
+    }
 }
 
 /** Clears the characters a file name cannot hold, and the padding around them. */

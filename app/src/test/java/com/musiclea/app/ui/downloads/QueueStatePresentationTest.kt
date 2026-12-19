@@ -49,10 +49,10 @@ class QueueStatePresentationTest {
     @Test
     fun `every state names itself with the expected label and line`() {
         val expected = mapOf(
-            DownloadState.QUEUED to ("Iniciando" to "En cola"),
-            DownloadState.INSPECTING to ("Leyendo" to "Leyendo el enlace"),
-            DownloadState.DOWNLOADING to ("Descargando" to "Descargando"),
-            DownloadState.POST_PROCESSING to ("Finalizando" to "Finalizando archivo"),
+            DownloadState.QUEUED to ("Iniciando" to "En cola (esperando turno)"),
+            DownloadState.INSPECTING to ("Leyendo" to "Leyendo enlace…"),
+            DownloadState.DOWNLOADING to ("Descargando" to "Conectando y descargando…"),
+            DownloadState.POST_PROCESSING to ("Finalizando" to "Procesando y guardando…"),
             DownloadState.FAILED to ("Error" to "La descarga falló"),
             DownloadState.CANCELED to ("Cancelado" to "Descarga cancelada"),
         )

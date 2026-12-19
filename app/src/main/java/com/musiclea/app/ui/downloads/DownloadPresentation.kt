@@ -51,11 +51,14 @@ fun downloadRow(
             .takeIf { it.isNotBlank() && it != download.sourceUrl }
             ?: "Leyendo el enlace",
         detail = when (state) {
-            DownloadState.QUEUED -> "En cola"
-            DownloadState.INSPECTING -> "Leyendo el enlace"
-            // The ring over the artwork carries the fraction; the line stays a word.
-            DownloadState.DOWNLOADING -> "Descargando"
-            DownloadState.POST_PROCESSING -> "Finalizando archivo"
+            DownloadState.QUEUED -> "En cola (esperando turno)"
+            DownloadState.INSPECTING -> "Leyendo enlace…"
+            DownloadState.DOWNLOADING -> if (fraction == null || fraction <= 0f) {
+                "Conectando y descargando…"
+            } else {
+                "Descargando"
+            }
+            DownloadState.POST_PROCESSING -> "Procesando y guardando…"
             DownloadState.COMPLETED -> download.finishedDetail()
             DownloadState.FAILED -> download.errorMessage
                 ?.takeIf { it.isNotBlank() }

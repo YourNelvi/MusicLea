@@ -36,8 +36,15 @@ import com.musiclea.app.ui.update.InstallPermissionDialog
 import com.musiclea.app.ui.update.UpdateDialog
 import com.musiclea.app.ui.update.UpdateViewModel
 import org.koin.androidx.compose.koinViewModel
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.musiclea.app.platform.MediaPermissions
 
 /**
  * The shell: the room, three places to go, and a dock that says whether anything is still coming
@@ -62,6 +69,23 @@ fun MusicLeaApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+
+    val initialPermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) {}
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("app_onboarding", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("asked_initial_permissions", false)) {
+            prefs.edit().putBoolean("asked_initial_permissions", true).apply()
+            val missing = MediaPermissions.initialRuntimePermissions(Build.VERSION.SDK_INT)
+                .filter { perm ->
+                    ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
+                }
+            if (missing.isNotEmpty()) {
+                initialPermissionsLauncher.launch(missing.toTypedArray())
+            }
+        }
+    }
 
     // A link shared from another app waits here until the home screen asks the user about it. It
     // is held in saveable state so a rotation while the dialog is on screen does not lose it.

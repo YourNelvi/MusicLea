@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.BandwidthLimit
 import com.musiclea.app.domain.engine.CookieImport
 import com.musiclea.app.domain.engine.CookieStore
 import com.musiclea.app.domain.engine.CookieStoreId
@@ -166,6 +167,14 @@ class SettingsViewModel(
         settings.setFolderLayout(layout)
     }
 
+    fun onAudioFolderChange(folder: String) {
+        settings.setAudioFolder(folder)
+    }
+
+    fun onVideoFolderChange(folder: String) {
+        settings.setVideoFolder(folder)
+    }
+
     fun onNamePatternChange(pattern: NamePattern) {
         settings.setNamePattern(pattern)
     }
@@ -178,6 +187,10 @@ class SettingsViewModel(
     /** How many downloads may run at the same time. */
     fun onMaxConcurrentDownloadsChange(value: MaxConcurrentDownloads) {
         settings.setMaxConcurrentDownloads(value)
+    }
+
+    fun onBandwidthLimitChange(limit: BandwidthLimit) {
+        settings.setBandwidthLimit(limit)
     }
 
     /** Whether downloads are restricted to Wi-Fi / unmetered networks. */

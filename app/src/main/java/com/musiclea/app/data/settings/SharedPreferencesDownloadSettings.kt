@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.BandwidthLimit
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.FolderLayout
@@ -53,9 +54,12 @@ class SharedPreferencesDownloadSettings(
             putString(DUPLICATE_POLICY_KEY, next.duplicatePolicy.name)
             putString(FOLDER_LAYOUT_KEY, next.folderLayout.name)
             putString(NAME_PATTERN_KEY, next.namePattern.name)
+            putString(AUDIO_FOLDER_KEY, next.audioFolder)
+            putString(VIDEO_FOLDER_KEY, next.videoFolder)
             putString(RESOLUTION_CAP_KEY, next.resolutionCap.name)
             putBoolean(DOWNLOAD_SUBTITLES_KEY, next.downloadSubtitles)
             putString(MAX_CONCURRENT_KEY, next.maxConcurrentDownloads.name)
+            putString(BANDWIDTH_LIMIT_KEY, next.bandwidthLimit.name)
             putBoolean(WIFI_ONLY_KEY, next.wifiOnly)
         }
         state.value = read()
@@ -78,12 +82,20 @@ class SharedPreferencesDownloadSettings(
             duplicatePolicy = duplicatePolicy(),
             folderLayout = folderLayout(),
             namePattern = namePattern(),
+            audioFolder = preferences.getString(AUDIO_FOLDER_KEY, fallback.audioFolder)
+                ?.takeIf { it.isNotBlank() } ?: fallback.audioFolder,
+            videoFolder = preferences.getString(VIDEO_FOLDER_KEY, fallback.videoFolder)
+                ?.takeIf { it.isNotBlank() } ?: fallback.videoFolder,
             resolutionCap = resolutionCap(),
             downloadSubtitles = preferences.getBoolean(
                 DOWNLOAD_SUBTITLES_KEY,
                 fallback.downloadSubtitles,
             ),
             maxConcurrentDownloads = maxConcurrentDownloads(),
+            bandwidthLimit = enumOrDefault(
+                preferences.getString(BANDWIDTH_LIMIT_KEY, null),
+                fallback.bandwidthLimit,
+            ),
             wifiOnly = preferences.getBoolean(WIFI_ONLY_KEY, fallback.wifiOnly),
         )
     }
@@ -164,9 +176,12 @@ class SharedPreferencesDownloadSettings(
         const val DUPLICATE_POLICY_KEY = "duplicate_policy"
         const val FOLDER_LAYOUT_KEY = "folder_layout"
         const val NAME_PATTERN_KEY = "name_pattern"
+        const val AUDIO_FOLDER_KEY = "audio_folder"
+        const val VIDEO_FOLDER_KEY = "video_folder"
         const val RESOLUTION_CAP_KEY = "resolution_cap"
         const val DOWNLOAD_SUBTITLES_KEY = "download_subtitles"
         const val MAX_CONCURRENT_KEY = "max_concurrent_downloads"
+        const val BANDWIDTH_LIMIT_KEY = "bandwidth_limit"
         const val WIFI_ONLY_KEY = "wifi_only"
     }
 }

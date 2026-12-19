@@ -54,12 +54,18 @@ import com.musiclea.app.R
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
 import com.musiclea.app.domain.engine.CookieStoreId
+import com.musiclea.app.domain.engine.OutputType
+import com.musiclea.app.domain.publish.COLLECTION_ROOT
+import com.musiclea.app.domain.publish.VIDEO_COLLECTION_ROOT
+import com.musiclea.app.domain.publish.isValidMediaFolder
+import com.musiclea.app.domain.publish.relativePathFromTreeUri
 import com.musiclea.app.domain.session.AuthStatus
 import com.musiclea.app.domain.session.WebLoginProviders
 import com.musiclea.app.domain.update.UpdateCheckInterval
 import com.musiclea.app.ui.session.WebLoginDialog
 import com.musiclea.app.ui.components.AudioSettingsPanel
 import com.musiclea.app.ui.components.DownloadSettingsActions
+import com.musiclea.app.ui.components.GlassChoice
 import com.musiclea.app.ui.components.DownloadSettingsPanel
 import com.musiclea.app.ui.components.TonalSection
 import com.musiclea.app.ui.components.VideoSettingsPanel
@@ -97,10 +103,13 @@ fun SettingsRoute(
             onNamePatternChange = viewModel::onNamePatternChange,
             onResolutionCapChange = viewModel::onResolutionCapChange,
             onMaxConcurrentDownloadsChange = viewModel::onMaxConcurrentDownloadsChange,
+            onBandwidthLimitChange = viewModel::onBandwidthLimitChange,
             onWifiOnlyChange = viewModel::onWifiOnlyChange,
             onDownloadSubtitlesChange = viewModel::onDownloadSubtitlesChange,
             onEmbedLyricsChange = viewModel::onEmbedLyricsChange,
             onLyricsModeChange = viewModel::onLyricsModeChange,
+            onAudioFolderChange = viewModel::onAudioFolderChange,
+            onVideoFolderChange = viewModel::onVideoFolderChange,
         ),
         onUpdateEngine = viewModel::onUpdateEngine,
         onImportCookies = viewModel::onImportCookies,
@@ -143,6 +152,30 @@ fun SettingsScreen(
     var openLicense by remember { mutableStateOf<LicenseEntry?>(null) }
     var importTarget by rememberSaveable { mutableStateOf<CookieStoreId?>(null) }
     var webLoginTarget by rememberSaveable { mutableStateOf<CookieStoreId?>(null) }
+    var folderTarget by rememberSaveable { mutableStateOf<OutputType?>(null) }
+    var folderError by remember { mutableStateOf<String?>(null) }
+
+    val folderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        val target = folderTarget
+        folderTarget = null
+        if (uri == null || target == null) return@rememberLauncherForActivityResult
+        val relative = relativePathFromTreeUri(uri.toString())
+        if (relative == null || !isValidMediaFolder(relative, target)) {
+            folderError = if (target == OutputType.AUDIO) {
+                "Elige una carpeta dentro de Music o Download."
+            } else {
+                "Elige una carpeta dentro de Movies, DCIM o Download."
+            }
+            return@rememberLauncherForActivityResult
+        }
+        folderError = null
+        when (target) {
+            OutputType.AUDIO -> downloadActions.onAudioFolderChange(relative)
+            OutputType.VIDEO -> downloadActions.onVideoFolderChange(relative)
+        }
+    }
 
     // A jar is a few hundred kilobytes in the user's own export. The read is bounded so a file
     // picked by mistake cannot make the process hold all of it, and the whole import — read plus
@@ -199,6 +232,42 @@ fun SettingsScreen(
                     actions = downloadActions,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
+                FolderDestinationRow(
+                    title = "Carpeta de música",
+                    currentPath = state.downloadOptions.audioFolder,
+                    presets = listOf(COLLECTION_ROOT, "Music", "Download"),
+                    onSelect = { path ->
+                        folderError = null
+                        downloadActions.onAudioFolderChange(path)
+                    },
+                    onPickFolder = {
+                        folderTarget = OutputType.AUDIO
+                        folderPicker.launch(null)
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                FolderDestinationRow(
+                    title = "Carpeta de videos",
+                    currentPath = state.downloadOptions.videoFolder,
+                    presets = listOf(VIDEO_COLLECTION_ROOT, "Movies", "Download"),
+                    onSelect = { path ->
+                        folderError = null
+                        downloadActions.onVideoFolderChange(path)
+                    },
+                    onPickFolder = {
+                        folderTarget = OutputType.VIDEO
+                        folderPicker.launch(null)
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                folderError?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
             }
 
             TonalSection(title = "Audio") {
@@ -497,6 +566,38 @@ fun SettingsScreen(
                 },
                 onDismiss = { webLoginTarget = null },
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FolderDestinationRow(
+    title: String,
+    currentPath: String,
+    presets: List<String>,
+    onSelect: (String) -> Unit,
+    onPickFolder: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text = title, style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = "Actual: $currentPath",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            presets.forEach { preset ->
+                GlassChoice(
+                    label = preset,
+                    selected = currentPath.equals(preset, ignoreCase = true),
+                    onClick = { onSelect(preset) },
+                )
+            }
+            OutlinedButton(onClick = onPickFolder) {
+                Text("Elegir carpeta…")
+            }
         }
     }
 }

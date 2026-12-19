@@ -4,6 +4,8 @@ import com.musiclea.app.domain.engine.FolderLayout
 import com.musiclea.app.domain.engine.NamePattern
 import com.musiclea.app.domain.engine.OutputType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeliveryTest {
@@ -146,5 +148,29 @@ class DeliveryTest {
     fun `a level made only of dots is not a way out of the collection`() {
         assertEquals("Music/MusicLea/", deliveryFolder(FolderLayout.ARTIST, "..", null, null))
         assertEquals("Music/MusicLea/", deliveryFolder(FolderLayout.PLAYLIST, null, null, " - "))
+    }
+
+    @Test
+    fun `customRoot overrides default collection root for audio and video`() {
+        assertEquals(
+            "Music/Favoritas/Artist/",
+            deliveryFolder(FolderLayout.ARTIST, "Artist", null, null, OutputType.AUDIO, "Music/Favoritas"),
+        )
+        assertEquals(
+            "Download/Clips/",
+            deliveryFolder(FolderLayout.FLAT, null, null, null, OutputType.VIDEO, "/Download/Clips/"),
+        )
+    }
+
+    @Test
+    fun `relativePathFromTreeUri and isValidMediaFolder validate saf paths`() {
+        val uri = "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FMiMusica"
+        assertEquals("Music/MiMusica", relativePathFromTreeUri(uri))
+        assertTrue(isValidMediaFolder("Music/MiMusica", OutputType.AUDIO))
+        assertTrue(isValidMediaFolder("Download", OutputType.AUDIO))
+        assertFalse(isValidMediaFolder("Movies/Clips", OutputType.AUDIO))
+        assertTrue(isValidMediaFolder("Movies/Clips", OutputType.VIDEO))
+        assertTrue(isValidMediaFolder("DCIM/Camera", OutputType.VIDEO))
+        assertFalse(isValidMediaFolder("Music/MiMusica", OutputType.VIDEO))
     }
 }

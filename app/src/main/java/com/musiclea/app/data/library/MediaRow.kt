@@ -15,6 +15,8 @@ data class MediaRow(
     val sizeBytes: Long = 0L,
     /** MediaStore reports the date in seconds; the app keeps milliseconds everywhere else. */
     val dateAddedSeconds: Long = 0L,
+    val dateModifiedSeconds: Long = 0L,
+    val relativePath: String? = null,
 )
 
 fun MediaRow.toTrackEntity(): TrackEntity = TrackEntity(
@@ -28,4 +30,6 @@ fun MediaRow.toTrackEntity(): TrackEntity = TrackEntity(
     albumId = albumId?.takeIf { it > 0 },
     sizeBytes = sizeBytes.coerceAtLeast(0L),
     dateAddedMs = dateAddedSeconds.coerceAtLeast(0L) * 1_000L,
+    dateModifiedMs = dateModifiedSeconds.coerceAtLeast(0L) * 1_000L,
+    folder = relativePath?.trim()?.trim('/')?.takeIf { it.isNotEmpty() },
 )

@@ -114,6 +114,17 @@ class VideoPlanTest {
     }
 
     @Test
+    fun `bandwidth limit adds limit-rate only when not unlimited`() {
+        val unlimited = videoArguments(videoOptions())
+        assertFalse(unlimited.any { it.first == "--limit-rate" })
+
+        val limited = videoArguments(
+            videoOptions().copy(bandwidthLimit = com.musiclea.app.domain.engine.BandwidthLimit.MB_1),
+        )
+        assertEquals("1M", limited.first { it.first == "--limit-rate" }.second)
+    }
+
+    @Test
     fun `a requested subtitle language is written and embedded in the video`() {
         val arguments = videoArguments(
             videoOptions(quality = quality("18", height = 360, hasAudio = true))

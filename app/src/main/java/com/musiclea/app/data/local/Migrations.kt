@@ -125,3 +125,10 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
         db.execSQL("ALTER TABLE `downloads` ADD COLUMN `qualityLabel` TEXT")
     }
 }
+
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `tracks` ADD COLUMN `dateModifiedMs` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `tracks` ADD COLUMN `folder` TEXT")
+    }
+}

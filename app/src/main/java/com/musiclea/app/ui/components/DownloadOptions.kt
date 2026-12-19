@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.BandwidthLimit
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.FolderLayout
@@ -45,10 +46,13 @@ data class DownloadSettingsActions(
     val onNamePatternChange: (NamePattern) -> Unit = {},
     val onResolutionCapChange: (ResolutionCap) -> Unit = {},
     val onMaxConcurrentDownloadsChange: (MaxConcurrentDownloads) -> Unit = {},
+    val onBandwidthLimitChange: (BandwidthLimit) -> Unit = {},
     val onWifiOnlyChange: (Boolean) -> Unit = {},
     val onDownloadSubtitlesChange: (Boolean) -> Unit = {},
     val onEmbedLyricsChange: (Boolean) -> Unit = {},
     val onLyricsModeChange: (LyricsMode) -> Unit = {},
+    val onAudioFolderChange: (String) -> Unit = {},
+    val onVideoFolderChange: (String) -> Unit = {},
 )
 
 /**
@@ -265,6 +269,15 @@ fun DownloadSettingsPanel(
             onSelect = actions.onMaxConcurrentDownloadsChange,
         )
 
+        ChoiceRow(
+            title = "Límite de velocidad",
+            description = "Limita el ancho de banda por descarga para no saturar tu red al bajar playlists.",
+            choices = BandwidthLimit.entries,
+            selected = options.bandwidthLimit,
+            label = { it.label() },
+            onSelect = actions.onBandwidthLimitChange,
+        )
+
         SwitchRow(
             title = "Solo descargar con Wi-Fi",
             description = "Evita usar datos móviles al iniciar o reintentar descargas.",
@@ -390,6 +403,14 @@ fun ResolutionCap.label(): String = when (this) {
 
 /** The number of downloads that may run at once, said the way the setting says it. */
 fun MaxConcurrentDownloads.label(): String = limit.toString()
+
+fun BandwidthLimit.label(): String = when (this) {
+    BandwidthLimit.UNLIMITED -> "Sin límite"
+    BandwidthLimit.MB_5 -> "5 MB/s"
+    BandwidthLimit.MB_2 -> "2 MB/s"
+    BandwidthLimit.MB_1 -> "1 MB/s"
+    BandwidthLimit.KB_500 -> "500 KB/s"
+}
 
 /**
  * Says what the format costs: both come from the source, and neither is rebuilt unless the source

@@ -81,4 +81,11 @@ class DownloadQualityTest {
         assertEquals("1080p · MP4", detectedVideoQualityLabel(1080, "mp4"))
         assertEquals("MP4", detectedVideoQualityLabel(null, "mp4"))
     }
+
+    @Test
+    fun `detected audio quality formats actual bitrate and container`() {
+        assertEquals("Opus · 134 kbps", detectedAudioQualityLabel(134, "opus"))
+        assertEquals("M4A · 128 kbps", detectedAudioQualityLabel(128, "m4a"))
+        assertEquals("Opus", detectedAudioQualityLabel(null, "opus"))
+    }
 }

@@ -2,6 +2,7 @@ package com.musiclea.app.domain.repository
 
 import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.engine.ResolvedLink
+import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.model.Download
@@ -64,6 +65,7 @@ interface DownloadRepository {
         videoQuality: VideoQuality? = null,
         subtitleLanguage: String? = null,
         selectedPlaylistEntryIds: Set<String>? = null,
+        knownSource: ResolvedSource? = null,
     ): StartDownload
 
     /** Stops the attempt running under [id]. */

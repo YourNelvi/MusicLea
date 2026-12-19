@@ -128,6 +128,7 @@ class FakeDownloadRepository : DownloadRepository {
         videoQuality: VideoQuality?,
         subtitleLanguage: String?,
         selectedPlaylistEntryIds: Set<String>?,
+        knownSource: ResolvedSource?,
     ): StartDownload {
         requestedUrl = url
         requestedStreamId = sourceStreamId

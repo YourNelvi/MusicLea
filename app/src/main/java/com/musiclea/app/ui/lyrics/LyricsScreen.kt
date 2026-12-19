@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -27,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -67,6 +69,8 @@ import com.musiclea.app.ui.components.GlassContainer
 import com.musiclea.app.ui.components.GlassMainShape
 import com.musiclea.app.ui.components.ScreenHeader
 import com.musiclea.app.ui.components.TonalRow
+import com.musiclea.app.ui.downloads.formatBytes
+import com.musiclea.app.ui.downloads.formatDuration
 import com.musiclea.app.ui.library.LibraryPermissionState
 import com.musiclea.app.ui.library.albumArtUrl
 import org.koin.androidx.compose.koinViewModel
@@ -127,6 +131,9 @@ fun LyricsRoute(
         onGrantPermission = { permissionLauncher.launch(audioPermission) },
         onRescan = viewModel::onRescan,
         onFilterQueryChanged = viewModel::onFilterQueryChanged,
+        onSortChange = viewModel::onSortChange,
+        onShowFoldersChange = viewModel::onShowFoldersChange,
+        onSelectFolder = viewModel::onSelectFolder,
         onManualTitleChanged = viewModel::onManualTitleChanged,
         onManualArtistChanged = viewModel::onManualArtistChanged,
         onSearchManual = viewModel::onSearchManual,
@@ -134,6 +141,7 @@ fun LyricsRoute(
         onSheetTitleChanged = viewModel::onSheetTitleChanged,
         onSheetArtistChanged = viewModel::onSheetArtistChanged,
         onRetrySheetSearch = viewModel::onRetrySheetSearch,
+        onSelectCandidate = viewModel::onSelectCandidate,
         onSelectMode = viewModel::onSelectMode,
         onEmbedLyrics = viewModel::onEmbedLyrics,
         onDismissSheet = viewModel::onDismissSheet,
@@ -147,6 +155,9 @@ fun LyricsScreen(
     onGrantPermission: () -> Unit,
     onRescan: () -> Unit,
     onFilterQueryChanged: (String) -> Unit,
+    onSortChange: (LyricsSort) -> Unit,
+    onShowFoldersChange: (Boolean) -> Unit,
+    onSelectFolder: (String?) -> Unit,
     onManualTitleChanged: (String) -> Unit,
     onManualArtistChanged: (String) -> Unit,
     onSearchManual: () -> Unit,
@@ -154,6 +165,7 @@ fun LyricsScreen(
     onSheetTitleChanged: (String) -> Unit,
     onSheetArtistChanged: (String) -> Unit,
     onRetrySheetSearch: () -> Unit,
+    onSelectCandidate: (Int) -> Unit,
     onSelectMode: (LyricsMode) -> Unit,
     onEmbedLyrics: () -> Unit,
     onDismissSheet: () -> Unit,
@@ -211,6 +223,34 @@ fun LyricsScreen(
                     )
                 }
 
+                item(key = "view-and-sort") {
+                    LyricsControlsBar(
+                        showFolders = state.showFolders,
+                        selectedSort = state.sort,
+                        onShowFoldersChange = onShowFoldersChange,
+                        onSortChange = onSortChange,
+                    )
+                }
+
+                if (state.selectedFolder != null) {
+                    item(key = "folder-back") {
+                        TonalRow(onClick = { onSelectFolder(null) }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Volver a carpetas",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = "Carpetas / ${state.selectedFolder}",
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
                 if (state.isScanning && state.tracks.isEmpty()) {
                     item(key = "scanning") {
                         GlassContainer(
@@ -248,6 +288,16 @@ fun LyricsScreen(
                             onAction = onRescan,
                         )
                     }
+                } else if (state.showFolders && state.selectedFolder == null && state.filterQuery.isBlank()) {
+                    items(
+                        items = state.folders,
+                        key = { "folder:${it.path}" },
+                    ) { folder ->
+                        DeviceFolderRow(
+                            folder = folder,
+                            onClick = { onSelectFolder(folder.path) },
+                        )
+                    }
                 } else if (state.visibleTracks.isEmpty()) {
                     item(key = "no-matches") {
                         LyricsEmptyCard(
@@ -278,6 +328,7 @@ fun LyricsScreen(
             onTitleChanged = onSheetTitleChanged,
             onArtistChanged = onSheetArtistChanged,
             onRetrySearch = onRetrySheetSearch,
+            onSelectCandidate = onSelectCandidate,
             onSelectMode = onSelectMode,
             onEmbed = onEmbedLyrics,
             onDismiss = onDismissSheet,
@@ -421,6 +472,77 @@ private fun LyricsFilterField(
 }
 
 @Composable
+private fun LyricsControlsBar(
+    showFolders: Boolean,
+    selectedSort: LyricsSort,
+    onShowFoldersChange: (Boolean) -> Unit,
+    onSortChange: (LyricsSort) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassChoice(
+                label = "Carpetas",
+                selected = showFolders,
+                onClick = { onShowFoldersChange(true) },
+            )
+            GlassChoice(
+                label = "Todas",
+                selected = !showFolders,
+                onClick = { onShowFoldersChange(false) },
+            )
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(LyricsSort.entries) { sort ->
+                GlassChoice(
+                    label = sort.label,
+                    selected = selectedSort == sort,
+                    onClick = { onSortChange(sort) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceFolderRow(
+    folder: LyricsFolderGroup,
+    onClick: () -> Unit,
+) {
+    TonalRow(onClick = onClick) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = folder.displayName,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val countText = if (folder.trackCount == 1) "1 canción" else "${folder.trackCount} canciones"
+            val sizeText = folder.totalBytes.takeIf { it > 0L }?.let(::formatBytes)
+            val subtitle = listOfNotNull(
+                folder.path.takeIf { it != folder.displayName },
+                countText,
+                sizeText,
+            ).joinToString(" · ")
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = "Abrir",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+@Composable
 private fun DeviceTrackRow(
     track: Track,
     onClick: () -> Unit,
@@ -444,6 +566,7 @@ private fun DeviceTrackRow(
                 text = listOfNotNull(
                     track.artist.takeIf { it.isNotBlank() },
                     track.album?.takeIf { it.isNotBlank() },
+                    track.sizeBytes.takeIf { it > 0L }?.let(::formatBytes),
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -491,6 +614,7 @@ private fun LyricsResultDialog(
     onTitleChanged: (String) -> Unit,
     onArtistChanged: (String) -> Unit,
     onRetrySearch: () -> Unit,
+    onSelectCandidate: (Int) -> Unit,
     onSelectMode: (LyricsMode) -> Unit,
     onEmbed: () -> Unit,
     onDismiss: () -> Unit,
@@ -543,6 +667,27 @@ private fun LyricsResultDialog(
                         enabled = !state.loading && state.queryTitle.trim().isNotEmpty(),
                     ) {
                         Text("Buscar")
+                    }
+                }
+
+                if (state.candidates.size > 1) {
+                    Text(
+                        text = "Versiones encontradas (${state.candidates.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(state.candidates.size) { index ->
+                            val item = state.candidates[index]
+                            val durationLabel = item.durationSec?.let { formatDuration(it * 1_000L) } ?: "Sin duración"
+                            val typeLabel = if (!item.syncedLyrics.isNullOrBlank()) "Sincronizada" else "Texto"
+                            val albumSuffix = item.albumName?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                            GlassChoice(
+                                label = "$durationLabel · $typeLabel$albumSuffix",
+                                selected = index == state.selectedCandidateIndex,
+                                onClick = { onSelectCandidate(index) },
+                            )
+                        }
                     }
                 }
 

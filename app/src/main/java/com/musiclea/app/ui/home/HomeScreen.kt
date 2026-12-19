@@ -1742,6 +1742,7 @@ private fun DownloadStatusCard(
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     )
 
+                    DownloadState.QUEUED,
                     DownloadState.INSPECTING,
                     DownloadState.POST_PROCESSING,
                     -> LinearProgressIndicator(

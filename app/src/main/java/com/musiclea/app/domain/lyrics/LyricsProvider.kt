@@ -11,6 +11,9 @@ data class LyricsResult(
     val artistName: String?,
     val syncedLyrics: String?,
     val plainLyrics: String?,
+    val id: Long? = null,
+    val albumName: String? = null,
+    val durationSec: Long? = null,
 ) {
     fun pick(mode: LyricsMode): String? = when (mode) {
         LyricsMode.SYNCED ->
@@ -28,6 +31,12 @@ interface LyricsProvider {
         artist: String?,
         durationMs: Long,
     ): LyricsResult?
+
+    suspend fun searchLyricsCandidates(
+        title: String,
+        artist: String?,
+        durationMs: Long,
+    ): List<LyricsResult> = listOfNotNull(fetchLyrics(title, artist, durationMs))
 }
 
 /** Result of embedding lyrics into a MediaStore URI. */

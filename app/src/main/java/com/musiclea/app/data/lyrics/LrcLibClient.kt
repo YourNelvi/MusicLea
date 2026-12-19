@@ -59,6 +59,60 @@ class LrcLibClient(
         parseSearchResponse(searchBody, durationSec)
     }
 
+    override suspend fun searchLyricsCandidates(
+        title: String,
+        artist: String?,
+        durationMs: Long,
+    ): List<LyricsResult> = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return@withContext emptyList()
+        val cleanArtist = artist?.trim()?.takeIf { it.isNotEmpty() }
+        val durationSec = (durationMs / 1000L).takeIf { it > 0L }
+
+        val exactMatch = if (cleanArtist != null && durationSec != null) {
+            val exactUrl = buildString {
+                append(baseUrl)
+                append("/api/get?track_name=")
+                append(encode(cleanTitle))
+                append("&artist_name=")
+                append(encode(cleanArtist))
+                append("&duration=")
+                append(durationSec)
+            }
+            getJson(exactUrl)?.let(::parseGetResponse)
+        } else {
+            null
+        }
+
+        val searchUrl = buildString {
+            append(baseUrl)
+            append("/api/search?track_name=")
+            append(encode(cleanTitle))
+            if (cleanArtist != null) {
+                append("&artist_name=")
+                append(encode(cleanArtist))
+            }
+        }
+        val searchCandidates = getJson(searchUrl)
+            ?.let { parseSearchCandidates(it, durationSec) }
+            .orEmpty()
+
+        buildList {
+            if (exactMatch != null) add(exactMatch)
+            for (candidate in searchCandidates) {
+                val duplicate = any { existing ->
+                    (existing.id != null && existing.id == candidate.id) ||
+                        (existing.trackName == candidate.trackName &&
+                            existing.artistName == candidate.artistName &&
+                            existing.durationSec == candidate.durationSec &&
+                            existing.syncedLyrics == candidate.syncedLyrics &&
+                            existing.plainLyrics == candidate.plainLyrics)
+                }
+                if (!duplicate) add(candidate)
+            }
+        }
+    }
+
     private fun getJson(urlString: String): String? {
         var connection: HttpURLConnection? = null
         return try {
@@ -98,8 +152,13 @@ class LrcLibClient(
         internal fun parseSearchResponse(
             json: String,
             targetDurationSec: Long? = null,
-        ): LyricsResult? = runCatching {
-            val array = SimpleJson.parse(json) as? List<*> ?: return@runCatching null
+        ): LyricsResult? = parseSearchCandidates(json, targetDurationSec).firstOrNull()
+
+        internal fun parseSearchCandidates(
+            json: String,
+            targetDurationSec: Long? = null,
+        ): List<LyricsResult> = runCatching {
+            val array = SimpleJson.parse(json) as? List<*> ?: return@runCatching emptyList()
             val candidates = buildList {
                 for (item in array) {
                     @Suppress("UNCHECKED_CAST")
@@ -109,17 +168,17 @@ class LrcLibClient(
                     add(entry to duration)
                 }
             }
-            if (candidates.isEmpty()) return@runCatching null
+            if (candidates.isEmpty()) return@runCatching emptyList()
             if (targetDurationSec != null && targetDurationSec > 0L) {
                 candidates
-                    .minByOrNull { (_, dur) ->
+                    .sortedBy { (_, dur) ->
                         if (dur > 0L) abs(dur - targetDurationSec) else Long.MAX_VALUE / 2
                     }
-                    ?.first
+                    .map { it.first }
             } else {
-                candidates.first().first
+                candidates.map { it.first }
             }
-        }.getOrNull()
+        }.getOrDefault(emptyList())
 
         private fun parseEntry(obj: Map<String, Any?>): LyricsResult? {
             if (obj["instrumental"] as? Boolean == true) return null
@@ -131,6 +190,9 @@ class LrcLibClient(
                 artistName = (obj["artistName"] as? String)?.takeIf { it.isNotBlank() },
                 syncedLyrics = synced,
                 plainLyrics = plain,
+                id = (obj["id"] as? Number)?.toLong(),
+                albumName = (obj["albumName"] as? String)?.takeIf { it.isNotBlank() },
+                durationSec = (obj["duration"] as? Number)?.toLong()?.takeIf { it > 0L },
             )
         }
     }

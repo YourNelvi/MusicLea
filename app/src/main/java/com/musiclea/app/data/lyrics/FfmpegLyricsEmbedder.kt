@@ -2,6 +2,7 @@ package com.musiclea.app.data.lyrics
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import com.musiclea.app.domain.lyrics.EmbedOutcome
 import com.musiclea.app.domain.lyrics.LyricsEmbedder
 import com.yausername.ffmpeg.FFmpeg
@@ -58,7 +59,8 @@ class FfmpegLyricsEmbedder(
         if (lyrics.isBlank()) return@withContext EmbedOutcome.Failed
         val uri = runCatching { Uri.parse(contentUri) }.getOrNull() ?: return@withContext EmbedOutcome.Failed
         val resolver = appContext.contentResolver
-        val ext = resolveExtension(resolver.getType(uri), fileExtensionHint)
+        val displayExt = queryExtension(resolver, uri)
+        val ext = resolveExtension(resolver.getType(uri), displayExt ?: fileExtensionHint)
         val tempInput = File(appContext.cacheDir, "lyrics_in_${System.nanoTime()}.$ext")
         try {
             val copied = resolver.openInputStream(uri)?.use { input ->
@@ -67,7 +69,13 @@ class FfmpegLyricsEmbedder(
             } ?: false
             if (!copied || !embedInFile(tempInput, lyrics)) return@withContext EmbedOutcome.Failed
 
-            val written = resolver.openOutputStream(uri, "wt")?.use { output ->
+            val written = resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                java.io.FileOutputStream(pfd.fileDescriptor).use { output ->
+                    output.channel.truncate(0)
+                    tempInput.inputStream().use { input -> input.copyTo(output) }
+                }
+                true
+            } ?: resolver.openOutputStream(uri, "w")?.use { output ->
                 tempInput.inputStream().use { input -> input.copyTo(output) }
                 true
             } ?: false
@@ -98,15 +106,24 @@ class FfmpegLyricsEmbedder(
         output: File,
         lyrics: String,
     ): Int {
-        val processBuilder = ProcessBuilder(
-            ffmpegBinary.absolutePath,
-            "-y",
-            "-i", input.absolutePath,
-            "-map", "0",
-            "-c", "copy",
-            "-metadata", "lyrics=$lyrics",
-            output.absolutePath,
-        )
+        val args = buildList {
+            add(ffmpegBinary.absolutePath)
+            add("-y")
+            add("-i")
+            add(input.absolutePath)
+            add("-map")
+            add("0")
+            add("-c")
+            add("copy")
+            if (input.extension.equals("mp3", ignoreCase = true)) {
+                add("-id3v2_version")
+                add("3")
+            }
+            add("-metadata")
+            add("lyrics=$lyrics")
+            add(output.absolutePath)
+        }
+        val processBuilder = ProcessBuilder(args)
         val libPaths = listOfNotNull(
             appContext.applicationInfo.nativeLibraryDir,
             File(appContext.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
@@ -121,6 +138,15 @@ class FfmpegLyricsEmbedder(
         process.inputStream.bufferedReader().use { it.readText() }
         return process.waitFor()
     }
+
+    private fun queryExtension(resolver: android.content.ContentResolver, uri: Uri): String? =
+        runCatching {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                val name = cursor.getString(0) ?: return@use null
+                name.substringAfterLast('.', "").lowercase().takeIf { it.isNotBlank() }
+            }
+        }.getOrNull()
 
     internal fun resolveExtension(mimeType: String?, hint: String): String = when {
         mimeType?.contains("opus", ignoreCase = true) == true ||

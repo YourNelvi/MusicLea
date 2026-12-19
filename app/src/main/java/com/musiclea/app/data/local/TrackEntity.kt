@@ -28,4 +28,7 @@ data class TrackEntity(
      */
     @ColumnInfo(defaultValue = "0")
     val dateAddedMs: Long = 0L,
+    @ColumnInfo(defaultValue = "0")
+    val dateModifiedMs: Long = 0L,
+    val folder: String? = null,
 )

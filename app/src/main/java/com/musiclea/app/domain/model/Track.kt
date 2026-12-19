@@ -20,4 +20,6 @@ data class Track(
     val albumId: Long? = null,
     val sizeBytes: Long = 0L,
     val dateAddedMs: Long = 0L,
+    val dateModifiedMs: Long = 0L,
+    val folder: String? = null,
 )

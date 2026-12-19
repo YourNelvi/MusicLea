@@ -17,6 +17,10 @@
     -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <queries>
+        <package android:name="com.maxmpz.audioplayer" />
+    </queries>
+
     <application
         android:name=".MusicLeaApplication"
         android:allowBackup="true"
@@ -50,7 +54,22 @@
 
                 <data android:mimeType="text/*" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="com.maxmpz.audioplayer.ACTION_LYRICS_LINK" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".platform.PowerampLyricsReceiver"
+            android:enabled="true"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="com.maxmpz.audioplayer.ACTION_NEED_LYRICS" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".platform.DownloadForegroundService"

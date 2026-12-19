@@ -6,7 +6,7 @@ import androidx.room.TypeConverters
 
 @Database(
     entities = [TrackEntity::class, DownloadEntity::class, VideoEntity::class],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 @TypeConverters(DownloadStateConverter::class, OutputTypeConverter::class)

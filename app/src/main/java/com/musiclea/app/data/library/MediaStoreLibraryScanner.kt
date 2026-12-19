@@ -27,6 +27,8 @@ class MediaStoreLibraryScanner(
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.DATE_MODIFIED,
+            MediaStore.Audio.Media.RELATIVE_PATH,
         )
 
         contentResolver.query(
@@ -69,6 +71,8 @@ private fun Cursor.readRows(): List<TrackEntity> {
     val albumIdIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
     val sizeIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
     val dateAddedIndex = getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+    val dateModifiedIndex = getColumnIndex(MediaStore.Audio.Media.DATE_MODIFIED)
+    val relativePathIndex = getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
 
     return buildList {
         while (moveToNext()) {
@@ -82,6 +86,8 @@ private fun Cursor.readRows(): List<TrackEntity> {
                     albumId = getLong(albumIdIndex),
                     sizeBytes = getLong(sizeIndex),
                     dateAddedSeconds = getLong(dateAddedIndex),
+                    dateModifiedSeconds = if (dateModifiedIndex >= 0) getLong(dateModifiedIndex) else 0L,
+                    relativePath = if (relativePathIndex >= 0) getString(relativePathIndex) else null,
                 ).toTrackEntity(),
             )
         }

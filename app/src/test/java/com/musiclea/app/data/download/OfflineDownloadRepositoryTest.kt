@@ -1035,4 +1035,25 @@ class OfflineDownloadRepositoryTest {
             networkPolicy = networkPolicy,
         )
     }
+
+    @Test
+    fun `knownSource skips engine resolve and records metadata immediately`() = runTest {
+        val repository = repository()
+        val known = com.musiclea.app.domain.engine.ResolvedSource(
+            sourceId = "vid-fast",
+            title = "Tema Rápido",
+            artist = "Artista",
+            durationMs = 180_000L,
+            thumbnailUrl = "https://example.com/thumb.jpg",
+        )
+
+        repository.start("https://music.youtube.com/watch?v=vid-fast", knownSource = known)
+        advanceUntilIdle()
+
+        assertEquals(0, engine.resolvedUrls.size)
+        val attempt = dao.snapshot().single()
+        assertEquals(DownloadState.COMPLETED, attempt.state)
+        assertEquals("Tema Rápido", attempt.title)
+        assertEquals("Artista", attempt.artist)
+    }
 }

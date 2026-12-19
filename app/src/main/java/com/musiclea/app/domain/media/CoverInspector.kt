@@ -16,4 +16,7 @@ interface CoverInspector {
 
     /** Returns the actual video resolution height in pixels, or null when unknown. */
     suspend fun videoHeight(file: File): Int? = null
+
+    /** Returns the actual audio bitrate in kbps, or null when unknown. */
+    suspend fun audioBitrateKbps(file: File): Int? = null
 }

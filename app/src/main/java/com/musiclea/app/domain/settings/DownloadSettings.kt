@@ -2,6 +2,7 @@ package com.musiclea.app.domain.settings
 
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
+import com.musiclea.app.domain.engine.BandwidthLimit
 import com.musiclea.app.domain.engine.DownloadOptions
 import com.musiclea.app.domain.engine.DuplicatePolicy
 import com.musiclea.app.domain.engine.FolderLayout
@@ -20,6 +21,18 @@ interface DownloadSettings {
 
     /** Replaces the whole set of choices in one write. */
     fun update(transform: (DownloadOptions) -> DownloadOptions)
+
+    fun setAudioFolder(folder: String) {
+        update { it.copy(audioFolder = folder) }
+    }
+
+    fun setVideoFolder(folder: String) {
+        update { it.copy(videoFolder = folder) }
+    }
+
+    fun setBandwidthLimit(limit: BandwidthLimit) {
+        update { it.copy(bandwidthLimit = limit) }
+    }
 
     fun setFormat(format: AudioFormat) {
         update { it.copy(format = format) }

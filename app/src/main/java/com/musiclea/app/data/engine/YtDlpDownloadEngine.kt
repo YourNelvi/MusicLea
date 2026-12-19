@@ -330,6 +330,7 @@ internal fun downloadArguments(
     // The source id is used as the file name because a title may hold characters that cannot live
     // in a file name. The readable name is added when the file is published to the shared music
     // collection.
+    options.bandwidthLimit.ytDlpRate?.let { add("--limit-rate" to it) }
     add("--output" to "${destination.absolutePath}/%(id)s.%(ext)s")
     add("--newline" to null)
 }

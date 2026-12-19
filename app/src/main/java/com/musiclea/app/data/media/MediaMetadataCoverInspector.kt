@@ -46,4 +46,27 @@ class MediaMetadataCoverInspector : CoverInspector {
             runCatching { retriever.release() }
         }
     }
+
+    override suspend fun audioBitrateKbps(file: File): Int? = withContext(Dispatchers.IO) {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(file.absolutePath)
+            val bitrateBps = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+                ?.toLongOrNull()
+                ?.takeIf { it > 0L }
+            if (bitrateBps != null) {
+                return@withContext (bitrateBps / 1_000L).toInt().takeIf { it > 0 }
+            }
+            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()
+                ?.takeIf { it > 0L }
+                ?: return@withContext null
+            val bytes = file.length().takeIf { it > 0L } ?: return@withContext null
+            ((bytes * 8L) / durationMs).toInt().takeIf { it > 0 }
+        } catch (error: Exception) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
 }

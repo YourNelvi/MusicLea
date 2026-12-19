@@ -22,12 +22,28 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class LyricsSort(val label: String) {
+    RECENT("Recientes"),
+    TITLE("Canción"),
+    ARTIST("Artista"),
+    SIZE("Peso"),
+}
+
+data class LyricsFolderGroup(
+    val path: String,
+    val displayName: String,
+    val trackCount: Int,
+    val totalBytes: Long,
+    val latestActivityMs: Long,
+)
+
 data class LyricsSheetState(
     val trackUri: String? = null,
     val trackDurationMs: Long = 0L,
     val queryTitle: String = "",
     val queryArtist: String = "",
-    val result: LyricsResult? = null,
+    val candidates: List<LyricsResult> = emptyList(),
+    val selectedCandidateIndex: Int = 0,
     val selectedMode: LyricsMode = LyricsMode.SYNCED,
     val loading: Boolean = false,
     val searchError: String? = null,
@@ -35,6 +51,9 @@ data class LyricsSheetState(
     val embedMessage: String? = null,
     val needsWritePermissionUri: String? = null,
 ) {
+    val result: LyricsResult?
+        get() = candidates.getOrNull(selectedCandidateIndex)
+
     val displayedLyrics: String?
         get() = result?.pick(selectedMode)
 }
@@ -43,6 +62,10 @@ data class LyricsUiState(
     val permission: LibraryPermissionState = LibraryPermissionState.Unknown,
     val tracks: List<Track> = emptyList(),
     val visibleTracks: List<Track> = emptyList(),
+    val folders: List<LyricsFolderGroup> = emptyList(),
+    val showFolders: Boolean = true,
+    val selectedFolder: String? = null,
+    val sort: LyricsSort = LyricsSort.RECENT,
     val filterQuery: String = "",
     val isScanning: Boolean = false,
     val scanFailed: Boolean = false,
@@ -53,6 +76,9 @@ data class LyricsUiState(
 
 private data class LyricsControlState(
     val permission: LibraryPermissionState = LibraryPermissionState.Unknown,
+    val showFolders: Boolean = true,
+    val selectedFolder: String? = null,
+    val sort: LyricsSort = LyricsSort.RECENT,
     val filterQuery: String = "",
     val isScanning: Boolean = false,
     val scanFailed: Boolean = false,
@@ -60,6 +86,8 @@ private data class LyricsControlState(
     val manualArtist: String = "",
     val activeSheet: LyricsSheetState? = null,
 )
+
+private const val UNKNOWN_FOLDER = "Otras canciones"
 
 class LyricsViewModel(
     private val repository: LibraryRepository,
@@ -76,19 +104,30 @@ class LyricsViewModel(
         controls,
     ) { tracks, state ->
         val query = state.filterQuery.trim()
-        val visible = if (query.isEmpty()) {
-            tracks
+        val folderFiltered = state.selectedFolder?.let { folder ->
+            tracks.filter { trackFolder(it) == folder }
+        } ?: tracks
+        val queryFiltered = if (query.isEmpty()) {
+            folderFiltered
         } else {
-            tracks.filter { track ->
+            folderFiltered.filter { track ->
                 track.title.contains(query, ignoreCase = true) ||
                     track.artist.contains(query, ignoreCase = true) ||
-                    (track.album?.contains(query, ignoreCase = true) == true)
+                    (track.album?.contains(query, ignoreCase = true) == true) ||
+                    (track.folder?.contains(query, ignoreCase = true) == true)
             }
         }
+        val sortedTracks = sortTracks(queryFiltered, state.sort)
+        val folderGroups = buildFolders(tracks, state.sort)
+
         LyricsUiState(
             permission = state.permission,
             tracks = tracks,
-            visibleTracks = visible,
+            visibleTracks = sortedTracks,
+            folders = folderGroups,
+            showFolders = state.showFolders,
+            selectedFolder = state.selectedFolder,
+            sort = state.sort,
             filterQuery = state.filterQuery,
             isScanning = state.isScanning,
             scanFailed = state.scanFailed,
@@ -119,6 +158,23 @@ class LyricsViewModel(
 
     fun onFilterQueryChanged(query: String) {
         controls.update { it.copy(filterQuery = query) }
+    }
+
+    fun onSortChange(sort: LyricsSort) {
+        controls.update { it.copy(sort = sort) }
+    }
+
+    fun onShowFoldersChange(showFolders: Boolean) {
+        controls.update {
+            it.copy(
+                showFolders = showFolders,
+                selectedFolder = if (showFolders) it.selectedFolder else null,
+            )
+        }
+    }
+
+    fun onSelectFolder(folder: String?) {
+        controls.update { it.copy(selectedFolder = folder) }
     }
 
     fun onManualTitleChanged(title: String) {
@@ -182,6 +238,27 @@ class LyricsViewModel(
         controls.update { state ->
             val sheet = state.activeSheet ?: return@update state
             state.copy(activeSheet = sheet.copy(selectedMode = mode))
+        }
+    }
+
+    fun onSelectCandidate(index: Int) {
+        controls.update { state ->
+            val sheet = state.activeSheet ?: return@update state
+            if (index !in sheet.candidates.indices) return@update state
+            val picked = sheet.candidates[index]
+            val nextMode = when {
+                picked.syncedLyrics != null && sheet.selectedMode == LyricsMode.SYNCED -> LyricsMode.SYNCED
+                picked.plainLyrics != null && sheet.selectedMode == LyricsMode.PLAIN -> LyricsMode.PLAIN
+                picked.syncedLyrics != null -> LyricsMode.SYNCED
+                else -> LyricsMode.PLAIN
+            }
+            state.copy(
+                activeSheet = sheet.copy(
+                    selectedCandidateIndex = index,
+                    selectedMode = nextMode,
+                    embedMessage = null,
+                ),
+            )
         }
     }
 
@@ -270,18 +347,21 @@ class LyricsViewModel(
                     ),
                 )
             }
-            val result = lyricsProvider.fetchLyrics(
+            val candidates = lyricsProvider.searchLyricsCandidates(
                 title = title,
                 artist = artist.takeIf { it.isNotEmpty() },
                 durationMs = trackDurationMs,
             )
-            val hasLyrics = result?.pick(defaultMode) != null
+            val firstWithLyrics = candidates.indexOfFirst { it.pick(defaultMode) != null }
+            val selectedIndex = if (firstWithLyrics >= 0) firstWithLyrics else 0
+            val hasLyrics = candidates.getOrNull(selectedIndex)?.pick(defaultMode) != null
             controls.update { state ->
                 if (requestId != searchGeneration) return@update state
                 val current = state.activeSheet ?: return@update state
                 state.copy(
                     activeSheet = current.copy(
-                        result = result,
+                        candidates = candidates,
+                        selectedCandidateIndex = selectedIndex,
                         loading = false,
                         searchError = if (!hasLyrics) "No se encontraron letras en LRCLIB." else null,
                     ),
@@ -303,6 +383,39 @@ class LyricsViewModel(
                 failed = true
             }
             controls.update { it.copy(isScanning = false, scanFailed = failed) }
+        }
+    }
+
+    private fun trackFolder(track: Track): String =
+        track.folder?.takeIf { it.isNotBlank() } ?: UNKNOWN_FOLDER
+
+    private fun sortTracks(tracks: List<Track>, sort: LyricsSort): List<Track> {
+        val byTitle = compareBy(String.CASE_INSENSITIVE_ORDER) { track: Track -> track.title }
+        val comparator = when (sort) {
+            LyricsSort.RECENT -> compareByDescending<Track> { maxOf(it.dateModifiedMs, it.dateAddedMs) }.then(byTitle)
+            LyricsSort.TITLE -> byTitle
+            LyricsSort.ARTIST -> compareBy(String.CASE_INSENSITIVE_ORDER) { track: Track -> track.artist }.then(byTitle)
+            LyricsSort.SIZE -> compareByDescending<Track> { it.sizeBytes }.then(byTitle)
+        }
+        return tracks.sortedWith(comparator)
+    }
+
+    private fun buildFolders(tracks: List<Track>, sort: LyricsSort): List<LyricsFolderGroup> {
+        val groups = tracks.groupBy(::trackFolder).map { (path, items) ->
+            LyricsFolderGroup(
+                path = path,
+                displayName = path.substringAfterLast('/').ifBlank { path },
+                trackCount = items.size,
+                totalBytes = items.sumOf { it.sizeBytes },
+                latestActivityMs = items.maxOfOrNull { maxOf(it.dateModifiedMs, it.dateAddedMs) } ?: 0L,
+            )
+        }
+        return when (sort) {
+            LyricsSort.RECENT -> groups.sortedByDescending { it.latestActivityMs }
+            LyricsSort.SIZE -> groups.sortedByDescending { it.totalBytes }
+            LyricsSort.TITLE,
+            LyricsSort.ARTIST,
+            -> groups.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayName })
         }
     }
 }

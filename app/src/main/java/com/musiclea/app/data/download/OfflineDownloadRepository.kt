@@ -18,6 +18,7 @@ import com.musiclea.app.domain.engine.ResolvedPlaylist
 import com.musiclea.app.domain.engine.ResolvedSource
 import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
+import com.musiclea.app.domain.engine.detectedAudioQualityLabel
 import com.musiclea.app.domain.engine.detectedVideoQualityLabel
 import com.musiclea.app.domain.engine.downloadQualityLabel
 import com.musiclea.app.domain.lyrics.LyricsEmbedder
@@ -123,6 +124,7 @@ class OfflineDownloadRepository(
         videoQuality: VideoQuality?,
         subtitleLanguage: String?,
         selectedPlaylistEntryIds: Set<String>?,
+        knownSource: ResolvedSource?,
     ): StartDownload {
         val target = url.trim()
         if (!isSupportedUrl(target)) {
@@ -144,11 +146,11 @@ class OfflineDownloadRepository(
             DownloadEntity(
                 id = id,
                 sourceUrl = target,
-                sourceId = null,
-                title = target,
-                artist = null,
-                durationMs = null,
-                thumbnailUrl = null,
+                sourceId = knownSource?.sourceId,
+                title = knownSource?.title ?: target,
+                artist = knownSource?.artist,
+                durationMs = knownSource?.durationMs,
+                thumbnailUrl = knownSource?.thumbnailUrl,
                 state = DownloadState.QUEUED,
                 bytesWritten = 0,
                 destinationUri = null,
@@ -172,6 +174,7 @@ class OfflineDownloadRepository(
                 videoQuality = videoQuality,
                 subtitleLanguage = subtitleLanguage,
                 selectedPlaylistEntryIds = selectedPlaylistEntryIds,
+                knownSource = knownSource,
             )
         }
         jobs[id] = job
@@ -210,12 +213,16 @@ class OfflineDownloadRepository(
         downloadDao.deleteByStates(finishedStates)
     }
 
-    private fun syncForegroundService(activeTitle: String? = null, activeProgress: Float? = null) {
+    private fun syncForegroundService(
+        activeTitle: String? = null,
+        activeProgress: Float? = null,
+        statusText: String? = null,
+    ) {
         val count = jobs.size
         if (count <= 0) {
             serviceController.stop()
         } else {
-            serviceController.update(count, activeTitle, activeProgress)
+            serviceController.updateState(count, activeTitle, activeProgress, statusText)
         }
     }
 
@@ -262,22 +269,28 @@ class OfflineDownloadRepository(
         videoQuality: VideoQuality?,
         subtitleLanguage: String?,
         selectedPlaylistEntryIds: Set<String>?,
+        knownSource: ResolvedSource? = null,
     ) {
-        // The row says what the attempt is doing: first it reads the link, and only then does it
-        // wait its turn or come down.
-        markInspecting(id)
-        val link = try {
-            engine.resolve(url)
-        } catch (cancellation: CancellationException) {
-            markCancelled(id)
-            throw cancellation
-        } catch (error: Exception) {
-            markFailed(id, error)
-            return
+        val link = if (knownSource != null) {
+            ResolvedLink.Track(knownSource)
+        } else {
+            // The row says what the attempt is doing: first it reads the link, and only then does it
+            // wait its turn or come down.
+            markInspecting(id)
+            val resolvedLink = try {
+                engine.resolve(url)
+            } catch (cancellation: CancellationException) {
+                markCancelled(id)
+                throw cancellation
+            } catch (error: Exception) {
+                markFailed(id, error)
+                return
+            }
+            // The link is read: the attempt now waits for its turn, or for the answer to the question
+            // the screen may have to ask about it.
+            markQueued(id)
+            resolvedLink
         }
-        // The link is read: the attempt now waits for its turn, or for the answer to the question
-        // the screen may have to ask about it.
-        markQueued(id)
         when (link) {
             is ResolvedLink.Track ->
                 attempt(
@@ -446,17 +459,23 @@ class OfflineDownloadRepository(
                         state = DownloadState.POST_PROCESSING,
                         bytesWritten = downloaded.bytes,
                     )
+                    syncForegroundService(
+                        activeTitle = resolved.title,
+                        activeProgress = null,
+                        statusText = "Finalizando archivo…",
+                    )
 
                     // The cover is embedded by the engine, so the only honest check is the produced
                     // file. It is inspected before publishing: the collection takes the bytes and the
                     // staging copy is deleted right after.
                     val coverMissing = options.embedCover && !coverInspector.hasEmbeddedCover(downloaded.file)
                     val warning = if (coverMissing) NO_COVER_WARNING else null
-                    val actualVideoLabel = if (outputType == OutputType.VIDEO) {
-                        coverInspector.videoHeight(downloaded.file)
+                    val actualQualityLabel = when (outputType) {
+                        OutputType.VIDEO -> coverInspector.videoHeight(downloaded.file)
                             ?.let { height -> detectedVideoQualityLabel(height, downloaded.extension) }
-                    } else {
-                        null
+
+                        OutputType.AUDIO -> coverInspector.audioBitrateKbps(downloaded.file)
+                            ?.let { kbps -> detectedAudioQualityLabel(kbps, downloaded.extension) }
                     }
 
                     if (outputType == OutputType.AUDIO && options.embedLyrics) {
@@ -508,6 +527,11 @@ class OfflineDownloadRepository(
                                     album = albumName,
                                     playlist = options.playlistTitle,
                                     outputType = outputType,
+                                    customRoot = if (outputType == OutputType.AUDIO) {
+                                        options.audioFolder
+                                    } else {
+                                        options.videoFolder
+                                    },
                                 ),
                                 trackNumber = resolvedTrackNumber,
                                 outputType = outputType,
@@ -518,7 +542,7 @@ class OfflineDownloadRepository(
                         // file no attempt points at, while the list shows a cancelled download that
                         // left nothing.
                         withContext(NonCancellable) {
-                            actualVideoLabel?.let { downloadDao.updateQualityLabel(id, it) }
+                            actualQualityLabel?.let { downloadDao.updateQualityLabel(id, it) }
                             downloadDao.updateCompleted(
                                 id = id,
                                 state = DownloadState.COMPLETED,
@@ -528,6 +552,11 @@ class OfflineDownloadRepository(
                             )
                         }
                         progress.update { it + (id to 1f) }
+                        serviceController.notifyCompleted(
+                            id = id,
+                            title = publishedTitle,
+                            qualityLabel = actualQualityLabel,
+                        )
                     } catch (failure: Exception) {
                         // S7: a finished file that the collection rejected stays in app-private
                         // storage. A cancellation is not a rejected file, so it does not keep it.
@@ -559,15 +588,21 @@ class OfflineDownloadRepository(
             }
             throw cancellation
         } catch (error: Exception) {
-            downloadDao.updateFailed(id, DownloadState.FAILED, error.message ?: "The download failed")
+            val message = error.message ?: "La descarga falló"
+            downloadDao.updateFailed(id, DownloadState.FAILED, message)
             progress.update { it + (id to 0f) }
+            val title = downloadDao.findById(id)?.title ?: "Descarga"
+            serviceController.notifyFailed(id, title, message)
         }
     }
 
     /** Records that the link could not be read, on the row that was waiting for it. */
     private suspend fun markFailed(id: String, error: Exception) {
-        downloadDao.updateFailed(id, DownloadState.FAILED, error.message ?: "The download failed")
+        val message = error.message ?: "La descarga falló"
+        downloadDao.updateFailed(id, DownloadState.FAILED, message)
         progress.update { it + (id to 0f) }
+        val title = downloadDao.findById(id)?.title ?: "Descarga"
+        serviceController.notifyFailed(id, title, message)
     }
 
     /** Closes a row whose read was cancelled before anything was downloaded. */

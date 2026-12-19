@@ -134,6 +134,71 @@ class LyricsViewModelTest {
         collector.cancel()
     }
 
+    @Test
+    fun `folders and sort filters organize device tracks`() = runTest {
+        val repo = FakeLibraryRepository(
+            scanned = listOf(
+                Track(1L, "Alpha", "Zed", "A", 100_000L, "content://1", sizeBytes = 2_000_000L, dateAddedMs = 100L, dateModifiedMs = 500L, folder = "Music/Pop"),
+                Track(2L, "Beta", "Amy", "B", 100_000L, "content://2", sizeBytes = 5_000_000L, dateAddedMs = 300L, dateModifiedMs = 300L, folder = "Download"),
+                Track(3L, "Gamma", "Ben", "C", 100_000L, "content://3", sizeBytes = 1_000_000L, dateAddedMs = 200L, dateModifiedMs = 200L, folder = "Music/Pop"),
+            ),
+        )
+        val viewModel = LyricsViewModel(
+            repository = repo,
+            lyricsProvider = FakeLyricsProvider(null),
+            lyricsEmbedder = FakeLyricsEmbedder(),
+            settings = FakeSettings(),
+        )
+        val collector = backgroundScope.launch { viewModel.uiState.collect() }
+
+        viewModel.onPermissionChanged(true)
+        advanceUntilIdle()
+
+        assertEquals(2, viewModel.uiState.value.folders.size)
+        assertEquals(listOf("Alpha", "Beta", "Gamma"), viewModel.uiState.value.visibleTracks.map { it.title })
+
+        viewModel.onSortChange(LyricsSort.ARTIST)
+        advanceUntilIdle()
+        assertEquals(listOf("Beta", "Gamma", "Alpha"), viewModel.uiState.value.visibleTracks.map { it.title })
+
+        viewModel.onSortChange(LyricsSort.SIZE)
+        advanceUntilIdle()
+        assertEquals(listOf("Beta", "Alpha", "Gamma"), viewModel.uiState.value.visibleTracks.map { it.title })
+
+        viewModel.onSelectFolder("Music/Pop")
+        advanceUntilIdle()
+        assertEquals(listOf("Alpha", "Gamma"), viewModel.uiState.value.visibleTracks.map { it.title })
+
+        collector.cancel()
+    }
+
+    @Test
+    fun `multiple lyrics candidates can be switched by duration and mode`() = runTest {
+        val v1 = LyricsResult("Song", "Artist", "[00:01.00] V1", "V1", id = 1L, albumName = "Studio", durationSec = 200L)
+        val v2 = LyricsResult("Song", "Artist", null, "V2 Live", id = 2L, albumName = "Live", durationSec = 245L)
+        val viewModel = LyricsViewModel(
+            repository = FakeLibraryRepository(),
+            lyricsProvider = FakeMultiLyricsProvider(listOf(v1, v2)),
+            lyricsEmbedder = FakeLyricsEmbedder(),
+            settings = FakeSettings(),
+        )
+        val collector = backgroundScope.launch { viewModel.uiState.collect() }
+
+        viewModel.onManualTitleChanged("Song")
+        viewModel.onSearchManual()
+        advanceUntilIdle()
+
+        assertEquals(2, viewModel.uiState.value.activeSheet?.candidates?.size)
+        assertEquals("[00:01.00] V1", viewModel.uiState.value.activeSheet?.displayedLyrics)
+
+        viewModel.onSelectCandidate(1)
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.activeSheet?.selectedCandidateIndex)
+        assertEquals("V2 Live", viewModel.uiState.value.activeSheet?.displayedLyrics)
+
+        collector.cancel()
+    }
+
     private class FakeLibraryRepository(
         private val scanned: List<Track> = emptyList(),
     ) : LibraryRepository {
@@ -154,6 +219,19 @@ class LyricsViewModelTest {
         private val result: LyricsResult?,
     ) : LyricsProvider {
         override suspend fun fetchLyrics(title: String, artist: String?, durationMs: Long): LyricsResult? = result
+    }
+
+    private class FakeMultiLyricsProvider(
+        private val candidates: List<LyricsResult>,
+    ) : LyricsProvider {
+        override suspend fun fetchLyrics(title: String, artist: String?, durationMs: Long): LyricsResult? =
+            candidates.firstOrNull()
+
+        override suspend fun searchLyricsCandidates(
+            title: String,
+            artist: String?,
+            durationMs: Long,
+        ): List<LyricsResult> = candidates
     }
 
     private class FakeLyricsEmbedder(

@@ -92,6 +92,7 @@ internal fun videoDownloadArguments(
         add("--sub-langs" to subtitleLanguage)
         add("--embed-subs" to null)
     }
+    options.bandwidthLimit.ytDlpRate?.let { add("--limit-rate" to it) }
     add("--output" to "${destination.absolutePath}/%(id)s.%(ext)s")
     add("--newline" to null)
 }
