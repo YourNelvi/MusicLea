@@ -28,7 +28,7 @@ class UpdatePreferences(context: Context) {
      * one is private, so a check would only ever answer "there are no releases".
      */
     var enabled: Boolean
-        get() = preferences.getBoolean(KEY_ENABLED, false)
+        get() = preferences.getBoolean(KEY_ENABLED, true)
         set(value) {
             preferences.edit().putBoolean(KEY_ENABLED, value).apply()
         }

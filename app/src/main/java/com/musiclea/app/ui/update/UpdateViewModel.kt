@@ -151,7 +151,7 @@ class UpdateViewModel(
                     }
                 }
 
-                UpdateCheckResult.UpToDate -> message.value = "MusicLea is up to date"
+                UpdateCheckResult.UpToDate -> message.value = "MusicLea está actualizado"
 
                 UpdateCheckResult.Skipped -> message.value = null
 

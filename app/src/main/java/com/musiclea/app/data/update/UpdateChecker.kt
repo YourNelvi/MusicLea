@@ -79,7 +79,7 @@ class UpdateChecker(
             // Something newer exists, so now one API call buys the notes, the APK and the digest.
             // It is spent only when there is news.
             val release = parseLatestRelease(fetchLatestReleaseJson())
-                ?: return UpdateCheckResult.Failed("GitHub's answer could not be read.")
+                ?: return UpdateCheckResult.Failed("No se pudo leer la respuesta de GitHub.")
 
             // Only a successful, parsed response is recorded. A network failure should not make
             // the app wait a whole interval before trying again.
@@ -94,11 +94,11 @@ class UpdateChecker(
             // Cancelling the check is not a failure to report: the caller asked for it.
             throw error
         } catch (error: UpdateHttpException) {
-            UpdateCheckResult.Failed(error.message ?: "The update could not be looked up.")
+            UpdateCheckResult.Failed(error.message ?: "No se pudo consultar la actualización.")
         } catch (error: IOException) {
-            UpdateCheckResult.Failed("No connection. Check your network and try again.")
+            UpdateCheckResult.Failed("Sin conexión. Revisa tu red e inténtalo de nuevo.")
         } catch (error: Exception) {
-            UpdateCheckResult.Failed("The update could not be looked up.")
+            UpdateCheckResult.Failed("No se pudo consultar la actualización.")
         }
     }
 
@@ -118,16 +118,16 @@ class UpdateChecker(
             connection.instanceFollowRedirects = false
 
             when (val code = connection.responseCode) {
-                404 -> throw UpdateHttpException("There are no published releases yet.")
+                404 -> throw UpdateHttpException("Aún no hay versiones publicadas.")
 
                 403, 429 ->
-                    throw UpdateHttpException("GitHub is rate limiting the requests. Try again later.")
+                    throw UpdateHttpException("GitHub está limitando las peticiones. Inténtalo más tarde.")
 
                 in 300..399 -> versionFromReleaseRedirect(connection.getHeaderField("Location"))
 
                 in 200..299 -> ""
 
-                else -> throw UpdateHttpException("GitHub answered HTTP $code.")
+                else -> throw UpdateHttpException("GitHub respondió HTTP $code.")
             }
         } finally {
             connection.disconnect()
@@ -146,11 +146,11 @@ class UpdateChecker(
                 in 200..299 -> connection.inputStream.bufferedReader().use { it.readText() }
 
                 403, 429 ->
-                    throw UpdateHttpException("GitHub is rate limiting the requests. Try again later.")
+                    throw UpdateHttpException("GitHub está limitando las peticiones. Inténtalo más tarde.")
 
-                404 -> throw UpdateHttpException("There are no published releases yet.")
+                404 -> throw UpdateHttpException("Aún no hay versiones publicadas.")
 
-                else -> throw UpdateHttpException("GitHub answered HTTP $code.")
+                else -> throw UpdateHttpException("GitHub respondió HTTP $code.")
             }
         } finally {
             connection.disconnect()

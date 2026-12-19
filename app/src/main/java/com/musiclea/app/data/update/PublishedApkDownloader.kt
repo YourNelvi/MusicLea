@@ -57,7 +57,7 @@ class PublishedApkDownloader(
         val expectedSha256 = update.apkDigest
         if (url.isNullOrBlank() || expectedSha256.isNullOrBlank()) {
             return@withContext ApkDownloadResult.Failure(
-                "The release does not publish an APK this app can verify.",
+                "Esta versión no publica un APK que la app pueda verificar.",
             )
         }
 
@@ -85,7 +85,7 @@ class PublishedApkDownloader(
             currentCoroutineContext().ensureActive()
             val code = connection.responseCode
             if (code !in 200..299) {
-                return@withContext ApkDownloadResult.Failure("The download failed (HTTP $code).")
+                return@withContext ApkDownloadResult.Failure("La descarga falló (HTTP $code).")
             }
 
             val totalBytes = connection.contentLengthLong
