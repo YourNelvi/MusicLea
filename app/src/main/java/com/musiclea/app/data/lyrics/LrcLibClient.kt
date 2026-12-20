@@ -140,7 +140,7 @@ class LrcLibClient(
     companion object {
         private const val DEFAULT_BASE_URL = "https://lrclib.net"
         private const val TIMEOUT_MS = 8_000
-        private const val USER_AGENT = "MusicLea/1.1 (https://github.com/musiclea)"
+        private const val USER_AGENT = "SoundReel/1.2 (https://github.com/YourNelvi/MusicLea)"
 
         internal fun parseGetResponse(json: String): LyricsResult? =
             runCatching {

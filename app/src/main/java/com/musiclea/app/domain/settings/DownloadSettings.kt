@@ -34,6 +34,10 @@ interface DownloadSettings {
         update { it.copy(bandwidthLimit = limit) }
     }
 
+    fun setSaveLrcFile(enabled: Boolean) {
+        update { it.copy(saveLrcFile = enabled) }
+    }
+
     fun setFormat(format: AudioFormat) {
         update { it.copy(format = format) }
     }

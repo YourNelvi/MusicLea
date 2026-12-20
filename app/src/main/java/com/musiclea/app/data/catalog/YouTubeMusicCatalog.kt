@@ -1,6 +1,7 @@
 package com.musiclea.app.data.catalog
 
 import com.musiclea.app.data.lyrics.SimpleJson
+import com.musiclea.app.domain.catalog.CatalogCollection
 import com.musiclea.app.domain.catalog.CatalogPlaylist
 import com.musiclea.app.domain.catalog.CatalogSong
 import com.musiclea.app.domain.catalog.MusicCatalog
@@ -89,6 +90,30 @@ class YouTubeMusicCatalog(
         }
     }
 
+    override suspend fun searchAlbums(query: String, limit: Int): List<CatalogCollection> =
+        searchCollections(query, limit, ALBUMS_PARAMS, isAlbum = true)
+
+    override suspend fun searchPlaylists(query: String, limit: Int): List<CatalogCollection> =
+        searchCollections(query, limit, PLAYLISTS_PARAMS, isAlbum = false)
+
+    private suspend fun searchCollections(
+        query: String,
+        limit: Int,
+        params: String,
+        isAlbum: Boolean,
+    ): List<CatalogCollection> {
+        val cleanQuery = query.trim()
+        if (cleanQuery.isEmpty() || limit <= 0) return emptyList()
+        return withContext(Dispatchers.IO) {
+            val response = http.postJson(
+                url = INNERTUBE_SEARCH_URL,
+                body = buildSearchBody(cleanQuery, params),
+                headers = INNERTUBE_HEADERS,
+            ) ?: return@withContext emptyList()
+            parseCollectionSearchResponse(response, isAlbum).take(limit)
+        }
+    }
+
     override suspend fun libraryPlaylists(): List<CatalogPlaylist> =
         engine.listEntries(FEED_PLAYLISTS_URL, PLAYLIST_LIMIT)
             .entries
@@ -103,14 +128,16 @@ class YouTubeMusicCatalog(
             }
             .toList()
 
-    private fun buildSearchBody(query: String): String =
-        """{"context":{"client":{"clientName":"WEB_REMIX","clientVersion":"1.20241211.01.00","hl":"es","gl":"US"}},"query":${jsonString(query)},"params":"$SONGS_PARAMS"}"""
+    private fun buildSearchBody(query: String, params: String = SONGS_PARAMS): String =
+        """{"context":{"client":{"clientName":"WEB_REMIX","clientVersion":"1.20241211.01.00","hl":"es","gl":"US"}},"query":${jsonString(query)},"params":"$params"}"""
 
     companion object {
         private const val INNERTUBE_SEARCH_URL =
             "https://music.youtube.com/youtubei/v1/search?prettyPrint=false"
         private const val FEED_PLAYLISTS_URL = "https://www.youtube.com/feed/playlists"
         private const val SONGS_PARAMS = "EgWKAQIIAWoKEAkQBRAKEAMQBA=="
+        private const val ALBUMS_PARAMS = "EgWKAQIYAWoKEAkQBRAKEAMQBA=="
+        private const val PLAYLISTS_PARAMS = "EgeKAQQoAEABagoQAxAEEAkQBRAK"
         private const val PLAYLIST_LIMIT = 100
         private val EXCLUDED_PLAYLIST_IDS = setOf("LL", "WL")
         private val DURATION_REGEX = Regex("""^\d{1,2}:\d{2}(:\d{2})?$""")
@@ -157,6 +184,53 @@ class YouTubeMusicCatalog(
                 }
             }
         }.getOrDefault(emptyList())
+
+        internal fun parseCollectionSearchResponse(
+            json: String,
+            isAlbum: Boolean,
+        ): List<CatalogCollection> = runCatching {
+            val root = SimpleJson.parse(json) ?: return@runCatching emptyList()
+            val renderers = mutableListOf<Map<String, Any?>>()
+            collectRenderers(root, renderers)
+
+            val seen = mutableSetOf<String>()
+            buildList {
+                for (renderer in renderers) {
+                    val item = parseCollectionRenderer(renderer, isAlbum) ?: continue
+                    if (seen.add(item.id)) {
+                        add(item)
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+
+        @Suppress("UNCHECKED_CAST")
+        private fun parseCollectionRenderer(
+            renderer: Map<String, Any?>,
+            isAlbum: Boolean,
+        ): CatalogCollection? {
+            val flexColumns = renderer["flexColumns"] as? List<*> ?: return null
+            val nav = renderer["navigationEndpoint"] as? Map<String, Any?> ?: return null
+            val browse = nav["browseEndpoint"] as? Map<String, Any?> ?: return null
+            val browseId = (browse["browseId"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return null
+            val title = extractColumnText(flexColumns.getOrNull(0))?.takeIf { it.isNotBlank() }
+                ?: return null
+            val subtitle = extractColumnText(flexColumns.getOrNull(1))
+            val thumbnailUrl = extractThumbnailUrl(renderer)
+            val url = if (isAlbum || !browseId.startsWith("VL")) {
+                "https://music.youtube.com/browse/$browseId"
+            } else {
+                "https://music.youtube.com/playlist?list=${browseId.removePrefix("VL")}"
+            }
+            return CatalogCollection(
+                id = browseId,
+                title = title,
+                subtitle = subtitle,
+                thumbnailUrl = thumbnailUrl,
+                url = url,
+            )
+        }
 
         @Suppress("UNCHECKED_CAST")
         private fun collectRenderers(node: Any?, out: MutableList<Map<String, Any?>>) {

@@ -47,6 +47,7 @@ class SharedPreferencesDownloadSettings(
             putBoolean(EMBED_COVER_KEY, next.embedCover)
             putBoolean(CROP_COVER_KEY, next.cropCover)
             putBoolean(EMBED_LYRICS_KEY, next.embedLyrics)
+            putBoolean(SAVE_LRC_FILE_KEY, next.saveLrcFile)
             putString(LYRICS_MODE_KEY, next.lyricsMode.name)
             putBoolean(CLEAN_JUNK_TAGS_KEY, next.cleanJunkTags)
             putBoolean(CLEAN_TITLE_KEY, next.cleanTitle)
@@ -75,6 +76,7 @@ class SharedPreferencesDownloadSettings(
             embedCover = preferences.getBoolean(EMBED_COVER_KEY, fallback.embedCover),
             cropCover = preferences.getBoolean(CROP_COVER_KEY, fallback.cropCover),
             embedLyrics = preferences.getBoolean(EMBED_LYRICS_KEY, fallback.embedLyrics),
+            saveLrcFile = preferences.getBoolean(SAVE_LRC_FILE_KEY, fallback.saveLrcFile),
             lyricsMode = enumOrDefault(preferences.getString(LYRICS_MODE_KEY, null), fallback.lyricsMode),
             cleanJunkTags = preferences.getBoolean(CLEAN_JUNK_TAGS_KEY, fallback.cleanJunkTags),
             cleanTitle = preferences.getBoolean(CLEAN_TITLE_KEY, fallback.cleanTitle),
@@ -169,6 +171,7 @@ class SharedPreferencesDownloadSettings(
         const val EMBED_COVER_KEY = "embed_cover"
         const val CROP_COVER_KEY = "crop_cover"
         const val EMBED_LYRICS_KEY = "embed_lyrics"
+        const val SAVE_LRC_FILE_KEY = "save_lrc_file"
         const val LYRICS_MODE_KEY = "lyrics_mode"
         const val CLEAN_JUNK_TAGS_KEY = "clean_junk_tags"
         const val CLEAN_TITLE_KEY = "clean_title"

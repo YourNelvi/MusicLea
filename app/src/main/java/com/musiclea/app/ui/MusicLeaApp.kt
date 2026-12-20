@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.musiclea.app.platform.MediaPermissions
+import com.musiclea.app.platform.PowerampLyricsRequest
 
 /**
  * The shell: the room, three places to go, and a dock that says whether anything is still coming
@@ -62,6 +64,8 @@ fun MusicLeaApp(
     updateViewModel: UpdateViewModel = koinViewModel(),
     sharedLink: String? = null,
     onSharedLinkConsumed: () -> Unit = {},
+    powerampTrack: PowerampLyricsRequest? = null,
+    onPowerampTrackConsumed: () -> Unit = {},
 ) {
     val activeDownloads by viewModel.activeDownloads.collectAsStateWithLifecycle()
     val updateState by updateViewModel.uiState.collectAsStateWithLifecycle()
@@ -90,11 +94,18 @@ fun MusicLeaApp(
     // A link shared from another app waits here until the home screen asks the user about it. It
     // is held in saveable state so a rotation while the dialog is on screen does not lose it.
     var pendingSharedLink by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingPowerampTrack by remember { mutableStateOf<PowerampLyricsRequest?>(null) }
     LaunchedEffect(sharedLink) {
         val link = sharedLink ?: return@LaunchedEffect
         pendingSharedLink = link
         onSharedLinkConsumed()
         navController.navigateToTab(MusicLeaDestination.Home)
+    }
+    LaunchedEffect(powerampTrack) {
+        val track = powerampTrack ?: return@LaunchedEffect
+        pendingPowerampTrack = track
+        onPowerampTrackConsumed()
+        navController.navigateToTab(MusicLeaDestination.Lyrics)
     }
 
     StudioBackdrop(modifier = modifier) {
@@ -135,7 +146,12 @@ fun MusicLeaApp(
                         )
                     }
                     composable(MusicLeaDestination.Downloads.route) { DownloadsRoute() }
-                    composable(MusicLeaDestination.Lyrics.route) { LyricsRoute() }
+                    composable(MusicLeaDestination.Lyrics.route) {
+                        LyricsRoute(
+                            incomingPowerampTrack = pendingPowerampTrack,
+                            onPowerampTrackHandled = { pendingPowerampTrack = null },
+                        )
+                    }
                     composable(SETTINGS_ROUTE) {
                         SettingsRoute(
                             onBack = { navController.popBackStack() },

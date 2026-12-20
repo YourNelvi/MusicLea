@@ -28,15 +28,18 @@ android {
         applicationId = "com.musiclea.app"
         minSdk = 30
         targetSdk = 37
-        versionCode = 9
-        versionName = "1.2.6"
+        versionCode = 10
+        versionName = "1.2.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
 
-        ndk {
-            // The bundled yt-dlp runtime ships native libraries for every ABI.
-            // Restricting the set keeps the APK within a sane size.
-            abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a"))
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
         }
     }
 

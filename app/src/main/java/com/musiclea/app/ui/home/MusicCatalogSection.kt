@@ -25,7 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.musiclea.app.domain.catalog.CatalogCollection
 import com.musiclea.app.domain.catalog.CatalogPlaylist
+import com.musiclea.app.domain.catalog.CatalogSearchFilter
 import com.musiclea.app.domain.catalog.CatalogSong
 import com.musiclea.app.domain.catalog.LIKED_MUSIC_URL
 import com.musiclea.app.ui.components.Artwork
@@ -45,6 +47,7 @@ enum class AudioSource(val label: String) {
 fun MusicCatalogSection(
     state: MusicCatalogUiState,
     onTabChange: (CatalogTab) -> Unit,
+    onSearchFilterChange: (CatalogSearchFilter) -> Unit = {},
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
     onDownloadSong: (CatalogSong) -> Unit,
@@ -69,10 +72,20 @@ fun MusicCatalogSection(
 
         when (state.tab) {
             CatalogTab.SEARCH -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CatalogSearchFilter.entries.forEach { filter ->
+                        GlassChoice(
+                            label = filter.label,
+                            selected = state.searchFilter == filter,
+                            onClick = { onSearchFilterChange(filter) },
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = state.query,
                     onValueChange = onQueryChange,
-                    label = { Text("Canción o artista") },
+                    label = { Text("Canción, álbum o artista") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSearch() }),
@@ -114,6 +127,13 @@ fun MusicCatalogSection(
                         song = song,
                         queued = song.videoId in state.queuedIds,
                         onDownload = { onDownloadSong(song) },
+                    )
+                }
+
+                state.collectionResults.forEach { collection ->
+                    CatalogCollectionRow(
+                        collection = collection,
+                        onOpen = { onOpenPlaylist(collection.url) },
                     )
                 }
 
@@ -282,6 +302,44 @@ private fun CatalogSongRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CatalogCollectionRow(
+    collection: CatalogCollection,
+    onOpen: () -> Unit,
+) {
+    TonalRow(onClick = onOpen) {
+        Artwork(
+            url = collection.thumbnailUrl,
+            size = 52.dp,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = collection.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            collection.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Text(
+            text = "Abrir",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 

@@ -75,6 +75,7 @@ class OfflineDownloadRepository(
 ) : DownloadRepository {
 
     private val progress = MutableStateFlow<Map<String, Float>>(emptyMap())
+    private val transferStats = MutableStateFlow<Map<String, String>>(emptyMap())
     private val jobs = ConcurrentHashMap<String, Job>()
 
     /** The questions waiting for an answer, and the signal each attempt is held on. */
@@ -104,6 +105,8 @@ class OfflineDownloadRepository(
         downloadDao.observeAll().map { entities -> entities.map(DownloadEntity::toDomain) }
 
     override fun observeProgress(): Flow<Map<String, Float>> = progress
+
+    override fun observeTransferStats(): Flow<Map<String, String>> = transferStats
 
     override suspend fun preview(url: String): ResolvedLink? {
         val target = url.trim()
@@ -552,6 +555,7 @@ class OfflineDownloadRepository(
                             )
                         }
                         progress.update { it + (id to 1f) }
+                        transferStats.update { it - id }
                         serviceController.notifyCompleted(
                             id = id,
                             title = publishedTitle,
@@ -591,6 +595,7 @@ class OfflineDownloadRepository(
             val message = error.message ?: "La descarga falló"
             downloadDao.updateFailed(id, DownloadState.FAILED, message)
             progress.update { it + (id to 0f) }
+            transferStats.update { it - id }
             val title = downloadDao.findById(id)?.title ?: "Descarga"
             serviceController.notifyFailed(id, title, message)
         }
@@ -637,10 +642,25 @@ class OfflineDownloadRepository(
         var lastError: Exception? = null
         repeat(MAX_DOWNLOAD_ATTEMPTS) {
             try {
-                return engine.download(url, directory, options, processId) { fraction ->
-                    progress.update { current -> current + (processId to fraction) }
-                    syncForegroundService(activeTitle = displayTitle, activeProgress = fraction)
-                }
+                return engine.download(
+                    url = url,
+                    destination = directory,
+                    options = options,
+                    processId = processId,
+                    onProgress = { fraction ->
+                        progress.update { current -> current + (processId to fraction) }
+                        syncForegroundService(
+                            activeTitle = displayTitle,
+                            activeProgress = fraction,
+                            statusText = transferStats.value[processId],
+                        )
+                    },
+                    onTransferStats = { stats ->
+                        if (stats != null) {
+                            transferStats.update { current -> current + (processId to stats) }
+                        }
+                    },
+                )
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
@@ -805,7 +825,7 @@ private fun DownloadEntity.toDomain(): Download = Download(
     createdAt = createdAt,
 )
 
-private const val ALBUM = "MusicLea"
+private const val ALBUM = "SoundReel"
 private const val NO_COVER_WARNING = "Guardado sin carátula"
 private const val CANCELLED_MESSAGE = "Cancelada"
 private const val DUPLICATE_MESSAGE = "Esa canción ya está en tu colección"

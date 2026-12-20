@@ -85,7 +85,7 @@ class DeliveryTest {
     @Test
     fun `the flat layout rests every file under the app folder`() {
         assertEquals(
-            "Music/MusicLea/",
+            "Music/SoundReel/",
             deliveryFolder(FolderLayout.FLAT, "Artist", "Album", "Mix"),
         )
     }
@@ -93,7 +93,7 @@ class DeliveryTest {
     @Test
     fun `the artist layout adds a folder named after the artist`() {
         assertEquals(
-            "Music/MusicLea/Artist/",
+            "Music/SoundReel/Artist/",
             deliveryFolder(FolderLayout.ARTIST, "Artist", "Album", "Mix"),
         )
     }
@@ -101,7 +101,7 @@ class DeliveryTest {
     @Test
     fun `the album layout nests the album under the artist`() {
         assertEquals(
-            "Music/MusicLea/Artist/Album/",
+            "Music/SoundReel/Artist/Album/",
             deliveryFolder(FolderLayout.ARTIST_ALBUM, "Artist", "Album", "Mix"),
         )
     }
@@ -109,25 +109,25 @@ class DeliveryTest {
     @Test
     fun `the playlist layout names the folder after the playlist`() {
         assertEquals(
-            "Music/MusicLea/Mix/",
+            "Music/SoundReel/Mix/",
             deliveryFolder(FolderLayout.PLAYLIST, "Artist", "Album", "Mix"),
         )
     }
 
     @Test
     fun `a level the source never filled collapses instead of inventing a folder`() {
-        assertEquals("Music/MusicLea/", deliveryFolder(FolderLayout.ARTIST, null, "Album", null))
+        assertEquals("Music/SoundReel/", deliveryFolder(FolderLayout.ARTIST, null, "Album", null))
         assertEquals(
-            "Music/MusicLea/Artist/",
+            "Music/SoundReel/Artist/",
             deliveryFolder(FolderLayout.ARTIST_ALBUM, "Artist", null, null),
         )
-        assertEquals("Music/MusicLea/", deliveryFolder(FolderLayout.PLAYLIST, null, null, null))
+        assertEquals("Music/SoundReel/", deliveryFolder(FolderLayout.PLAYLIST, null, null, null))
     }
 
     @Test
     fun `a folder level loses the characters a path cannot hold`() {
         assertEquals(
-            "Music/MusicLea/AC_DC_/",
+            "Music/SoundReel/AC_DC_/",
             deliveryFolder(FolderLayout.ARTIST, "AC/DC:", null, null),
         )
     }
@@ -135,19 +135,19 @@ class DeliveryTest {
     @Test
     fun `a video rests under the movies collection, never the music one`() {
         assertEquals(
-            "Movies/MusicLea/",
+            "Movies/SoundReel/",
             deliveryFolder(FolderLayout.FLAT, "Artist", "Album", "Mix", OutputType.VIDEO),
         )
         assertEquals(
-            "Movies/MusicLea/Artist/",
+            "Movies/SoundReel/Artist/",
             deliveryFolder(FolderLayout.ARTIST, "Artist", "Album", "Mix", OutputType.VIDEO),
         )
     }
 
     @Test
     fun `a level made only of dots is not a way out of the collection`() {
-        assertEquals("Music/MusicLea/", deliveryFolder(FolderLayout.ARTIST, "..", null, null))
-        assertEquals("Music/MusicLea/", deliveryFolder(FolderLayout.PLAYLIST, null, null, " - "))
+        assertEquals("Music/SoundReel/", deliveryFolder(FolderLayout.ARTIST, "..", null, null))
+        assertEquals("Music/SoundReel/", deliveryFolder(FolderLayout.PLAYLIST, null, null, " - "))
     }
 
     @Test

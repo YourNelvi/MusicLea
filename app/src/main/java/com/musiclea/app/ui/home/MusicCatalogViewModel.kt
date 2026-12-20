@@ -2,7 +2,9 @@ package com.musiclea.app.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.musiclea.app.domain.catalog.CatalogCollection
 import com.musiclea.app.domain.catalog.CatalogPlaylist
+import com.musiclea.app.domain.catalog.CatalogSearchFilter
 import com.musiclea.app.domain.catalog.CatalogSong
 import com.musiclea.app.domain.catalog.MusicCatalog
 import com.musiclea.app.domain.engine.CookieImport
@@ -27,10 +29,12 @@ enum class CatalogTab(val label: String) {
 
 data class MusicCatalogUiState(
     val tab: CatalogTab = CatalogTab.SEARCH,
+    val searchFilter: CatalogSearchFilter = CatalogSearchFilter.SONGS,
     val query: String = "",
     val searching: Boolean = false,
     val hasSearched: Boolean = false,
     val results: List<CatalogSong> = emptyList(),
+    val collectionResults: List<CatalogCollection> = emptyList(),
     val searchError: String? = null,
     val queuedIds: Set<String> = emptySet(),
     val message: String? = null,
@@ -69,10 +73,19 @@ class MusicCatalogViewModel(
         _uiState.update { it.copy(query = query) }
     }
 
+    fun onSearchFilterChange(filter: CatalogSearchFilter) {
+        val changed = _uiState.value.searchFilter != filter
+        _uiState.update { it.copy(searchFilter = filter) }
+        if (changed && _uiState.value.query.isNotBlank()) {
+            onSearch()
+        }
+    }
+
     fun onSearch() {
         val q = _uiState.value.query.trim()
         if (q.isEmpty()) return
 
+        val filter = _uiState.value.searchFilter
         val generation = ++searchGeneration
         _uiState.update {
             it.copy(
@@ -83,15 +96,48 @@ class MusicCatalogViewModel(
         }
         viewModelScope.launch {
             try {
-                val found = catalog.searchSongs(q)
-                _uiState.update { state ->
-                    if (generation != searchGeneration) return@update state
-                    state.copy(
-                        searching = false,
-                        hasSearched = true,
-                        results = found,
-                        searchError = if (found.isEmpty()) "Sin resultados para \"$q\"" else null,
-                    )
+                when (filter) {
+                    CatalogSearchFilter.SONGS -> {
+                        val found = catalog.searchSongs(q)
+                        _uiState.update { state ->
+                            if (generation != searchGeneration) return@update state
+                            state.copy(
+                                searching = false,
+                                hasSearched = true,
+                                results = found,
+                                collectionResults = emptyList(),
+                                searchError = if (found.isEmpty()) "Sin resultados para \"$q\"" else null,
+                            )
+                        }
+                    }
+
+                    CatalogSearchFilter.ALBUMS -> {
+                        val found = catalog.searchAlbums(q)
+                        _uiState.update { state ->
+                            if (generation != searchGeneration) return@update state
+                            state.copy(
+                                searching = false,
+                                hasSearched = true,
+                                results = emptyList(),
+                                collectionResults = found,
+                                searchError = if (found.isEmpty()) "Sin álbumes para \"$q\"" else null,
+                            )
+                        }
+                    }
+
+                    CatalogSearchFilter.PLAYLISTS -> {
+                        val found = catalog.searchPlaylists(q)
+                        _uiState.update { state ->
+                            if (generation != searchGeneration) return@update state
+                            state.copy(
+                                searching = false,
+                                hasSearched = true,
+                                results = emptyList(),
+                                collectionResults = found,
+                                searchError = if (found.isEmpty()) "Sin playlists para \"$q\"" else null,
+                            )
+                        }
+                    }
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -102,6 +148,7 @@ class MusicCatalogViewModel(
                         searching = false,
                         hasSearched = true,
                         results = emptyList(),
+                        collectionResults = emptyList(),
                         searchError = "No se pudo buscar en YouTube Music. Revisa tu conexión.",
                     )
                 }

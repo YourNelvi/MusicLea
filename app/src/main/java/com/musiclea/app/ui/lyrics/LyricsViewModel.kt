@@ -12,6 +12,7 @@ import com.musiclea.app.domain.lyrics.LyricsResult
 import com.musiclea.app.domain.model.Track
 import com.musiclea.app.domain.repository.LibraryRepository
 import com.musiclea.app.domain.settings.DownloadSettings
+import com.musiclea.app.platform.PowerampLyricsRequest
 import com.musiclea.app.ui.library.LibraryPermissionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,6 +72,7 @@ data class LyricsUiState(
     val scanFailed: Boolean = false,
     val manualTitle: String = "",
     val manualArtist: String = "",
+    val saveLrcEnabled: Boolean = false,
     val activeSheet: LyricsSheetState? = null,
 )
 
@@ -84,6 +86,7 @@ private data class LyricsControlState(
     val scanFailed: Boolean = false,
     val manualTitle: String = "",
     val manualArtist: String = "",
+    val saveLrcEnabled: Boolean = false,
     val activeSheet: LyricsSheetState? = null,
 )
 
@@ -102,7 +105,8 @@ class LyricsViewModel(
     val uiState: StateFlow<LyricsUiState> = combine(
         repository.observeTracks(),
         controls,
-    ) { tracks, state ->
+        settings.options,
+    ) { tracks, state, downloadOptions ->
         val query = state.filterQuery.trim()
         val folderFiltered = state.selectedFolder?.let { folder ->
             tracks.filter { trackFolder(it) == folder }
@@ -133,6 +137,7 @@ class LyricsViewModel(
             scanFailed = state.scanFailed,
             manualTitle = state.manualTitle,
             manualArtist = state.manualArtist,
+            saveLrcEnabled = downloadOptions.saveLrcFile,
             activeSheet = state.activeSheet,
         )
     }.stateIn(
@@ -203,6 +208,17 @@ class LyricsViewModel(
         openAndSearch(
             trackUri = track.uri,
             trackDurationMs = track.durationMs,
+            title = queryTitle,
+            artist = queryArtist,
+        )
+    }
+
+    fun onPowerampTrack(request: PowerampLyricsRequest) {
+        val queryTitle = cleanTitle(request.title).ifBlank { request.title }
+        val queryArtist = request.artist?.let { cleanArtist(it).ifBlank { it } }.orEmpty()
+        openAndSearch(
+            trackUri = null,
+            trackDurationMs = request.durationMs,
             title = queryTitle,
             artist = queryArtist,
         )
@@ -295,13 +311,35 @@ class LyricsViewModel(
                             needsWritePermissionUri = uri,
                         ),
                     )
-                    EmbedOutcome.Failed -> state.copy(
+                    is EmbedOutcome.Failed -> state.copy(
                         activeSheet = current.copy(
                             embedding = false,
-                            embedMessage = "No se pudo incrustar la letra en este archivo.",
+                            embedMessage = outcome.reason ?: "No se pudo incrustar la letra en este archivo.",
                         ),
                     )
                 }
+            }
+        }
+    }
+
+    fun onSaveLrcFile() {
+        val sheet = controls.value.activeSheet ?: return
+        val lyrics = sheet.displayedLyrics?.takeIf { it.isNotBlank() } ?: return
+        val title = sheet.result?.trackName?.ifBlank { sheet.queryTitle } ?: sheet.queryTitle
+        val artist = sheet.result?.artistName ?: sheet.queryArtist.takeIf { it.isNotBlank() }
+        viewModelScope.launch {
+            val saved = lyricsEmbedder.saveLrcFile(title, artist, lyrics)
+            controls.update { state ->
+                val current = state.activeSheet ?: return@update state
+                state.copy(
+                    activeSheet = current.copy(
+                        embedMessage = if (saved) {
+                            "Archivo .lrc guardado en Download/SoundReel/Lyrics."
+                        } else {
+                            "No se pudo guardar el archivo .lrc."
+                        },
+                    ),
+                )
             }
         }
     }

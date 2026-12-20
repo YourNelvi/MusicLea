@@ -43,7 +43,7 @@ interface LyricsProvider {
 sealed interface EmbedOutcome {
     data object Success : EmbedOutcome
     data object NeedsWritePermission : EmbedOutcome
-    data object Failed : EmbedOutcome
+    data class Failed(val reason: String? = null) : EmbedOutcome
 }
 
 /** Embeds lyrics metadata into an audio file or a published MediaStore URI. */
@@ -57,6 +57,8 @@ interface LyricsEmbedder {
     ): EmbedOutcome = if (embedInContentUri(contentUri, fileExtensionHint, lyrics)) {
         EmbedOutcome.Success
     } else {
-        EmbedOutcome.Failed
+        EmbedOutcome.Failed()
     }
+
+    suspend fun saveLrcFile(title: String, artist: String?, lyrics: String): Boolean = false
 }

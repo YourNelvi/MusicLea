@@ -112,7 +112,7 @@ class UpdateChecker(
     private suspend fun fetchLatestPublishedVersion(): String = withContext(Dispatchers.IO) {
         val connection = openConnection(GITHUB_RELEASES_LATEST_PAGE)
         try {
-            connection.setRequestProperty("User-Agent", "MusicLea/$currentVersion")
+            connection.setRequestProperty("User-Agent", "SoundReel/$currentVersion")
             // The redirect IS the answer: following it would download the whole release page to
             // read one word.
             connection.instanceFollowRedirects = false
@@ -140,7 +140,7 @@ class UpdateChecker(
         try {
             connection.setRequestProperty("Accept", "application/vnd.github+json")
             connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-            connection.setRequestProperty("User-Agent", "MusicLea/$currentVersion")
+            connection.setRequestProperty("User-Agent", "SoundReel/$currentVersion")
 
             when (val code = connection.responseCode) {
                 in 200..299 -> connection.inputStream.bufferedReader().use { it.readText() }

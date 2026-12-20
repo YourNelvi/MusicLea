@@ -132,6 +132,15 @@ class YtDlpDownloadEngine(
         options: DownloadOptions,
         processId: String,
         onProgress: (Float) -> Unit,
+    ): DownloadedFile = download(url, destination, options, processId, onProgress) {}
+
+    override suspend fun download(
+        url: String,
+        destination: File,
+        options: DownloadOptions,
+        processId: String,
+        onProgress: (Float) -> Unit,
+        onTransferStats: (String?) -> Unit,
     ): DownloadedFile {
         ensureReady()
         if (!destination.exists() && !destination.mkdirs()) {
@@ -149,8 +158,9 @@ class YtDlpDownloadEngine(
                 .applyArguments(arguments)
                 .addCommands(titleCleanupCommands(options))
             val response = try {
-                YoutubeDL.execute(request, processId) { percent, _, _ ->
+                YoutubeDL.execute(request, processId) { percent, etaInSeconds, line ->
                     if (percent >= 0f) onProgress((percent / PERCENT).coerceIn(0f, 1f))
+                    parseTransferStats(line, etaInSeconds)?.let(onTransferStats)
                 }
             } catch (error: Exception) {
                 deleteLeftovers(destination)
@@ -520,6 +530,18 @@ internal const val JS_RUNTIME_OPTION = "--js-runtime"
 internal const val JS_RUNTIME_VALUE = "quickjs"
 
 private const val PERCENT = 100f
+private val SPEED_REGEX = Regex("""at\s+([0-9.]+\s*[KMG]i?B/s)""", RegexOption.IGNORE_CASE)
+
+internal fun parseTransferStats(line: String?, etaInSeconds: Long): String? {
+    val speed = line?.let { SPEED_REGEX.find(it)?.groupValues?.getOrNull(1)?.replace(" ", "") }
+    val eta = etaInSeconds.takeIf { it > 0L }?.let { secs ->
+        val mins = secs / 60L
+        val rem = secs % 60L
+        "%d:%02d".format(mins, rem)
+    }
+    return listOfNotNull(speed, eta?.let { "ETA $it" }).joinToString(" · ").takeIf { it.isNotEmpty() }
+}
+
 private const val NO_VIDEO = "none"
 private const val MILLIS_PER_SECOND = 1000L
 private const val PART_SUFFIX = ".part"

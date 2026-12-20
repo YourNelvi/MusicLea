@@ -1,7 +1,9 @@
 package com.musiclea.app.data.lyrics
 
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.musiclea.app.domain.lyrics.EmbedOutcome
 import com.musiclea.app.domain.lyrics.LyricsEmbedder
@@ -56,8 +58,9 @@ class FfmpegLyricsEmbedder(
         fileExtensionHint: String,
         lyrics: String,
     ): EmbedOutcome = withContext(Dispatchers.IO) {
-        if (lyrics.isBlank()) return@withContext EmbedOutcome.Failed
-        val uri = runCatching { Uri.parse(contentUri) }.getOrNull() ?: return@withContext EmbedOutcome.Failed
+        if (lyrics.isBlank()) return@withContext EmbedOutcome.Failed("La letra está vacía.")
+        val uri = runCatching { Uri.parse(contentUri) }.getOrNull()
+            ?: return@withContext EmbedOutcome.Failed("Dirección de archivo no válida.")
         val resolver = appContext.contentResolver
         val displayExt = queryExtension(resolver, uri)
         val ext = resolveExtension(resolver.getType(uri), displayExt ?: fileExtensionHint)
@@ -67,7 +70,13 @@ class FfmpegLyricsEmbedder(
                 tempInput.outputStream().use { output -> input.copyTo(output) }
                 true
             } ?: false
-            if (!copied || !embedInFile(tempInput, lyrics)) return@withContext EmbedOutcome.Failed
+            if (!copied) return@withContext EmbedOutcome.Failed("No se pudo leer el archivo original.")
+            if (ensureFfmpegBinary() == null) {
+                return@withContext EmbedOutcome.Failed("FFmpeg no está disponible en el dispositivo.")
+            }
+            if (!embedInFile(tempInput, lyrics)) {
+                return@withContext EmbedOutcome.Failed("FFmpeg no pudo incrustar la letra en formato .$ext.")
+            }
 
             val written = resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
                 java.io.FileOutputStream(pfd.fileDescriptor).use { output ->
@@ -79,22 +88,52 @@ class FfmpegLyricsEmbedder(
                 tempInput.inputStream().use { input -> input.copyTo(output) }
                 true
             } ?: false
-            if (written) EmbedOutcome.Success else EmbedOutcome.Failed
+            if (written) {
+                EmbedOutcome.Success
+            } else {
+                EmbedOutcome.Failed("Android no permitió sobrescribir el archivo.")
+            }
         } catch (_: SecurityException) {
             EmbedOutcome.NeedsWritePermission
-        } catch (_: Exception) {
-            EmbedOutcome.Failed
+        } catch (error: Exception) {
+            EmbedOutcome.Failed(error.message ?: "Error al escribir el archivo.")
         } finally {
             tempInput.delete()
         }
     }
 
+    override suspend fun saveLrcFile(title: String, artist: String?, lyrics: String): Boolean =
+        withContext(Dispatchers.IO) {
+            if (lyrics.isBlank()) return@withContext false
+            val baseName = listOfNotNull(
+                title.trim().takeIf { it.isNotEmpty() },
+                artist?.trim()?.takeIf { it.isNotEmpty() },
+            ).joinToString(" - ")
+                .replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_")
+                .ifBlank { "letra" }
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, "$baseName.lrc")
+                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                put(MediaStore.Downloads.RELATIVE_PATH, "Download/SoundReel/Lyrics")
+            }
+            val resolver = appContext.contentResolver
+            val uri = runCatching {
+                resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            }.getOrNull() ?: return@withContext false
+            runCatching {
+                resolver.openOutputStream(uri)?.use { out ->
+                    out.write(lyrics.toByteArray(Charsets.UTF_8))
+                } != null
+            }.getOrDefault(false)
+        }
+
     private fun ensureFfmpegBinary(): File? {
-        runCatching { FFmpeg.init(appContext) }
+        runCatching { com.yausername.youtubedl_android.YoutubeDL.getInstance().init(appContext) }
+        runCatching { FFmpeg.getInstance().init(appContext) }
         val nativeDir = appContext.applicationInfo.nativeLibraryDir
         val candidates = listOf(
-            File(appContext.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
             File(nativeDir, "libffmpeg.so"),
+            File(appContext.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
         )
         return candidates.firstOrNull { it.isFile && it.canExecute() }
             ?: candidates.firstOrNull { it.isFile }
@@ -127,6 +166,9 @@ class FfmpegLyricsEmbedder(
         val libPaths = listOfNotNull(
             appContext.applicationInfo.nativeLibraryDir,
             File(appContext.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
+                .takeIf { it.isDirectory }
+                ?.absolutePath,
+            File(appContext.noBackupFilesDir, "youtubedl-android/packages/python/usr/lib")
                 .takeIf { it.isDirectory }
                 ?.absolutePath,
         ).joinToString(File.pathSeparator)

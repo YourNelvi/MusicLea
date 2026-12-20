@@ -9,6 +9,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.musiclea.app.platform.PowerampLyricsProtocol
+import com.musiclea.app.platform.PowerampLyricsRequest
 import com.musiclea.app.ui.MusicLeaApp
 import com.musiclea.app.ui.home.extractSharedLinkFromCandidates
 import com.musiclea.app.ui.home.isTextShareMimeType
@@ -19,10 +21,12 @@ class MainActivity : ComponentActivity() {
 
     /** The link another app shared with us, waiting for the home screen to ask about it. */
     private val sharedLink = MutableStateFlow<String?>(null)
+    private val powerampTrack = MutableStateFlow<PowerampLyricsRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sharedLink.value = sharedLinkFrom(intent)
+        powerampTrack.value = PowerampLyricsProtocol.parseLyricsLinkIntent(intent)
         // The room is always dark, so the system bars must always draw light icons. Letting
         // enableEdgeToEdge follow the system here produced dark icons on the obsidian backdrop
         // whenever the device itself was in light mode.
@@ -32,6 +36,7 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             val incoming by sharedLink.collectAsStateWithLifecycle()
+            val incomingPoweramp by powerampTrack.collectAsStateWithLifecycle()
             // Dark Studio Glass is the identity, not a preference: the backdrop, the glass fills and
             // the accents are the same obsidian room on every device archive. Following the system
             // light mode here painted a light palette over that fixed dark room, so titles went
@@ -40,6 +45,8 @@ class MainActivity : ComponentActivity() {
                 MusicLeaApp(
                     sharedLink = incoming,
                     onSharedLinkConsumed = { sharedLink.value = null },
+                    powerampTrack = incomingPoweramp,
+                    onPowerampTrackConsumed = { powerampTrack.value = null },
                 )
             }
         }
@@ -49,6 +56,9 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         sharedLink.value = sharedLinkFrom(intent)
+        PowerampLyricsProtocol.parseLyricsLinkIntent(intent)?.let {
+            powerampTrack.value = it
+        }
     }
 
     /**

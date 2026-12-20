@@ -12,10 +12,10 @@ import com.musiclea.app.domain.engine.OutputType
  */
 
 /** The folder every audio delivery lives under, whatever the layout adds below it. */
-const val COLLECTION_ROOT = "Music/MusicLea"
+const val COLLECTION_ROOT = "Music/SoundReel"
 
 /** The folder every video delivery lives under: the movies collection, never the music one. */
-const val VIDEO_COLLECTION_ROOT = "Movies/MusicLea"
+const val VIDEO_COLLECTION_ROOT = "Movies/SoundReel"
 
 /**
  * The name of the published file.

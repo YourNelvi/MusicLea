@@ -146,6 +146,8 @@ data class DownloadOptions(
     val cropCover: Boolean = true,
     /** Fetch lyrics from LRCLIB and embed them in downloaded audio files. */
     val embedLyrics: Boolean = false,
+    /** Allow saving standalone `.lrc` files into Download/SoundReel/Lyrics. */
+    val saveLrcFile: Boolean = false,
     /** Preferred lyrics format when [embedLyrics] is enabled or fetching manually. */
     val lyricsMode: LyricsMode = LyricsMode.SYNCED,
     /** Remove the tags the source adds for its own catalog (`genre`, `synopsis`, `purl`). */

@@ -107,6 +107,7 @@ fun SettingsRoute(
             onWifiOnlyChange = viewModel::onWifiOnlyChange,
             onDownloadSubtitlesChange = viewModel::onDownloadSubtitlesChange,
             onEmbedLyricsChange = viewModel::onEmbedLyricsChange,
+            onSaveLrcFileChange = viewModel::onSaveLrcFileChange,
             onLyricsModeChange = viewModel::onLyricsModeChange,
             onAudioFolderChange = viewModel::onAudioFolderChange,
             onVideoFolderChange = viewModel::onVideoFolderChange,

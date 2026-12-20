@@ -49,6 +49,15 @@ interface DownloadEngine {
         onProgress: (Float) -> Unit,
     ): DownloadedFile
 
+    suspend fun download(
+        url: String,
+        destination: File,
+        options: DownloadOptions,
+        processId: String,
+        onProgress: (Float) -> Unit,
+        onTransferStats: (String?) -> Unit,
+    ): DownloadedFile = download(url, destination, options, processId, onProgress)
+
     /** Stops the attempt running under [processId]. Returns whether a process was stopped. */
     fun cancel(processId: String): Boolean
 

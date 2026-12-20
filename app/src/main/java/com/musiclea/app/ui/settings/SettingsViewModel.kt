@@ -208,6 +208,10 @@ class SettingsViewModel(
         settings.setEmbedLyrics(enabled)
     }
 
+    fun onSaveLrcFileChange(enabled: Boolean) {
+        settings.setSaveLrcFile(enabled)
+    }
+
     /** Preferred lyrics format when fetching or embedding lyrics. */
     fun onLyricsModeChange(mode: LyricsMode) {
         settings.setLyricsMode(mode)

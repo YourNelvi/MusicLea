@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musiclea.app.domain.engine.LyricsMode
 import com.musiclea.app.domain.model.Track
 import com.musiclea.app.platform.MediaPermissions
+import com.musiclea.app.platform.PowerampLyricsRequest
 import com.musiclea.app.ui.components.Artwork
 import com.musiclea.app.ui.components.GlassChoice
 import com.musiclea.app.ui.components.GlassContainer
@@ -79,8 +80,16 @@ import org.koin.androidx.compose.koinViewModel
 fun LyricsRoute(
     modifier: Modifier = Modifier,
     viewModel: LyricsViewModel = koinViewModel(),
+    incomingPowerampTrack: PowerampLyricsRequest? = null,
+    onPowerampTrackHandled: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(incomingPowerampTrack) {
+        val track = incomingPowerampTrack ?: return@LaunchedEffect
+        viewModel.onPowerampTrack(track)
+        onPowerampTrackHandled()
+    }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val audioPermission = remember { MediaPermissions.audioReadPermission(Build.VERSION.SDK_INT) }
@@ -144,6 +153,7 @@ fun LyricsRoute(
         onSelectCandidate = viewModel::onSelectCandidate,
         onSelectMode = viewModel::onSelectMode,
         onEmbedLyrics = viewModel::onEmbedLyrics,
+        onSaveLrcFile = viewModel::onSaveLrcFile,
         onDismissSheet = viewModel::onDismissSheet,
         modifier = modifier,
     )
@@ -168,6 +178,7 @@ fun LyricsScreen(
     onSelectCandidate: (Int) -> Unit,
     onSelectMode: (LyricsMode) -> Unit,
     onEmbedLyrics: () -> Unit,
+    onSaveLrcFile: () -> Unit = {},
     onDismissSheet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -325,12 +336,14 @@ fun LyricsScreen(
     state.activeSheet?.let { sheet ->
         LyricsResultDialog(
             state = sheet,
+            saveLrcEnabled = state.saveLrcEnabled,
             onTitleChanged = onSheetTitleChanged,
             onArtistChanged = onSheetArtistChanged,
             onRetrySearch = onRetrySheetSearch,
             onSelectCandidate = onSelectCandidate,
             onSelectMode = onSelectMode,
             onEmbed = onEmbedLyrics,
+            onSaveLrc = onSaveLrcFile,
             onDismiss = onDismissSheet,
         )
     }
@@ -611,12 +624,14 @@ private fun LyricsEmptyCard(
 @Composable
 private fun LyricsResultDialog(
     state: LyricsSheetState,
+    saveLrcEnabled: Boolean,
     onTitleChanged: (String) -> Unit,
     onArtistChanged: (String) -> Unit,
     onRetrySearch: () -> Unit,
     onSelectCandidate: (Int) -> Unit,
     onSelectMode: (LyricsMode) -> Unit,
     onEmbed: () -> Unit,
+    onSaveLrc: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -764,6 +779,11 @@ private fun LyricsResultDialog(
                         },
                     ) {
                         Text("Copiar")
+                    }
+                    if (saveLrcEnabled) {
+                        TextButton(onClick = onSaveLrc) {
+                            Text("Guardar .lrc")
+                        }
                     }
                     if (state.trackUri != null) {
                         TextButton(

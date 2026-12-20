@@ -37,6 +37,7 @@ fun downloadRow(
     download: Download,
     progress: Float? = null,
     zone: ZoneId = ZoneId.systemDefault(),
+    transferStats: String? = null,
 ): DownloadRow {
     val state = download.state
     val fraction = progress
@@ -53,10 +54,10 @@ fun downloadRow(
         detail = when (state) {
             DownloadState.QUEUED -> "En cola (esperando turno)"
             DownloadState.INSPECTING -> "Leyendo enlace…"
-            DownloadState.DOWNLOADING -> if (fraction == null || fraction <= 0f) {
-                "Conectando y descargando…"
-            } else {
-                "Descargando"
+            DownloadState.DOWNLOADING -> when {
+                !transferStats.isNullOrBlank() -> "Descargando · $transferStats"
+                fraction == null || fraction <= 0f -> "Conectando y descargando…"
+                else -> "Descargando"
             }
             DownloadState.POST_PROCESSING -> "Procesando y guardando…"
             DownloadState.COMPLETED -> download.finishedDetail()

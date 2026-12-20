@@ -7,6 +7,7 @@ import com.musiclea.app.domain.engine.SubtitleTrack
 import com.musiclea.app.domain.engine.VideoQuality
 import com.musiclea.app.domain.model.Download
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * The port that owns the life of a download.
@@ -22,6 +23,9 @@ interface DownloadRepository {
      * Progress is not persisted: it only means something while the download is running.
      */
     fun observeProgress(): Flow<Map<String, Float>>
+
+    /** Live speed and ETA labels for active attempts, keyed by download id. */
+    fun observeTransferStats(): Flow<Map<String, String>> = flowOf(emptyMap())
 
     /**
      * Reads what [url] points at, without downloading anything and without writing a row.

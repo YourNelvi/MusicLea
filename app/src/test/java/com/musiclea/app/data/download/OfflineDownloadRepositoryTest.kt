@@ -99,7 +99,7 @@ class OfflineDownloadRepositoryTest {
         assertEquals(OutputType.VIDEO, publisher.publishedMetadata?.outputType)
         assertTrue(
             "the video did not land under the movies collection",
-            publisher.publishedMetadata?.folder?.startsWith("Movies/MusicLea") == true,
+            publisher.publishedMetadata?.folder?.startsWith("Movies/SoundReel") == true,
         )
     }
 
@@ -171,10 +171,10 @@ class OfflineDownloadRepositoryTest {
         val metadata = publisher.publishedMetadata!!
         assertEquals("Song", metadata.title)
         assertEquals("Artist", metadata.artist)
-        assertEquals("MusicLea", metadata.album)
+        assertEquals("SoundReel", metadata.album)
         assertEquals(1_000L, metadata.durationMs)
         assertEquals("Song - Artist.m4a", metadata.fileName)
-        assertEquals("Music/MusicLea/", metadata.folder)
+        assertEquals("Music/SoundReel/", metadata.folder)
         assertNull(metadata.trackNumber)
     }
 
@@ -197,7 +197,7 @@ class OfflineDownloadRepositoryTest {
         repository.start("https://example.com/song")
         advanceUntilIdle()
 
-        assertEquals("Music/MusicLea/Artist/", publisher.publishedMetadata!!.folder)
+        assertEquals("Music/SoundReel/Artist/", publisher.publishedMetadata!!.folder)
     }
 
     @Test
@@ -522,7 +522,7 @@ class OfflineDownloadRepositoryTest {
         repository.start("https://www.youtube.com/playlist?list=PL123")
         advanceUntilIdle()
 
-        assertEquals("Music/MusicLea/Mixtape/", publisher.published.single().folder)
+        assertEquals("Music/SoundReel/Mixtape/", publisher.published.single().folder)
     }
 
     @Test

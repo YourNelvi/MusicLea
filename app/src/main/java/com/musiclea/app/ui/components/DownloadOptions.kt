@@ -50,6 +50,7 @@ data class DownloadSettingsActions(
     val onWifiOnlyChange: (Boolean) -> Unit = {},
     val onDownloadSubtitlesChange: (Boolean) -> Unit = {},
     val onEmbedLyricsChange: (Boolean) -> Unit = {},
+    val onSaveLrcFileChange: (Boolean) -> Unit = {},
     val onLyricsModeChange: (LyricsMode) -> Unit = {},
     val onAudioFolderChange: (String) -> Unit = {},
     val onVideoFolderChange: (String) -> Unit = {},
@@ -199,6 +200,13 @@ fun DownloadSettingsPanel(
                 "reproductores como Poweramp la muestren sin usar otra app.",
             checked = options.embedLyrics,
             onCheckedChange = actions.onEmbedLyricsChange,
+        )
+
+        SwitchRow(
+            title = "Exportar archivo .lrc",
+            description = "Habilita el botón para guardar archivos .lrc en Download/SoundReel/Lyrics desde Letras.",
+            checked = options.saveLrcFile,
+            onCheckedChange = actions.onSaveLrcFileChange,
         )
 
         ChoiceRow(

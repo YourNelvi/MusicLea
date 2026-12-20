@@ -82,6 +82,7 @@ object PowerampLyricsProtocol {
     const val EXTRA_TITLE = "title"
     const val EXTRA_ARTIST = "artist"
     const val EXTRA_DURATION = "dur"
+    const val EXTRA_TRACK = "track"
 
     const val EXTRA_ID = "id"
     const val EXTRA_LYRICS = "lyrics"
@@ -93,6 +94,28 @@ object PowerampLyricsProtocol {
         if (realId == 0L || title.isEmpty()) return null
         val artist = intent.getStringExtra(EXTRA_ARTIST)?.trim()?.takeIf { it.isNotEmpty() }
         val durationSec = intent.getIntExtra(EXTRA_DURATION, 0).coerceAtLeast(0)
+        return PowerampLyricsRequest(
+            realId = realId,
+            title = title,
+            artist = artist,
+            durationMs = durationSec * 1_000L,
+        )
+    }
+
+    fun parseLyricsLinkIntent(intent: Intent?): PowerampLyricsRequest? {
+        if (intent?.action != ACTION_LYRICS_LINK) return null
+        val trackBundle = intent.getBundleExtra(EXTRA_TRACK)
+        val realId = trackBundle?.getLong(EXTRA_REAL_ID, 0L)
+            ?: intent.getLongExtra(EXTRA_REAL_ID, 0L)
+        val title = (trackBundle?.getString(EXTRA_TITLE) ?: intent.getStringExtra(EXTRA_TITLE))
+            ?.trim()
+            .orEmpty()
+        if (title.isEmpty()) return null
+        val artist = (trackBundle?.getString(EXTRA_ARTIST) ?: intent.getStringExtra(EXTRA_ARTIST))
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val durationSec = (trackBundle?.getInt(EXTRA_DURATION, 0) ?: intent.getIntExtra(EXTRA_DURATION, 0))
+            .coerceAtLeast(0)
         return PowerampLyricsRequest(
             realId = realId,
             title = title,

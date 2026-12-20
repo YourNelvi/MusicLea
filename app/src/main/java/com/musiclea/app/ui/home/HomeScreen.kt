@@ -179,6 +179,7 @@ fun HomeRoute(
                 MusicCatalogSection(
                     state = catalogState,
                     onTabChange = catalogViewModel::onTabChange,
+                    onSearchFilterChange = catalogViewModel::onSearchFilterChange,
                     onQueryChange = catalogViewModel::onQueryChange,
                     onSearch = catalogViewModel::onSearch,
                     onDownloadSong = catalogViewModel::onDownloadSong,

@@ -95,6 +95,8 @@ fun DownloadsRoute(
         onRetry = { download -> viewModel.retry(download.id) },
         onDelete = { download -> viewModel.delete(download.id) },
         onClearFinished = viewModel::clearFinished,
+        onRetryAllFailed = viewModel::retryAllFailed,
+        onCancelAllActive = viewModel::cancelAllActive,
         onFilterChange = viewModel::onFilterChange,
         onSortChange = viewModel::onSortChange,
         onQueryChange = viewModel::onQueryChange,
@@ -130,11 +132,15 @@ fun DownloadsScreen(
     onRetry: (Download) -> Unit = {},
     onDelete: (Download) -> Unit = {},
     onClearFinished: () -> Unit = {},
+    onRetryAllFailed: () -> Unit = {},
+    onCancelAllActive: () -> Unit = {},
     onShare: (Download) -> Unit = {},
     handoffError: String? = null,
 ) {
     val visible = state.visibleDownloads
     val hasFinished = state.downloads.any { it.state !in IN_FLIGHT_STATES }
+    val activeCount = state.downloads.count { it.state in IN_FLIGHT_STATES }
+    val failedCount = state.downloads.count { it.state == DownloadState.FAILED }
 
     Column(modifier = modifier.fillMaxSize()) {
         ScreenHeader(
@@ -170,6 +176,25 @@ fun DownloadsScreen(
                 onSelect = onSortChange,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
+            if (activeCount > 0 || failedCount > 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (activeCount > 0) {
+                        TextButton(onClick = onCancelAllActive) {
+                            Text("Cancelar todo ($activeCount)")
+                        }
+                    }
+                    if (failedCount > 0) {
+                        TextButton(onClick = onRetryAllFailed) {
+                            Text("Reintentar fallidas ($failedCount)")
+                        }
+                    }
+                }
+            }
         }
 
         handoffError?.let { error ->
@@ -197,6 +222,7 @@ fun DownloadsScreen(
                     DownloadRowCard(
                         download = download,
                         progress = state.progress[download.id],
+                        transferStats = state.transferStats[download.id],
                         onOpen = onOpen,
                         onShare = { onShare(download) },
                         onCancel = { onCancel(download) },
@@ -336,6 +362,7 @@ private fun DownloadFilterRow(
 private fun DownloadRowCard(
     download: Download,
     progress: Float?,
+    transferStats: String? = null,
     onOpen: (Download) -> Unit,
     onShare: () -> Unit,
     onCancel: () -> Unit,
@@ -343,7 +370,7 @@ private fun DownloadRowCard(
     onDelete: () -> Unit,
     onReauth: () -> Unit,
 ) {
-    val row = downloadRow(download, progress)
+    val row = downloadRow(download, progress, transferStats = transferStats)
     val failed = row.state == DownloadState.FAILED
     val active = row.state == DownloadState.DOWNLOADING
     val cancellable = row.state in IN_FLIGHT_STATES

@@ -8,6 +8,8 @@ import com.musiclea.app.domain.engine.OutputType
 import com.musiclea.app.domain.engine.cookieStoreIdFor
 import com.musiclea.app.domain.engine.sharedSessionStoresFor
 import com.musiclea.app.domain.model.Download
+import com.musiclea.app.domain.model.DownloadState
+import com.musiclea.app.domain.model.IN_FLIGHT_STATES
 import com.musiclea.app.domain.repository.DownloadRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,6 +42,7 @@ enum class DownloadSort(val label: String) {
 data class DownloadsUiState(
     val downloads: List<Download> = emptyList(),
     val progress: Map<String, Float> = emptyMap(),
+    val transferStats: Map<String, String> = emptyMap(),
     /** Which medium the queue is showing. */
     val filter: DownloadFilter = DownloadFilter.ALL,
     /** How the queue orders its rows; newest first by default. */
@@ -98,15 +101,19 @@ class DownloadsViewModel(
     private val query = MutableStateFlow("")
 
     val uiState: StateFlow<DownloadsUiState> = combine(
-        repository.observeDownloads(),
-        repository.observeProgress(),
+        combine(
+            repository.observeDownloads(),
+            repository.observeProgress(),
+            repository.observeTransferStats(),
+        ) { downloads, progress, stats -> Triple(downloads, progress, stats) },
         filter,
         sort,
         query,
-    ) { downloads, progress, filter, sort, query ->
+    ) { (downloads, progress, stats), filter, sort, query ->
         DownloadsUiState(
             downloads = downloads,
             progress = progress,
+            transferStats = stats,
             filter = filter,
             sort = sort,
             query = query,
@@ -141,6 +148,24 @@ class DownloadsViewModel(
         viewModelScope.launch {
             repository.clearFinished()
         }
+    }
+
+    /** Retries every download currently in FAILED state. */
+    fun retryAllFailed() {
+        val failedIds = uiState.value.downloads
+            .filter { it.state == DownloadState.FAILED }
+            .map { it.id }
+        if (failedIds.isEmpty()) return
+        viewModelScope.launch {
+            failedIds.forEach { repository.retry(it) }
+        }
+    }
+
+    /** Cancels every download currently in flight. */
+    fun cancelAllActive() {
+        uiState.value.downloads
+            .filter { it.state in IN_FLIGHT_STATES }
+            .forEach { repository.cancel(it.id) }
     }
 
     /** Shows only the attempts of one medium, or all of them. */
