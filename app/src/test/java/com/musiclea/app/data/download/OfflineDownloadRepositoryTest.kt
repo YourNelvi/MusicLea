@@ -404,7 +404,11 @@ class OfflineDownloadRepositoryTest {
         advanceUntilIdle()
 
         assertEquals(
-            DownloadOptions(format = AudioFormat.M4A, quality = AudioQuality.Q128),
+            DownloadOptions(
+                format = AudioFormat.M4A,
+                quality = AudioQuality.Q128,
+                artistOverride = engine.resolved.artist,
+            ),
             engine.requestedOptions,
         )
     }

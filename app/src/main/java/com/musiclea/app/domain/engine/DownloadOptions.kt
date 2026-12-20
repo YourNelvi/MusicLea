@@ -200,4 +200,11 @@ data class DownloadOptions(
      * Like [videoQuality] it describes one attempt, not a preference, so it is not stored.
      */
     val subtitleLanguage: String? = null,
+    /**
+     * Performing/main artist to stamp into the embedded artist tag instead of yt-dlp's
+     * description-parsed artist list (which on YouTube Music can include songwriters' real names).
+     *
+     * Like [trackNumber] it describes one attempt, never a preference, so it is not stored.
+     */
+    val artistOverride: String? = null,
 )

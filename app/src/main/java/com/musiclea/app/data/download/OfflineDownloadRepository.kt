@@ -330,12 +330,11 @@ class OfflineDownloadRepository(
     }
 
     /**
-     * Turns the row that held the playlist link into one row per entry, then downloads them in
-     * play order.
+     * Turns the row that held the playlist link into one row per entry, then launches them so
+     * [gate] throttles concurrency to the user's max-concurrent-downloads setting.
      *
      * The rows are written before the first byte is asked for, so the list shows the whole
-     * playlist at once instead of growing while the source answers. Entries run one at a time:
-     * each one starts a process, and the engine is not asked to carry several at once.
+     * playlist at once instead of growing while the source answers.
      */
     private suspend fun downloadPlaylist(
         placeholderId: String,
@@ -368,10 +367,10 @@ class OfflineDownloadRepository(
         }
         supervisorScope {
             rows.zip(entries).forEach { (row, entry) ->
-                // An entry the user cancelled while it waited is already failed; the rest of the
-                // playlist still runs.
-                if (downloadDao.findById(row.id)?.state != DownloadState.QUEUED) return@forEach
                 val child = launch {
+                    // An entry the user cancelled while it waited is already failed; the rest of
+                    // the playlist still runs.
+                    if (downloadDao.findById(row.id)?.state != DownloadState.QUEUED) return@launch
                     attempt(
                         id = row.id,
                         url = entry.url,
@@ -388,9 +387,12 @@ class OfflineDownloadRepository(
                     )
                 }
                 jobs[row.id] = child
-                child.invokeOnCompletion { jobs.remove(row.id) }
-                child.join()
+                child.invokeOnCompletion {
+                    jobs.remove(row.id)
+                    syncForegroundService()
+                }
             }
+            syncForegroundService()
         }
     }
 
@@ -442,7 +444,17 @@ class OfflineDownloadRepository(
                     ?: options.playlistTitle?.takeIf { it.isNotBlank() }
                     ?: ALBUM
                 val resolvedTrackNumber = options.trackNumber ?: resolved.trackNumber
-                val resolvedOptions = options.copy(trackNumber = resolvedTrackNumber)
+                val resolvedArtist = resolved.artist?.let { artist ->
+                    if (options.cleanTitle || options.cleanFileName) {
+                        cleanArtist(artist).ifBlank { artist }
+                    } else {
+                        artist
+                    }
+                }
+                val resolvedOptions = options.copy(
+                    trackNumber = resolvedTrackNumber,
+                    artistOverride = resolvedArtist,
+                )
                 val directory = File(downloadRoot.directory, id)
                 var keepStaging = false
                 try {

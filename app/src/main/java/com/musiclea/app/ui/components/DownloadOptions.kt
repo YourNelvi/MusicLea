@@ -2,6 +2,8 @@ package com.musiclea.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.musiclea.app.domain.engine.AudioFormat
 import com.musiclea.app.domain.engine.AudioQuality
@@ -269,8 +272,8 @@ fun DownloadSettingsPanel(
 
         ChoiceRow(
             title = "Descargas simultáneas máximas",
-            description = "Cuántas descargas pueden ejecutarse a la vez. El resto espera en " +
-                "cola para no saturar el teléfono. Las playlists ya descargan un elemento a la vez.",
+            description = "Cuántas descargas pueden ejecutarse a la vez, tanto individuales como en " +
+                "playlists. El resto espera en cola para no saturar el teléfono.",
             choices = MaxConcurrentDownloads.entries,
             selected = options.maxConcurrentDownloads,
             label = { it.label() },
@@ -329,6 +332,7 @@ private fun SwitchRow(
 }
 
 /** One choice between a few values, with the sentence that says what each one means. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> ChoiceRow(
     title: String,
@@ -338,6 +342,7 @@ private fun <T> ChoiceRow(
     label: (T) -> String,
     onSelect: (T) -> Unit,
 ) {
+    val useFlowChips = choices.size >= 4 && choices.any { label(it).length > 8 }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = title,
@@ -348,17 +353,39 @@ private fun <T> ChoiceRow(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            choices.forEachIndexed { index, choice ->
-                SegmentedButton(
-                    selected = choice == selected,
-                    onClick = { onSelect(choice) },
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = choices.size,
-                    ),
-                    label = { Text(label(choice)) },
-                )
+        if (useFlowChips) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                choices.forEach { choice ->
+                    GlassChoice(
+                        label = label(choice),
+                        selected = choice == selected,
+                        onClick = { onSelect(choice) },
+                    )
+                }
+            }
+        } else {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                choices.forEachIndexed { index, choice ->
+                    SegmentedButton(
+                        selected = choice == selected,
+                        onClick = { onSelect(choice) },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = choices.size,
+                        ),
+                        label = {
+                            Text(
+                                text = label(choice),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                }
             }
         }
     }
@@ -467,16 +494,16 @@ private fun DuplicatePolicy.explanation(): String = when (this) {
 /** Where the published file lands under the collection. */
 private fun FolderLayout.explanation(): String = when (this) {
     FolderLayout.FLAT ->
-        "Todos los archivos van directo a Music/MusicLea/."
+        "Todos los archivos van directo a Music/SoundReel/."
 
     FolderLayout.ARTIST ->
-        "Cada archivo va a Music/MusicLea/<artista>/."
+        "Cada archivo va a Music/SoundReel/<artista>/."
 
     FolderLayout.ARTIST_ALBUM ->
-        "Cada archivo va a Music/MusicLea/<artista>/<álbum>/."
+        "Cada archivo va a Music/SoundReel/<artista>/<álbum>/."
 
     FolderLayout.PLAYLIST ->
-        "Cada archivo va a Music/MusicLea/<playlist>/."
+        "Cada archivo va a Music/SoundReel/<playlist>/."
 }
 
 /** How the published file is named. */

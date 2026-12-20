@@ -1,6 +1,7 @@
 package com.musiclea.app.data.engine
 
 import com.musiclea.app.domain.engine.DownloadOptions
+import com.musiclea.app.domain.engine.OutputType
 
 /**
  * Removes the decoration YouTube wraps a song in.
@@ -40,6 +41,32 @@ private fun settle(title: String, clean: (String) -> String): String {
 /** Collapses the gaps the removed fragments leave and trims the separators they expose. */
 private fun tidy(text: String): String =
     text.replace(WHITESPACE, " ").trim(*EDGE_MARKS)
+
+/**
+ * Ensures the embedded `artist` tag carries the performing/main artist instead of yt-dlp's
+ * description-parsed artist list (which on YouTube Music auto-generated tracks often includes
+ * songwriters' legal names from the "Provided to YouTube" credits).
+ *
+ * Runs before [titleCleanupCommands] so any `- Topic`, `VEVO`, or `Official` decoration on
+ * `meta_artist` is still stripped.
+ */
+internal fun artistMetadataCommands(options: DownloadOptions): List<String> {
+    if (options.outputType != OutputType.AUDIO) return emptyList()
+    val override = options.artistOverride?.trim()?.takeIf { it.isNotEmpty() }
+    return if (override != null) {
+        val escaped = override.replace("\\", "\\\\")
+        listOf(
+            "--parse-metadata",
+            "id:%(meta_artist)s",
+            "--replace-in-metadata",
+            "meta_artist",
+            "^.*$",
+            escaped,
+        )
+    } else {
+        listOf("--parse-metadata", "uploader:%(meta_artist)s")
+    }
+}
 
 /**
  * The tokens that make the engine write the cleaned tags.
@@ -140,6 +167,6 @@ private const val TITLE_FIELD = "title"
  * Which one reaches the artist tag depends on what the source publishes, so all of them lose the
  * decoration instead of guessing which field the metadata postprocessor will read.
  */
-private val ARTIST_FIELDS = listOf("artist", "creator", "uploader")
+private val ARTIST_FIELDS = listOf("meta_artist", "artist", "creator", "uploader")
 private const val COLLAPSE_PATTERN = """\s+"""
 private const val EDGES_PATTERN = """^[\s\-–—]+|[\s\-–—]+$"""

@@ -31,7 +31,11 @@ class FfmpegLyricsEmbedder(
             "${file.nameWithoutExtension}.lyrics.$ext",
         )
         try {
-            val exitCode = runFfmpeg(ffmpegBinary, file, tempOutput, lyrics)
+            val exitCode = if (ext.equals("opus", ignoreCase = true) || ext.equals("ogg", ignoreCase = true)) {
+                runFfmpegOpus(ffmpegBinary, file, tempOutput, lyrics)
+            } else {
+                runFfmpeg(ffmpegBinary, file, tempOutput, lyrics)
+            }
             if (exitCode != 0 || !tempOutput.isFile || tempOutput.length() <= 0L) {
                 return@withContext false
             }
@@ -163,6 +167,84 @@ class FfmpegLyricsEmbedder(
             add(output.absolutePath)
         }
         val processBuilder = ProcessBuilder(args)
+        configureFfmpegEnv(processBuilder)
+        processBuilder.redirectErrorStream(true)
+        val process = processBuilder.start()
+        process.inputStream.bufferedReader().use { it.readText() }
+        return process.waitFor()
+    }
+
+    /**
+     * Ogg/Opus rejects `-map 0` when cover art is exposed as a video stream (`attached pic`).
+     * Extracts the cover image, encodes it as a FLAC picture block inside `ffmetadata` alongside
+     * `LYRICS`, and remuxes only the audio stream (`-map 0:a`) without re-encoding.
+     */
+    private fun runFfmpegOpus(
+        ffmpegBinary: File,
+        input: File,
+        output: File,
+        lyrics: String,
+    ): Int {
+        val workDir = input.parentFile ?: appContext.cacheDir
+        val coverFile = File(workDir, "${input.nameWithoutExtension}.cover.img")
+        val metaFile = File(workDir, "${input.nameWithoutExtension}.ffmeta.txt")
+        try {
+            execFfmpeg(
+                ffmpegBinary,
+                listOf("-y", "-i", input.absolutePath, "-an", "-c:v", "copy", "-f", "image2", coverFile.absolutePath),
+            )
+            execFfmpeg(
+                ffmpegBinary,
+                listOf("-y", "-i", input.absolutePath, "-f", "ffmetadata", metaFile.absolutePath),
+            )
+            val existingMeta = if (metaFile.isFile) metaFile.readText() else ";FFMETADATA1\n"
+            val cleanedMeta = stripFfmetadataTag(existingMeta, "LYRICS")
+            val pictureB64 = coverFile.takeIf { it.isFile && it.length() > 0L }
+                ?.readBytes()
+                ?.let(::buildFlacPictureBlockBase64)
+            metaFile.writeText(
+                buildString {
+                    append(cleanedMeta)
+                    if (!endsWith('\n')) append('\n')
+                    if (pictureB64 != null) {
+                        append("METADATA_BLOCK_PICTURE=")
+                        append(pictureB64)
+                        append('\n')
+                    }
+                    append("LYRICS=")
+                    append(escapeFfmetadataValue(lyrics))
+                    append('\n')
+                },
+            )
+            return execFfmpeg(
+                ffmpegBinary,
+                listOf(
+                    "-y",
+                    "-i", input.absolutePath,
+                    "-i", metaFile.absolutePath,
+                    "-map", "0:a",
+                    "-map_metadata", "1",
+                    "-map_metadata:s:a:0", "1",
+                    "-c", "copy",
+                    output.absolutePath,
+                ),
+            )
+        } finally {
+            coverFile.delete()
+            metaFile.delete()
+        }
+    }
+
+    private fun execFfmpeg(ffmpegBinary: File, args: List<String>): Int {
+        val pb = ProcessBuilder(listOf(ffmpegBinary.absolutePath) + args)
+        configureFfmpegEnv(pb)
+        pb.redirectErrorStream(true)
+        val process = pb.start()
+        process.inputStream.bufferedReader().use { it.readText() }
+        return process.waitFor()
+    }
+
+    private fun configureFfmpegEnv(processBuilder: ProcessBuilder) {
         val libPaths = listOfNotNull(
             appContext.applicationInfo.nativeLibraryDir,
             File(appContext.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
@@ -175,10 +257,60 @@ class FfmpegLyricsEmbedder(
         if (libPaths.isNotEmpty()) {
             processBuilder.environment()["LD_LIBRARY_PATH"] = libPaths
         }
-        processBuilder.redirectErrorStream(true)
-        val process = processBuilder.start()
-        process.inputStream.bufferedReader().use { it.readText() }
-        return process.waitFor()
+    }
+
+    private fun buildFlacPictureBlockBase64(imageBytes: ByteArray): String {
+        val isPng = imageBytes.size >= 4 &&
+            imageBytes[0] == 0x89.toByte() &&
+            imageBytes[1] == 0x50.toByte() &&
+            imageBytes[2] == 0x4E.toByte() &&
+            imageBytes[3] == 0x47.toByte()
+        val mime = (if (isPng) "image/png" else "image/jpeg").toByteArray(Charsets.US_ASCII)
+        val buffer = java.nio.ByteBuffer.allocate(8 + mime.size + 24 + imageBytes.size)
+            .order(java.nio.ByteOrder.BIG_ENDIAN)
+        buffer.putInt(3) // Cover (front)
+        buffer.putInt(mime.size)
+        buffer.put(mime)
+        buffer.putInt(0) // description length
+        buffer.putInt(0) // width
+        buffer.putInt(0) // height
+        buffer.putInt(0) // color depth
+        buffer.putInt(0) // indexed colors
+        buffer.putInt(imageBytes.size)
+        buffer.put(imageBytes)
+        return android.util.Base64.encodeToString(buffer.array(), android.util.Base64.NO_WRAP)
+    }
+
+    private fun escapeFfmetadataValue(value: String): String = buildString(value.length) {
+        for (ch in value) {
+            when (ch) {
+                '\\', '=', ';', '#' -> {
+                    append('\\')
+                    append(ch)
+                }
+                '\n' -> append("\\\n")
+                '\r' -> Unit
+                else -> append(ch)
+            }
+        }
+    }
+
+    private fun stripFfmetadataTag(metadata: String, key: String): String {
+        val lines = metadata.lines()
+        val out = mutableListOf<String>()
+        var skipping = false
+        for (line in lines) {
+            if (skipping) {
+                skipping = line.endsWith("\\")
+                continue
+            }
+            if (line.startsWith("$key=", ignoreCase = true)) {
+                skipping = line.endsWith("\\")
+                continue
+            }
+            out.add(line)
+        }
+        return out.joinToString("\n")
     }
 
     private fun queryExtension(resolver: android.content.ContentResolver, uri: Uri): String? =

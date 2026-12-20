@@ -76,5 +76,24 @@ class FfmpegLyricsEmbedderDeviceTest {
             context.contentResolver.delete(uri, null, null)
             tempM4a.delete()
         }
+
+        val tempOpus = File(context.cacheDir, "test_lyrics_${System.nanoTime()}.opus")
+        val opusProc = ProcessBuilder(
+            ffmpeg.absolutePath, "-y",
+            "-f", "s16le", "-ar", "48000", "-ac", "1", "-t", "1",
+            "-i", "/dev/zero",
+            "-c:a", "libopus",
+            tempOpus.absolutePath,
+        ).apply {
+            environment()["LD_LIBRARY_PATH"] = libPath
+            redirectErrorStream(true)
+        }.start()
+        val opusOut = opusProc.inputStream.bufferedReader().readText()
+        assertEquals("opus gen failed: $opusOut", 0, opusProc.waitFor())
+        assertTrue(
+            "embedInFile should succeed for .opus",
+            embedder.embedInFile(tempOpus, "[00:01.00] Linea 1\n[00:02.00] Linea 2"),
+        )
+        tempOpus.delete()
     }
 }

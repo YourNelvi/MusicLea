@@ -156,6 +156,7 @@ class YtDlpDownloadEngine(
             }
             val request = YoutubeDLRequest(url)
                 .applyArguments(arguments)
+                .addCommands(artistMetadataCommands(options))
                 .addCommands(titleCleanupCommands(options))
             val response = try {
                 YoutubeDL.execute(request, processId) { percent, etaInSeconds, line ->

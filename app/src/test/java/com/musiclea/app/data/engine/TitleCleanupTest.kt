@@ -46,8 +46,27 @@ class TitleCleanupTest {
         // Every option is one name and three values, so the command stays parseable.
         tokens.chunked(4).forEach { option ->
             assertEquals("--replace-in-metadata", option[0])
-            assertTrue(option[1] in setOf("title", "artist", "creator", "uploader"))
+            assertTrue(option[1] in setOf("title", "meta_artist", "artist", "creator", "uploader"))
         }
+    }
+
+    @Test
+    fun `artist metadata uses override when available and falls back to uploader`() {
+        assertEquals(
+            listOf(
+                "--parse-metadata",
+                "id:%(meta_artist)s",
+                "--replace-in-metadata",
+                "meta_artist",
+                "^.*$",
+                "Milo j, NICKI NICOLE",
+            ),
+            artistMetadataCommands(DownloadOptions(artistOverride = "Milo j, NICKI NICOLE")),
+        )
+        assertEquals(
+            listOf("--parse-metadata", "uploader:%(meta_artist)s"),
+            artistMetadataCommands(DownloadOptions(artistOverride = null)),
+        )
     }
 
     @Test
