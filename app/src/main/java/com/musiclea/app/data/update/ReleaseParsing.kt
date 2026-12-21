@@ -1,5 +1,6 @@
 package com.musiclea.app.data.update
 
+import android.os.Build
 import com.musiclea.app.domain.update.AvailableUpdate
 import org.json.JSONArray
 import org.json.JSONObject
@@ -211,7 +212,10 @@ internal fun shouldShowUpdate(
  * The parser runs against the platform's JSON reader, so it is exercised by the instrumented test
  * rather than by a JVM test: on the JVM the Android JSON classes are stubs that answer nothing.
  */
-internal fun parseLatestRelease(json: String): LatestRelease? {
+internal fun parseLatestRelease(
+    json: String,
+    supportedAbis: List<String> = defaultSupportedAbis(),
+): LatestRelease? {
     val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
 
     val tagName = (root.opt("tag_name") as? String)?.trim().orEmpty()
@@ -222,7 +226,7 @@ internal fun parseLatestRelease(json: String): LatestRelease? {
         ?.takeUnless { it.isEmpty() }
         ?: FALLBACK_RELEASE_URL
 
-    val apkAsset = root.optJSONArray("assets")?.let(::selectApkAsset)
+    val apkAsset = root.optJSONArray("assets")?.let { selectApkAsset(it, supportedAbis) }
     val apkSizeBytes = apkAsset?.optLong("size", 0L)?.takeIf { it > 0L }
 
     return LatestRelease(
@@ -250,18 +254,59 @@ internal fun LatestRelease.toAvailableUpdate(): AvailableUpdate = AvailableUpdat
     apkName = apkName,
 )
 
-/** The first asset that is an Android package, either by its type or by its name. */
-private fun selectApkAsset(assets: JSONArray): JSONObject? {
-    for (index in 0 until assets.length()) {
-        val asset = assets.optJSONObject(index) ?: continue
-        val contentType = asset.optString("content_type")
-        val name = asset.optString("name")
-
-        if (contentType == "application/vnd.android.package-archive" ||
-            name.endsWith(".apk", ignoreCase = true)
-        ) {
-            return asset
+/** Picks the APK asset matching the device's preferred ABI, falling back to universal. */
+private fun selectApkAsset(assets: JSONArray, supportedAbis: List<String>): JSONObject? {
+    val apkAssets = buildList {
+        for (index in 0 until assets.length()) {
+            val asset = assets.optJSONObject(index) ?: continue
+            val contentType = asset.optString("content_type")
+            val name = asset.optString("name")
+            if (contentType == "application/vnd.android.package-archive" ||
+                name.endsWith(".apk", ignoreCase = true)
+            ) {
+                add(asset)
+            }
         }
     }
-    return null
+    if (apkAssets.isEmpty()) return null
+
+    val chosenIndex = selectApkIndex(
+        names = apkAssets.map { it.optString("name") },
+        supportedAbis = supportedAbis,
+    )
+    return chosenIndex?.let { apkAssets[it] } ?: apkAssets.first()
 }
+
+/**
+ * Selects the best APK index for [supportedAbis]:
+ * 1. Exact ABI match in device preference order (e.g. `arm64-v8a`, then `armeabi-v7a`).
+ * 2. A universal APK (name contains `universal`).
+ * 3. First APK that is not clearly tied to a different ABI.
+ * 4. First APK as a last resort.
+ */
+internal fun selectApkIndex(names: List<String>, supportedAbis: List<String>): Int? {
+    if (names.isEmpty()) return null
+
+    for (abi in supportedAbis) {
+        val needle = abi.trim().lowercase(Locale.ROOT)
+        if (needle.isEmpty()) continue
+        val match = names.indexOfFirst { it.lowercase(Locale.ROOT).contains(needle) }
+        if (match >= 0) return match
+    }
+
+    val universal = names.indexOfFirst { it.lowercase(Locale.ROOT).contains("universal") }
+    if (universal >= 0) return universal
+
+    val generic = names.indexOfFirst { name ->
+        val lower = name.lowercase(Locale.ROOT)
+        KNOWN_ABIS.none { lower.contains(it) }
+    }
+    if (generic >= 0) return generic
+
+    return 0
+}
+
+private fun defaultSupportedAbis(): List<String> =
+    runCatching { Build.SUPPORTED_ABIS?.toList() }.getOrNull().orEmpty()
+
+private val KNOWN_ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
