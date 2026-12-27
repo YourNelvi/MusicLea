@@ -198,10 +198,20 @@ class OfflineDownloadRepository(
         if (settings.current().wifiOnly && !networkPolicy.isUnmeteredConnected()) {
             return StartDownload.Rejected("Conéctate a Wi-Fi para reintentar (modo Solo Wi-Fi activado)")
         }
+        val knownSource = existing.sourceId?.takeIf { it.isNotBlank() }?.let { sourceId ->
+            ResolvedSource(
+                sourceId = sourceId,
+                title = existing.title,
+                artist = existing.artist,
+                durationMs = existing.durationMs,
+                thumbnailUrl = existing.thumbnailUrl,
+            )
+        }
         downloadDao.delete(id)
         return start(
             url = existing.sourceUrl,
             outputType = existing.outputType,
+            knownSource = knownSource,
         )
     }
 

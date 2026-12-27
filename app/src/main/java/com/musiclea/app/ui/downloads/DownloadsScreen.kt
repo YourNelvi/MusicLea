@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +29,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -163,6 +168,39 @@ fun DownloadsScreen(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
 
+        if (activeCount > 0 || failedCount > 0) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (failedCount > 0) {
+                    FilledTonalButton(
+                        onClick = onRetryAllFailed,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Reintentar todo ($failedCount)")
+                    }
+                }
+                if (activeCount > 0) {
+                    TextButton(onClick = onCancelAllActive) {
+                        Text("Cancelar todo ($activeCount)")
+                    }
+                }
+            }
+        }
+
         if (state.downloads.isNotEmpty()) {
             DownloadSearchConsole(
                 value = state.query,
@@ -176,25 +214,6 @@ fun DownloadsScreen(
                 onSelect = onSortChange,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
-            if (activeCount > 0 || failedCount > 0) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (activeCount > 0) {
-                        TextButton(onClick = onCancelAllActive) {
-                            Text("Cancelar todo ($activeCount)")
-                        }
-                    }
-                    if (failedCount > 0) {
-                        TextButton(onClick = onRetryAllFailed) {
-                            Text("Reintentar fallidas ($failedCount)")
-                        }
-                    }
-                }
-            }
         }
 
         handoffError?.let { error ->
