@@ -19,6 +19,7 @@ import com.musiclea.app.data.local.MIGRATION_5_6
 import com.musiclea.app.data.local.MIGRATION_6_7
 import com.musiclea.app.data.local.MIGRATION_7_8
 import com.musiclea.app.data.local.MIGRATION_8_9
+import com.musiclea.app.data.local.MIGRATION_9_10
 import com.musiclea.app.data.local.MusicLeaDatabase
 import com.musiclea.app.data.media.MediaMetadataCoverInspector
 import com.musiclea.app.data.publish.MediaStorePublisher
@@ -34,6 +35,7 @@ import com.musiclea.app.domain.lyrics.LyricsEmbedder
 import com.musiclea.app.domain.lyrics.LyricsProvider
 import com.musiclea.app.domain.media.CoverInspector
 import com.musiclea.app.domain.network.NetworkPolicy
+import com.musiclea.app.domain.power.PowerPolicy
 import com.musiclea.app.domain.publish.MediaPublisher
 import com.musiclea.app.domain.repository.DownloadRepository
 import com.musiclea.app.domain.repository.DownloadServiceController
@@ -44,6 +46,7 @@ import com.musiclea.app.domain.update.ApkInstaller
 import com.musiclea.app.domain.update.AppUpdateChecker
 import com.musiclea.app.platform.AndroidDownloadServiceController
 import com.musiclea.app.platform.AndroidNetworkPolicy
+import com.musiclea.app.platform.AndroidPowerPolicy
 import com.musiclea.app.ui.AppViewModel
 import com.musiclea.app.ui.downloads.DownloadsViewModel
 import com.musiclea.app.ui.home.HomeViewModel
@@ -73,6 +76,7 @@ val appModule = module {
                 MIGRATION_6_7,
                 MIGRATION_7_8,
                 MIGRATION_8_9,
+                MIGRATION_9_10,
             )
             .build()
     }
@@ -116,7 +120,9 @@ val appModule = module {
 
     single<NetworkPolicy> { AndroidNetworkPolicy(androidContext()) }
 
-    single<DownloadServiceController> { AndroidDownloadServiceController(androidContext()) }
+    single<DownloadServiceController> { AndroidDownloadServiceController(androidContext(), get()) }
+
+    single<PowerPolicy> { AndroidPowerPolicy(androidContext()) }
 
     single<DownloadRepository> {
         OfflineDownloadRepository(
@@ -131,6 +137,7 @@ val appModule = module {
             lyricsEmbedder = get(),
             networkPolicy = get(),
             serviceController = get(),
+            powerPolicy = get(),
         )
     }
 

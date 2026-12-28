@@ -72,6 +72,8 @@ data class HomeUiState(
     val duplicate: DuplicateDecision? = null,
     /** Which of the two questions about [duplicate] the screen is asking. */
     val duplicateStep: DuplicateStep = DuplicateStep.CONFIRM,
+    /** How many duplicate questions are waiting, the one on screen included. */
+    val duplicateWaiting: Int = 0,
     /** Which kind of download the screen is set up for. */
     val mode: HomeMode = HomeMode.AUDIO,
     /** The video qualities this link really has, under the ceiling the user set. */
@@ -122,7 +124,7 @@ class HomeViewModel(
 
     private val duplicatePrompt =
         combine(repository.observeDecisions(), duplicateStep) { waiting, step ->
-            Pair(waiting.firstOrNull(), step)
+            Triple(waiting.firstOrNull(), step, waiting.size)
         }
 
     private val previewJobs = mutableMapOf<HomeMode, Job>()
@@ -174,6 +176,7 @@ class HomeViewModel(
             chosenStreamId = draft.chosenStreamId,
             duplicate = prompt.first,
             duplicateStep = prompt.second,
+            duplicateWaiting = prompt.third,
             mode = active.mode,
             videoQualities = offered,
             selectedVideoQuality = selectedQuality,
@@ -583,15 +586,24 @@ class HomeViewModel(
         duplicateStep.value = DuplicateStep.CHOOSE
     }
 
-    /** Answers the duplicate question that is on screen. */
-    fun onDuplicateAction(resolution: DuplicateResolution) {
-        uiState.value.duplicate?.let { repository.resolveDuplicate(it.id, resolution) }
+    /**
+     * Answers the duplicate question that is on screen.
+     *
+     * With [applyToAll] the same answer goes to every other question that is waiting, which is what
+     * a playlist full of songs already in the collection needs.
+     */
+    fun onDuplicateAction(resolution: DuplicateResolution, applyToAll: Boolean = false) {
+        if (applyToAll) {
+            repository.resolveAllDuplicates(resolution)
+        } else {
+            uiState.value.duplicate?.let { repository.resolveDuplicate(it.id, resolution) }
+        }
         duplicateStep.value = DuplicateStep.CONFIRM
     }
 
     /** The user closed the question without choosing; the attempt stops where it is. */
-    fun onDuplicateDismissed() {
-        onDuplicateAction(DuplicateResolution.CANCEL)
+    fun onDuplicateDismissed(applyToAll: Boolean = false) {
+        onDuplicateAction(DuplicateResolution.CANCEL, applyToAll)
     }
 
     /** Stops the download the screen is following, if there is one. */

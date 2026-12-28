@@ -600,7 +600,7 @@ class OfflineDownloadRepositoryTest {
         engine.downloadGate = CompletableDeferred()
         val repository = repository()
         val started = repository.start("https://example.com/song") as StartDownload.Started
-        val staging = File(root, started.id)
+        val staging = File(root, stagingKey("https://example.com/song", OutputType.AUDIO))
         advanceUntilIdle()
         assertEquals(DownloadState.DOWNLOADING, dao.snapshot().single().state)
         assertTrue("the engine had written into the staging directory", staging.exists())
@@ -620,7 +620,7 @@ class OfflineDownloadRepositoryTest {
     fun `the staging files are removed once the attempt is published`() = runTest {
         val repository = repository()
         val started = repository.start("https://example.com/song") as StartDownload.Started
-        val staging = File(root, started.id)
+        val staging = File(root, stagingKey("https://example.com/song", OutputType.AUDIO))
         advanceUntilIdle()
         assertTrue(publisher.publishedFile != null)
 
@@ -632,7 +632,7 @@ class OfflineDownloadRepositoryTest {
         engine.downloadError = IllegalStateException("The source is not available")
         val repository = repository()
         val started = repository.start("https://example.com/song") as StartDownload.Started
-        val staging = File(root, started.id)
+        val staging = File(root, stagingKey("https://example.com/song", OutputType.AUDIO))
 
         advanceUntilIdle()
 
@@ -644,7 +644,7 @@ class OfflineDownloadRepositoryTest {
         dao.completeGate = CompletableDeferred()
         val repository = repository()
         val started = repository.start("https://example.com/song") as StartDownload.Started
-        val staging = File(root, started.id)
+        val staging = File(root, stagingKey("https://example.com/song", OutputType.AUDIO))
         advanceUntilIdle()
 
         repository.cancel(started.id)
@@ -660,7 +660,7 @@ class OfflineDownloadRepositoryTest {
         publisher.error = IllegalStateException("The collection rejected the file")
         val repository = repository()
         val started = repository.start("https://example.com/song") as StartDownload.Started
-        val staging = File(root, started.id)
+        val staging = File(root, stagingKey("https://example.com/song", OutputType.AUDIO))
 
         advanceUntilIdle()
 

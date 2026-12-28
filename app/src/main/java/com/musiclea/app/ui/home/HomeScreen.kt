@@ -250,9 +250,10 @@ fun HomeRoute(
             DuplicateDialog(
                 decision = decision,
                 step = state.duplicateStep,
+                waiting = state.duplicateWaiting,
                 onConfirm = viewModel::onDuplicateConfirmed,
-                onAction = viewModel::onDuplicateAction,
-                onDismiss = viewModel::onDuplicateDismissed,
+                onAction = { resolution, all -> viewModel.onDuplicateAction(resolution, all) },
+                onDismiss = { all -> viewModel.onDuplicateDismissed(all) },
             )
         }
 
@@ -701,12 +702,16 @@ private fun SessionNotice(
 private fun DuplicateDialog(
     decision: DuplicateDecision,
     step: DuplicateStep,
+    waiting: Int,
     onConfirm: () -> Unit,
-    onAction: (DuplicateResolution) -> Unit,
-    onDismiss: () -> Unit,
+    onAction: (DuplicateResolution, Boolean) -> Unit,
+    onDismiss: (Boolean) -> Unit,
 ) {
+    // The answer can go to every question that is waiting, so a playlist of songs already in the
+    // collection is settled once instead of once per song.
+    var applyToAll by remember { mutableStateOf(false) }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { onDismiss(applyToAll) },
         title = {
             Text(
                 text = if (step == DuplicateStep.CONFIRM) {
@@ -717,31 +722,44 @@ private fun DuplicateDialog(
             )
         },
         text = {
-            Text(
-                text = if (step == DuplicateStep.CONFIRM) {
-                    "\"${decision.title}\" ya fue descargado. ¿Descargar de nuevo?"
-                } else {
-                    "¿Reemplazar la copia existente o conservar ambos archivos?"
-                },
-            )
+            Column {
+                Text(
+                    text = if (step == DuplicateStep.CONFIRM) {
+                        "\"${decision.title}\" ya fue descargado. ¿Descargar de nuevo?"
+                    } else {
+                        "¿Reemplazar la copia existente o conservar ambos archivos?"
+                    },
+                )
+                if (waiting > 1) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        Checkbox(checked = applyToAll, onCheckedChange = { applyToAll = it })
+                        Text(text = "Aplicar a las $waiting repetidas")
+                    }
+                }
+            }
         },
         confirmButton = {
             if (step == DuplicateStep.CONFIRM) {
                 TextButton(onClick = onConfirm) { Text("Descargar de nuevo") }
             } else {
-                TextButton(onClick = { onAction(DuplicateResolution.REPLACE) }) { Text("Reemplazar") }
+                TextButton(onClick = { onAction(DuplicateResolution.REPLACE, applyToAll) }) {
+                    Text("Reemplazar")
+                }
             }
         },
         dismissButton = {
             if (step == DuplicateStep.CHOOSE) {
                 Row {
-                    TextButton(onClick = { onAction(DuplicateResolution.KEEP_BOTH) }) {
+                    TextButton(onClick = { onAction(DuplicateResolution.KEEP_BOTH, applyToAll) }) {
                         Text("Conservar ambos")
                     }
-                    TextButton(onClick = onDismiss) { Text("Cancelar") }
+                    TextButton(onClick = { onDismiss(applyToAll) }) { Text("Cancelar") }
                 }
             } else {
-                TextButton(onClick = onDismiss) { Text("Cancelar") }
+                TextButton(onClick = { onDismiss(applyToAll) }) { Text("Cancelar") }
             }
         },
     )

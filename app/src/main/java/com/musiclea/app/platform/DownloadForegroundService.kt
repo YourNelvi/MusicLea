@@ -14,7 +14,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.musiclea.app.MainActivity
 import com.musiclea.app.R
+import com.musiclea.app.domain.engine.ResultNotifications
 import com.musiclea.app.domain.repository.DownloadServiceController
+import com.musiclea.app.domain.settings.DownloadSettings
 import kotlin.math.roundToInt
 
 /**
@@ -61,6 +63,16 @@ class DownloadForegroundService : Service() {
         return START_NOT_STICKY
     }
 
+    /**
+     * Android 15 limits how long a data-sync service may run in one stretch. The system asks the
+     * service to stop, and ignoring it makes the app crash; the downloads that were running are
+     * left for the user to resume.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     private fun buildNotification(
         context: Context,
         activeCount: Int,
@@ -98,6 +110,11 @@ class DownloadForegroundService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Cancelar todo",
+                cancelAllIntent(context),
+            )
             .apply {
                 if (progressPercent != null) {
                     setProgress(100, progressPercent, false)
@@ -112,6 +129,17 @@ class DownloadForegroundService : Service() {
         private const val CHANNEL_ID = "musiclea_downloads"
         private const val RESULTS_CHANNEL_ID = "musiclea_download_results"
         private const val NOTIFICATION_ID = 1001
+        internal const val SUMMARY_RESULT_ID = "download-results-summary"
+
+        private fun cancelAllIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+            context,
+            1,
+            Intent(context, DownloadActionReceiver::class.java).apply {
+                action = DownloadActionReceiver.ACTION_CANCEL_ALL
+                setPackage(context.packageName)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         private const val ACTION_UPDATE = "com.musiclea.app.action.UPDATE_DOWNLOAD"
         private const val ACTION_STOP = "com.musiclea.app.action.STOP_DOWNLOAD"
         private const val EXTRA_COUNT = "extra_count"
@@ -167,6 +195,7 @@ class DownloadForegroundService : Service() {
             id: String,
             headline: String,
             detail: String,
+            onlyAlertOnce: Boolean = false,
         ) {
             ensureChannel(context)
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -183,6 +212,7 @@ class DownloadForegroundService : Service() {
                 .setContentTitle(headline)
                 .setContentText(detail)
                 .setAutoCancel(true)
+                .setOnlyAlertOnce(onlyAlertOnce)
                 .setContentIntent(openIntent)
                 .build()
             runCatching {
@@ -203,13 +233,19 @@ class DownloadForegroundService : Service() {
 
 class AndroidDownloadServiceController(
     private val context: Context,
+    private val settings: DownloadSettings? = null,
 ) : DownloadServiceController {
     private val appContext = context.applicationContext
+
+    /** What finished since the last time nothing was downloading. */
+    private var tally = ResultTally()
+    private var batchOpen = false
 
     override fun update(activeCount: Int, title: String?, progress: Float?) {
         updateState(activeCount, title, progress, null)
     }
 
+    @Synchronized
     override fun updateState(
         activeCount: Int,
         title: String?,
@@ -220,36 +256,71 @@ class AndroidDownloadServiceController(
             stop()
             return
         }
+        if (!batchOpen) {
+            // A new stretch of downloads starts counting from zero.
+            batchOpen = true
+            tally = ResultTally()
+        }
         DownloadForegroundService.update(appContext, activeCount, title, progress, statusText)
     }
 
+    @Synchronized
     override fun notifyCompleted(id: String, title: String, qualityLabel: String?) {
         val detail = listOfNotNull(
             title.takeIf { it.isNotBlank() },
             qualityLabel?.takeIf { it.isNotBlank() },
         ).joinToString(" · ")
-        DownloadForegroundService.notifyResult(
-            context = appContext,
-            id = id,
-            headline = "Descarga completada",
-            detail = detail,
-        )
+        when (settings?.current()?.resultNotifications ?: ResultNotifications.SUMMARY) {
+            ResultNotifications.NONE -> Unit
+            ResultNotifications.EACH -> DownloadForegroundService.notifyResult(
+                context = appContext,
+                id = id,
+                headline = "Descarga completada",
+                detail = detail,
+            )
+
+            ResultNotifications.SUMMARY -> {
+                tally = tally.withCompleted(detail)
+                postSummary()
+            }
+        }
     }
 
+    @Synchronized
     override fun notifyFailed(id: String, title: String, reason: String?) {
         val detail = listOfNotNull(
             title.takeIf { it.isNotBlank() },
             reason?.takeIf { it.isNotBlank() },
         ).joinToString(" — ")
+        when (settings?.current()?.resultNotifications ?: ResultNotifications.SUMMARY) {
+            ResultNotifications.NONE -> Unit
+            ResultNotifications.EACH -> DownloadForegroundService.notifyResult(
+                context = appContext,
+                id = id,
+                headline = "Error en la descarga",
+                detail = detail,
+            )
+
+            ResultNotifications.SUMMARY -> {
+                tally = tally.withFailed(detail)
+                postSummary()
+            }
+        }
+    }
+
+    private fun postSummary() {
         DownloadForegroundService.notifyResult(
             context = appContext,
-            id = id,
-            headline = "Error en la descarga",
-            detail = detail,
+            id = DownloadForegroundService.SUMMARY_RESULT_ID,
+            headline = tally.headline(),
+            detail = tally.detail(),
+            onlyAlertOnce = tally.total > 1,
         )
     }
 
+    @Synchronized
     override fun stop() {
+        batchOpen = false
         DownloadForegroundService.stop(appContext)
     }
 }

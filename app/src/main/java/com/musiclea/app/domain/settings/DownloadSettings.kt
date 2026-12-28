@@ -10,6 +10,7 @@ import com.musiclea.app.domain.engine.LyricsMode
 import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import com.musiclea.app.domain.engine.NamePattern
 import com.musiclea.app.domain.engine.ResolutionCap
+import com.musiclea.app.domain.engine.ResultNotifications
 import kotlinx.coroutines.flow.Flow
 
 /** The download choices the user made, kept across launches. */
@@ -104,6 +105,21 @@ interface DownloadSettings {
     /** Whether downloads are restricted to Wi-Fi / unmetered networks. */
     fun setWifiOnly(enabled: Boolean) {
         update { it.copy(wifiOnly = enabled) }
+    }
+
+    /** Whether downloads only start while the phone is charging. */
+    fun setChargingOnly(enabled: Boolean) {
+        update { it.copy(chargingOnly = enabled) }
+    }
+
+    /** Whether interrupted downloads are picked up again when the app opens. */
+    fun setResumeInterrupted(enabled: Boolean) {
+        update { it.copy(resumeInterrupted = enabled) }
+    }
+
+    /** How finished downloads are announced. */
+    fun setResultNotifications(mode: ResultNotifications) {
+        update { it.copy(resultNotifications = mode) }
     }
 
     /** Whether the video section offers the subtitles a link has and embeds the one picked. */

@@ -1,6 +1,15 @@
 package com.musiclea.app.ui.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RawRes
@@ -105,6 +114,9 @@ fun SettingsRoute(
             onMaxConcurrentDownloadsChange = viewModel::onMaxConcurrentDownloadsChange,
             onBandwidthLimitChange = viewModel::onBandwidthLimitChange,
             onWifiOnlyChange = viewModel::onWifiOnlyChange,
+            onChargingOnlyChange = viewModel::onChargingOnlyChange,
+            onResumeInterruptedChange = viewModel::onResumeInterruptedChange,
+            onResultNotificationsChange = viewModel::onResultNotificationsChange,
             onDownloadSubtitlesChange = viewModel::onDownloadSubtitlesChange,
             onEmbedLyricsChange = viewModel::onEmbedLyricsChange,
             onSaveLrcFileChange = viewModel::onSaveLrcFileChange,
@@ -120,6 +132,7 @@ fun SettingsRoute(
         onEnabledChange = updateViewModel::onEnabledChange,
         onIntervalChange = updateViewModel::onIntervalChange,
         onCheckNow = { updateViewModel.check(force = true) },
+        onClearTemporaryStorage = viewModel::onClearTemporaryStorage,
         onBack = onBack,
         modifier = modifier,
     )
@@ -145,6 +158,7 @@ fun SettingsScreen(
     onEnabledChange: (Boolean) -> Unit = {},
     onIntervalChange: (UpdateCheckInterval) -> Unit = {},
     onCheckNow: () -> Unit = {},
+    onClearTemporaryStorage: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -405,6 +419,127 @@ fun SettingsScreen(
                 ListItem(
                     headlineContent = { Text("Tema") },
                     supportingContent = { Text("Siempre oscuro, con la paleta propia de SoundReel.") },
+                    colors = sectionItemColors(),
+                )
+            }
+
+            TonalSection(title = "Sistema y diagnóstico") {
+                val tempMb = state.temporaryStorageBytes / (1024.0 * 1024.0)
+                ListItem(
+                    headlineContent = { Text("Archivos temporales") },
+                    supportingContent = {
+                        Text("${"%.1f".format(tempMb)} MB de descargas parciales o abandonadas.")
+                    },
+                    trailingContent = {
+                        TextButton(onClick = onClearTemporaryStorage) {
+                            Text("Limpiar")
+                        }
+                    },
+                    colors = sectionItemColors(),
+                )
+                val openLinksComponent = remember(context) {
+                    ComponentName(context, "com.musiclea.app.OpenLinksAlias")
+                }
+                var openLinksEnabled by remember {
+                    mutableStateOf(
+                        context.packageManager.getComponentEnabledSetting(openLinksComponent) !=
+                            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Abrir enlaces con SoundReel",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = "Muestra SoundReel en «Abrir con» para enlaces de YouTube, TikTok, Instagram, Facebook y Pinterest.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = openLinksEnabled,
+                        onCheckedChange = { enabled ->
+                            openLinksEnabled = enabled
+                            val newState = if (enabled) {
+                                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                            } else {
+                                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                            }
+                            context.packageManager.setComponentEnabledSetting(
+                                openLinksComponent,
+                                newState,
+                                PackageManager.DONT_KILL_APP,
+                            )
+                        },
+                    )
+                }
+                ListItem(
+                    headlineContent = { Text("Batería en segundo plano") },
+                    supportingContent = {
+                        Text("Pon la app en «Sin restricciones» para evitar que el sistema corte playlists largas.")
+                    },
+                    trailingContent = {
+                        TextButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                            data = Uri.fromParts("package", context.packageName, null)
+                                        },
+                                    )
+                                }
+                            },
+                        ) {
+                            Text("Abrir")
+                        }
+                    },
+                    colors = sectionItemColors(),
+                )
+                var copiedReport by remember { mutableStateOf(false) }
+                ListItem(
+                    headlineContent = { Text("Informe de diagnóstico") },
+                    supportingContent = {
+                        Text(
+                            if (copiedReport) {
+                                "Copiado al portapapeles."
+                            } else {
+                                "Copia versión, arquitectura, motor y últimos errores para reportar fallos."
+                            },
+                        )
+                    },
+                    trailingContent = {
+                        TextButton(
+                            onClick = {
+                                val report = buildString {
+                                    appendLine("SoundReel ${appVersion(context)}")
+                                    appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+                                    appendLine("Dispositivo: ${Build.MANUFACTURER} ${Build.MODEL}")
+                                    appendLine("ABI: ${Build.SUPPORTED_ABIS.joinToString(", ")}")
+                                    appendLine("Motor yt-dlp: ${state.engineVersion ?: "integrado"}")
+                                    appendLine("Temporales: ${"%.1f".format(tempMb)} MB")
+                                    if (state.recentFailures.isNotEmpty()) {
+                                        appendLine("Últimos errores:")
+                                        state.recentFailures.forEach { appendLine("- $it") }
+                                    } else {
+                                        appendLine("Últimos errores: ninguno")
+                                    }
+                                }
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                clipboard?.setPrimaryClip(ClipData.newPlainText("SoundReel diagnóstico", report))
+                                copiedReport = true
+                            },
+                        ) {
+                            Text("Copiar")
+                        }
+                    },
                     colors = sectionItemColors(),
                 )
             }

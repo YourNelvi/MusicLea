@@ -106,6 +106,18 @@ enum class MaxConcurrentDownloads(val limit: Int) {
     FIVE(5),
 }
 
+/** How the app reports finished downloads in the notification shade. */
+enum class ResultNotifications {
+    /** One notification that counts what finished: `12 completadas · 2 con error`. */
+    SUMMARY,
+
+    /** One notification per finished download. */
+    EACH,
+
+    /** No notification for results; only the progress while downloading. */
+    NONE,
+}
+
 enum class BandwidthLimit(val ytDlpRate: String?) {
     UNLIMITED(null),
     MB_5("5M"),
@@ -138,6 +150,12 @@ data class DownloadOptions(
     val bandwidthLimit: BandwidthLimit = BandwidthLimit.UNLIMITED,
     /** Restricts downloads to unmetered / Wi-Fi connections. */
     val wifiOnly: Boolean = false,
+    /** Only starts or retries downloads while the phone is charging. */
+    val chargingOnly: Boolean = false,
+    /** Picks up the downloads a closed app left half way when the app opens again. */
+    val resumeInterrupted: Boolean = true,
+    /** How finished downloads are announced. */
+    val resultNotifications: ResultNotifications = ResultNotifications.SUMMARY,
     /** Ask which of the available audio streams to use right after the link resolves. */
     val askQualityOnPaste: Boolean = true,
     /** Embed the cover in the file. */

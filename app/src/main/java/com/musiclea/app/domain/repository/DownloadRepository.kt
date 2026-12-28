@@ -105,6 +105,32 @@ interface DownloadRepository {
      * @return how many rows were recovered.
      */
     suspend fun recoverInterrupted(): Int
+
+    /**
+     * Starts again the downloads [recoverInterrupted] just closed, when the user allows it.
+     *
+     * Only downloads whose song was already known are picked up: a link that was still being read
+     * has nothing to continue from. Their working folders are kept, so the engine carries on from
+     * the partial file instead of starting at zero.
+     *
+     * @return how many downloads were started again.
+     */
+    suspend fun resumeInterrupted(): Int = 0
+
+    /** Cancels every download that is running or waiting. */
+    fun cancelAll() = Unit
+
+    /** Gives the same answer to every duplicate question that is waiting. */
+    fun resolveAllDuplicates(resolution: DuplicateResolution) = Unit
+
+    /** Deletes the working folders nobody came back for. @return how many were deleted. */
+    suspend fun purgeAbandonedStaging(): Int = 0
+
+    /** The bytes held by working folders that no running download needs. */
+    suspend fun temporaryStorageBytes(): Long = 0L
+
+    /** Deletes those working folders. @return the bytes freed. */
+    suspend fun clearTemporaryStorage(): Long = 0L
 }
 
 /** The outcome of asking for a download. */

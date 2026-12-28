@@ -132,3 +132,17 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
         db.execSQL("ALTER TABLE `tracks` ADD COLUMN `folder` TEXT")
     }
 }
+
+/**
+ * Version 10 keeps the playlist a download came from.
+ *
+ * A retry, or a download picked up again after the app was closed, used to forget the playlist
+ * title and the song's position, so the file lost its track number and its folder. Both columns
+ * start empty: a row written before this version simply has no playlist to remember.
+ */
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `downloads` ADD COLUMN `playlistTitle` TEXT")
+        db.execSQL("ALTER TABLE `downloads` ADD COLUMN `trackNumber` INTEGER")
+    }
+}

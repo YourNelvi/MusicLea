@@ -27,7 +27,12 @@ class MusicLeaApplication : Application() {
         // link those rows were holding.
         val koin = GlobalContext.get()
         koin.get<ApplicationScope>().scope.launch {
-            koin.get<DownloadRepository>().recoverInterrupted()
+            val repository = koin.get<DownloadRepository>()
+            repository.recoverInterrupted()
+            // What the closed app left half way carries on from its partial files, and the
+            // folders nobody came back for are cleaned up.
+            repository.resumeInterrupted()
+            repository.purgeAbandonedStaging()
         }
     }
 }

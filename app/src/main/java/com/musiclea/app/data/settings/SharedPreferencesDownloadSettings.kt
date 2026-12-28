@@ -13,6 +13,7 @@ import com.musiclea.app.domain.engine.LyricsMode
 import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import com.musiclea.app.domain.engine.NamePattern
 import com.musiclea.app.domain.engine.ResolutionCap
+import com.musiclea.app.domain.engine.ResultNotifications
 import com.musiclea.app.domain.settings.DownloadSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +63,9 @@ class SharedPreferencesDownloadSettings(
             putString(MAX_CONCURRENT_KEY, next.maxConcurrentDownloads.name)
             putString(BANDWIDTH_LIMIT_KEY, next.bandwidthLimit.name)
             putBoolean(WIFI_ONLY_KEY, next.wifiOnly)
+            putBoolean(CHARGING_ONLY_KEY, next.chargingOnly)
+            putBoolean(RESUME_INTERRUPTED_KEY, next.resumeInterrupted)
+            putString(RESULT_NOTIFICATIONS_KEY, next.resultNotifications.name)
         }
         state.value = read()
     }
@@ -99,6 +103,15 @@ class SharedPreferencesDownloadSettings(
                 fallback.bandwidthLimit,
             ),
             wifiOnly = preferences.getBoolean(WIFI_ONLY_KEY, fallback.wifiOnly),
+            chargingOnly = preferences.getBoolean(CHARGING_ONLY_KEY, fallback.chargingOnly),
+            resumeInterrupted = preferences.getBoolean(
+                RESUME_INTERRUPTED_KEY,
+                fallback.resumeInterrupted,
+            ),
+            resultNotifications = enumOrDefault<ResultNotifications>(
+                preferences.getString(RESULT_NOTIFICATIONS_KEY, null),
+                fallback.resultNotifications,
+            ),
         )
     }
 
@@ -186,5 +199,8 @@ class SharedPreferencesDownloadSettings(
         const val MAX_CONCURRENT_KEY = "max_concurrent_downloads"
         const val BANDWIDTH_LIMIT_KEY = "bandwidth_limit"
         const val WIFI_ONLY_KEY = "wifi_only"
+        const val CHARGING_ONLY_KEY = "charging_only"
+        const val RESUME_INTERRUPTED_KEY = "resume_interrupted"
+        const val RESULT_NOTIFICATIONS_KEY = "result_notifications"
     }
 }

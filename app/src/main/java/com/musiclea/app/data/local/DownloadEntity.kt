@@ -37,4 +37,11 @@ data class DownloadEntity(
      */
     val qualityLabel: String? = null,
     val createdAt: Long,
+    /**
+     * The playlist this attempt came from, so a retry or a resume after the app was closed still
+     * files the song under its playlist. Empty for a single link.
+     */
+    val playlistTitle: String? = null,
+    /** The song's place in that playlist, kept for the same reason as [playlistTitle]. */
+    val trackNumber: Int? = null,
 )

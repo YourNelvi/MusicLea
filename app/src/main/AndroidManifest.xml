@@ -76,6 +76,49 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <receiver
+            android:name=".platform.DownloadActionReceiver"
+            android:exported="false" />
+
+        <!--
+          Lets SoundReel appear in Android's "Open with" list for links of the supported sites.
+          It is an alias so the setting can switch it off without touching the real activity. Links
+          are never opened by default: the user picks the app, and the link only fills the field.
+        -->
+        <activity-alias
+            android:name=".OpenLinksAlias"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" />
+                <data android:host="youtube.com" />
+                <data android:host="www.youtube.com" />
+                <data android:host="m.youtube.com" />
+                <data android:host="music.youtube.com" />
+                <data android:host="youtu.be" />
+                <data android:host="tiktok.com" />
+                <data android:host="www.tiktok.com" />
+                <data android:host="vm.tiktok.com" />
+                <data android:host="vt.tiktok.com" />
+                <data android:host="instagram.com" />
+                <data android:host="www.instagram.com" />
+                <data android:host="facebook.com" />
+                <data android:host="www.facebook.com" />
+                <data android:host="m.facebook.com" />
+                <data android:host="fb.watch" />
+                <data android:host="pinterest.com" />
+                <data android:host="www.pinterest.com" />
+                <data android:host="pin.it" />
+            </intent-filter>
+        </activity-alias>
+
         <!--
           The downloaded update is handed to Android's installer as a content URI, so the file
           stays in the app's own storage and is never exposed to anyone else.

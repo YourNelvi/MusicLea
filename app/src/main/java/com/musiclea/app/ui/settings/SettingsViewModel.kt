@@ -19,6 +19,7 @@ import com.musiclea.app.domain.engine.LyricsMode
 import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import com.musiclea.app.domain.engine.NamePattern
 import com.musiclea.app.domain.engine.ResolutionCap
+import com.musiclea.app.domain.engine.ResultNotifications
 import com.musiclea.app.domain.engine.cookieStoreIdFor
 import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
@@ -69,6 +70,8 @@ data class SettingsUiState(
     val downloadOptions: DownloadOptions = DownloadOptions(),
     val accounts: List<AccountUiState> = defaultAccounts(),
     val sessionMessage: String? = null,
+    val temporaryStorageBytes: Long = 0L,
+    val recentFailures: List<String> = emptyList(),
 )
 
 /** The cookie facts and the failed attempts, joined so the screen's state stays one `combine`. */
@@ -90,6 +93,30 @@ class SettingsViewModel(
     private val message = MutableStateFlow<String?>(null)
     private val cookieStatus = MutableStateFlow(initialCookieStatus())
     private val sessionMessage = MutableStateFlow<String?>(null)
+    private val tempStorageBytes = MutableStateFlow(0L)
+
+    init {
+        refreshTemporaryStorage()
+    }
+
+    fun refreshTemporaryStorage() {
+        viewModelScope.launch {
+            tempStorageBytes.value = repository.temporaryStorageBytes()
+        }
+    }
+
+    fun onClearTemporaryStorage() {
+        viewModelScope.launch {
+            val freed = repository.clearTemporaryStorage()
+            tempStorageBytes.value = repository.temporaryStorageBytes()
+            val mb = freed / (1024.0 * 1024.0)
+            message.value = if (freed > 0L) {
+                "Se liberaron ${"%.1f".format(mb)} MB de temporales"
+            } else {
+                "No había archivos temporales para limpiar"
+            }
+        }
+    }
 
     private val sessions = combine(
         cookieStatus,
@@ -100,8 +127,8 @@ class SettingsViewModel(
     }
 
     val uiState: StateFlow<SettingsUiState> =
-        combine(version, updating, message, settings.options, sessions) {
-                version, updating, message, options, session ->
+        combine(version, updating, message, settings.options, combine(sessions, tempStorageBytes, ::Pair)) {
+                version, updating, message, options, (session, tempBytes) ->
             SettingsUiState(
                 engineVersion = version,
                 isUpdating = updating,
@@ -109,6 +136,11 @@ class SettingsViewModel(
                 downloadOptions = options,
                 accounts = accountsFrom(session.status, session.downloads),
                 sessionMessage = session.message,
+                temporaryStorageBytes = tempBytes,
+                recentFailures = session.downloads
+                    .filter { it.state == DownloadState.FAILED && !it.errorMessage.isNullOrBlank() }
+                    .take(5)
+                    .map { "${it.title}: ${it.errorMessage}" },
             )
         }.stateIn(
             scope = viewModelScope,
@@ -196,6 +228,18 @@ class SettingsViewModel(
     /** Whether downloads are restricted to Wi-Fi / unmetered networks. */
     fun onWifiOnlyChange(enabled: Boolean) {
         settings.setWifiOnly(enabled)
+    }
+
+    fun onChargingOnlyChange(enabled: Boolean) {
+        settings.setChargingOnly(enabled)
+    }
+
+    fun onResumeInterruptedChange(enabled: Boolean) {
+        settings.setResumeInterrupted(enabled)
+    }
+
+    fun onResultNotificationsChange(mode: ResultNotifications) {
+        settings.setResultNotifications(mode)
     }
 
     /** Whether the video section offers the subtitles a link has and embeds the picked one. */

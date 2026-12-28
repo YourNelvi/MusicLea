@@ -28,6 +28,7 @@ import com.musiclea.app.domain.engine.LyricsMode
 import com.musiclea.app.domain.engine.MaxConcurrentDownloads
 import com.musiclea.app.domain.engine.NamePattern
 import com.musiclea.app.domain.engine.ResolutionCap
+import com.musiclea.app.domain.engine.ResultNotifications
 
 /**
  * The changes the download settings section can make.
@@ -51,6 +52,9 @@ data class DownloadSettingsActions(
     val onMaxConcurrentDownloadsChange: (MaxConcurrentDownloads) -> Unit = {},
     val onBandwidthLimitChange: (BandwidthLimit) -> Unit = {},
     val onWifiOnlyChange: (Boolean) -> Unit = {},
+    val onChargingOnlyChange: (Boolean) -> Unit = {},
+    val onResumeInterruptedChange: (Boolean) -> Unit = {},
+    val onResultNotificationsChange: (ResultNotifications) -> Unit = {},
     val onDownloadSubtitlesChange: (Boolean) -> Unit = {},
     val onEmbedLyricsChange: (Boolean) -> Unit = {},
     val onSaveLrcFileChange: (Boolean) -> Unit = {},
@@ -295,6 +299,29 @@ fun DownloadSettingsPanel(
             checked = options.wifiOnly,
             onCheckedChange = actions.onWifiOnlyChange,
         )
+
+        SwitchRow(
+            title = "Solo descargar mientras carga",
+            description = "Pide tener el teléfono conectado al cargador para iniciar o reintentar descargas.",
+            checked = options.chargingOnly,
+            onCheckedChange = actions.onChargingOnlyChange,
+        )
+
+        SwitchRow(
+            title = "Reanudar descargas interrumpidas",
+            description = "Al volver a abrir la app, continúa las descargas que quedaron a medias aprovechando los archivos parciales.",
+            checked = options.resumeInterrupted,
+            onCheckedChange = actions.onResumeInterruptedChange,
+        )
+
+        ChoiceRow(
+            title = "Notificaciones de resultados",
+            description = options.resultNotifications.explanation(),
+            choices = ResultNotifications.entries,
+            selected = options.resultNotifications,
+            label = { it.label() },
+            onSelect = actions.onResultNotificationsChange,
+        )
     }
 }
 
@@ -530,4 +557,21 @@ private fun LyricsMode.explanation(): String = when (this) {
 
     LyricsMode.PLAIN ->
         "Guarda solo el texto de la letra sin marcas de tiempo."
+}
+
+fun ResultNotifications.label(): String = when (this) {
+    ResultNotifications.SUMMARY -> "Resumen"
+    ResultNotifications.EACH -> "Individual"
+    ResultNotifications.NONE -> "Ninguna"
+}
+
+private fun ResultNotifications.explanation(): String = when (this) {
+    ResultNotifications.SUMMARY ->
+        "Una sola notificación que actualiza el conteo (ej. 12 completadas · 2 con error). Ideal para playlists."
+
+    ResultNotifications.EACH ->
+        "Una notificación separada por cada descarga que termine o falle."
+
+    ResultNotifications.NONE ->
+        "No muestra avisos al terminar; solo la notificación mientras descarga."
 }

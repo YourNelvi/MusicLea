@@ -28,6 +28,7 @@ import com.musiclea.app.domain.model.Download
 import com.musiclea.app.domain.model.DownloadState
 import com.musiclea.app.domain.model.IN_FLIGHT_STATES
 import com.musiclea.app.domain.network.NetworkPolicy
+import com.musiclea.app.domain.power.PowerPolicy
 import com.musiclea.app.domain.publish.MediaPublisher
 import com.musiclea.app.domain.publish.PublishMetadata
 import com.musiclea.app.domain.publish.deliveryFolder
@@ -40,11 +41,13 @@ import com.musiclea.app.domain.repository.StartDownload
 import com.musiclea.app.domain.settings.DownloadSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -72,11 +75,17 @@ class OfflineDownloadRepository(
     private val lyricsEmbedder: LyricsEmbedder? = null,
     private val networkPolicy: NetworkPolicy = NetworkPolicy { true },
     private val serviceController: DownloadServiceController = DownloadServiceController.Noop,
+    private val powerPolicy: PowerPolicy = PowerPolicy { true },
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : DownloadRepository {
 
     private val progress = MutableStateFlow<Map<String, Float>>(emptyMap())
     private val transferStats = MutableStateFlow<Map<String, String>>(emptyMap())
     private val jobs = ConcurrentHashMap<String, Job>()
+
+    /** The downloads the last process left half way, waiting for [resumeInterrupted]. */
+    @Volatile
+    private var interruptedToResume: List<DownloadEntity> = emptyList()
 
     /** The questions waiting for an answer, and the signal each attempt is held on. */
     private val decisions = MutableStateFlow<List<DuplicateDecision>>(emptyList())
@@ -128,6 +137,34 @@ class OfflineDownloadRepository(
         subtitleLanguage: String?,
         selectedPlaylistEntryIds: Set<String>?,
         knownSource: ResolvedSource?,
+    ): StartDownload = startInternal(
+        url = url,
+        sourceStreamId = sourceStreamId,
+        outputType = outputType,
+        videoQuality = videoQuality,
+        subtitleLanguage = subtitleLanguage,
+        selectedPlaylistEntryIds = selectedPlaylistEntryIds,
+        knownSource = knownSource,
+        playlistTitle = null,
+        trackNumber = null,
+    )
+
+    /**
+     * Starts a download, optionally remembering the playlist it belongs to.
+     *
+     * The playlist is only known to a retry or a resume: a link pasted by the user is resolved
+     * after the row exists, and a playlist link replaces its row by one per entry.
+     */
+    private suspend fun startInternal(
+        url: String,
+        sourceStreamId: String? = null,
+        outputType: OutputType,
+        videoQuality: VideoQuality? = null,
+        subtitleLanguage: String? = null,
+        selectedPlaylistEntryIds: Set<String>? = null,
+        knownSource: ResolvedSource? = null,
+        playlistTitle: String?,
+        trackNumber: Int?,
     ): StartDownload {
         val target = url.trim()
         if (!isSupportedUrl(target)) {
@@ -135,6 +172,9 @@ class OfflineDownloadRepository(
         }
         if (settings.current().wifiOnly && !networkPolicy.isUnmeteredConnected()) {
             return StartDownload.Rejected("Conéctate a Wi-Fi para descargar (modo Solo Wi-Fi activado)")
+        }
+        if (settings.current().chargingOnly && !powerPolicy.isCharging()) {
+            return StartDownload.Rejected("Conecta el cargador para descargar (modo Solo cargando activado)")
         }
         val running = downloadDao.countActiveForUrl(
             url = target,
@@ -166,6 +206,8 @@ class OfflineDownloadRepository(
                     settings.current().copy(outputType = outputType, videoQuality = videoQuality),
                 ),
                 createdAt = System.currentTimeMillis(),
+                playlistTitle = playlistTitle,
+                trackNumber = trackNumber,
             ),
         )
         val job = applicationScope.scope.launch {
@@ -178,6 +220,8 @@ class OfflineDownloadRepository(
                 subtitleLanguage = subtitleLanguage,
                 selectedPlaylistEntryIds = selectedPlaylistEntryIds,
                 knownSource = knownSource,
+                playlistTitle = playlistTitle,
+                trackNumber = trackNumber,
             )
         }
         jobs[id] = job
@@ -198,6 +242,9 @@ class OfflineDownloadRepository(
         if (settings.current().wifiOnly && !networkPolicy.isUnmeteredConnected()) {
             return StartDownload.Rejected("Conéctate a Wi-Fi para reintentar (modo Solo Wi-Fi activado)")
         }
+        if (settings.current().chargingOnly && !powerPolicy.isCharging()) {
+            return StartDownload.Rejected("Conecta el cargador para reintentar (modo Solo cargando activado)")
+        }
         val knownSource = existing.sourceId?.takeIf { it.isNotBlank() }?.let { sourceId ->
             ResolvedSource(
                 sourceId = sourceId,
@@ -208,10 +255,12 @@ class OfflineDownloadRepository(
             )
         }
         downloadDao.delete(id)
-        return start(
+        return startInternal(
             url = existing.sourceUrl,
             outputType = existing.outputType,
             knownSource = knownSource,
+            playlistTitle = existing.playlistTitle,
+            trackNumber = existing.trackNumber,
         )
     }
 
@@ -261,12 +310,73 @@ class OfflineDownloadRepository(
         decisionSignals.remove(id)?.complete(resolution)
     }
 
-    override suspend fun recoverInterrupted(): Int =
-        downloadDao.failAllInStates(
+    override suspend fun recoverInterrupted(): Int {
+        // The rows are read before they are closed: afterwards they all say the same thing, and the
+        // ones a previous launch already gave up on must not be picked up again.
+        interruptedToResume = downloadDao.observeAll().first()
+            .filter { it.state in IN_FLIGHT_STATES && !it.sourceId.isNullOrBlank() }
+        return downloadDao.failAllInStates(
             fromStates = IN_FLIGHT_STATES,
             state = DownloadState.FAILED,
             errorMessage = INTERRUPTED_MESSAGE,
         )
+    }
+
+    override suspend fun resumeInterrupted(): Int {
+        val pending = interruptedToResume
+        interruptedToResume = emptyList()
+        if (pending.isEmpty() || !settings.current().resumeInterrupted) return 0
+        // Oldest first, so a playlist resumes in the order it was listed.
+        return pending.sortedBy { it.createdAt }.count { row ->
+            retry(row.id) is StartDownload.Started
+        }
+    }
+
+    override fun cancelAll() {
+        jobs.keys.toList().forEach(::cancel)
+    }
+
+    override fun resolveAllDuplicates(resolution: DuplicateResolution) {
+        decisionSignals.keys.toList().forEach { id -> resolveDuplicate(id, resolution) }
+    }
+
+    override suspend fun purgeAbandonedStaging(): Int = withContext(Dispatchers.IO) {
+        val inUse = activeStagingKeys()
+        val now = clock()
+        var removed = 0
+        downloadRoot.directory.listFiles()?.filter { it.isDirectory }?.forEach { directory ->
+            if (directory.name in inUse) return@forEach
+            if (isAbandonedStaging(directory, now)) {
+                if (directory.deleteRecursively()) removed++
+            }
+        }
+        removed
+    }
+
+    override suspend fun temporaryStorageBytes(): Long = withContext(Dispatchers.IO) {
+        val inUse = activeStagingKeys()
+        downloadRoot.directory.listFiles()
+            ?.filter { it.isDirectory && it.name !in inUse }
+            ?.sumOf { directory -> directory.walkTopDown().filter { it.isFile }.sumOf { it.length() } }
+            ?: 0L
+    }
+
+    override suspend fun clearTemporaryStorage(): Long = withContext(Dispatchers.IO) {
+        val inUse = activeStagingKeys()
+        var freed = 0L
+        downloadRoot.directory.listFiles()?.filter { it.isDirectory && it.name !in inUse }?.forEach { directory ->
+            val size = directory.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            if (directory.deleteRecursively()) freed += size
+        }
+        freed
+    }
+
+    /** The staging folders that belong to a download running or waiting right now. */
+    private suspend fun activeStagingKeys(): Set<String> =
+        downloadDao.observeAll().first()
+            .filter { it.state in IN_FLIGHT_STATES }
+            .map { stagingKey(it.sourceUrl, it.outputType) }
+            .toSet()
 
     /**
      * Reads the link, then downloads what it points at.
@@ -283,6 +393,8 @@ class OfflineDownloadRepository(
         subtitleLanguage: String?,
         selectedPlaylistEntryIds: Set<String>?,
         knownSource: ResolvedSource? = null,
+        playlistTitle: String? = null,
+        trackNumber: Int? = null,
     ) {
         val link = if (knownSource != null) {
             ResolvedLink.Track(knownSource)
@@ -311,8 +423,8 @@ class OfflineDownloadRepository(
                     url = url,
                     sourceStreamId = sourceStreamId,
                     resolved = link.source,
-                    trackNumber = null,
-                    playlistTitle = null,
+                    trackNumber = trackNumber,
+                    playlistTitle = playlistTitle,
                     outputType = outputType,
                     videoQuality = videoQuality,
                     subtitleLanguage = subtitleLanguage,
@@ -371,6 +483,7 @@ class OfflineDownloadRepository(
                     createdAt = now - entry.index,
                     outputType = outputType,
                     qualityLabel = downloadQualityLabel(settings.current().copy(outputType = outputType)),
+                    playlistTitle = playlist.title,
                 )
                     .also { downloadDao.upsert(it) }
             }
@@ -465,7 +578,8 @@ class OfflineDownloadRepository(
                     trackNumber = resolvedTrackNumber,
                     artistOverride = resolvedArtist,
                 )
-                val directory = File(downloadRoot.directory, id)
+                val directory = File(downloadRoot.directory, stagingKey(url, outputType))
+                prepareStaging(directory)
                 var keepStaging = false
                 try {
                     val downloaded = downloadWithRetry(
@@ -797,6 +911,7 @@ private fun PlaylistEntry.toEntity(
     createdAt: Long,
     outputType: OutputType,
     qualityLabel: String?,
+    playlistTitle: String?,
 ): DownloadEntity = DownloadEntity(
     id = UUID.randomUUID().toString(),
     sourceUrl = url,
@@ -813,6 +928,8 @@ private fun PlaylistEntry.toEntity(
     outputType = outputType,
     qualityLabel = qualityLabel,
     createdAt = createdAt,
+    playlistTitle = playlistTitle,
+    trackNumber = index,
 )
 
 /**

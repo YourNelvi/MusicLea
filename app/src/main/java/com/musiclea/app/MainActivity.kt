@@ -69,6 +69,10 @@ class MainActivity : ComponentActivity() {
      * kept; surrounding titles and words are dropped, and shares without a link answer null.
      */
     private fun sharedLinkFrom(intent: Intent?): String? {
+        if (intent?.action == Intent.ACTION_VIEW) {
+            // A link opened with "Open with": the address is the data, not text to dig through.
+            return extractSharedLinkFromCandidates(listOf(intent.dataString))
+        }
         if (intent?.action != Intent.ACTION_SEND) return null
         if (!isTextShareMimeType(intent.type)) return null
 
